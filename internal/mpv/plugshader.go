@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -254,10 +255,21 @@ func (c *Controller) hearShaders() {
 
 // shaderFailure says a line of mpv's log is a user shader being left out.
 // (The compiler's own words come before it, with the whole source.)
+//
+// Where gpu-next doesn't work, mpv on Linux draws with the older vo=gpu
+// (platform_linux.go). That one says only what is wrong, and shows the whole
+// picture blue.
 func shaderFailure(prefix, text string) bool {
-	return strings.HasPrefix(prefix, "vo/gpu-next") &&
-		(strings.Contains(text, "Failed executing hook") || strings.Contains(text, "Failed to parse user shader"))
+	if strings.HasPrefix(prefix, "vo/gpu-next") {
+		return strings.Contains(text, "Failed executing hook") || strings.Contains(text, "Failed to parse user shader")
+	}
+	return (prefix == "vo/gpu" || strings.HasPrefix(prefix, "vo/gpu/")) && gpuShaderFailure.MatchString(text) &&
+		!strings.Contains(text, "'DYNAMIC ") // our own shaders' parameters, at every change of the list
 }
+
+// gpuShaderFailure: the compiler's verdict, or what mpv's user_shaders.c says
+// of a header it can't read.
+var gpuShaderFailure = regexp.MustCompile(`^\w+ shader compile log \(status=0\)|^(?:Unrecognized|Error while parsing|Expected PARAM|ENUM parameter|Missing (?:type|initial)|Invalid (?:value|COMPONENTS)|Value of .* out of range|Shader (?:defines|TEXTURE)|Passes may only|No FORMAT|The specified texture format)`)
 
 // shaderFailed: mpv left a shader out.
 func (c *Controller) shaderFailed(cc *cmdConn) {
@@ -305,6 +317,13 @@ func (c *Controller) findBroken(cc *cmdConn, tried []PluginShader, failed chan s
 		c.syncShaders()
 		if failsNow(cc, failed) {
 			broken = append(broken, s)
+			// vo=gpu says it for each pass: not of the next shader.
+			drawn(cc)
+			time.Sleep(100 * time.Millisecond)
+			select {
+			case <-failed:
+			default:
+			}
 		}
 	}
 	c.mu.Lock()

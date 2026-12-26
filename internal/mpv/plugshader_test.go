@@ -45,6 +45,25 @@ func TestShaderFailure(t *testing.T) {
 			t.Errorf("%q", text)
 		}
 	}
+	for _, c := range []struct {
+		prefix, text string
+		want         bool
+	}{
+		{"vo/gpu/opengl", "fragment shader compile log (status=0):\n", true},
+		{"vo/gpu/opengl", "shader link log (status=0): error: linking with uncompiled shader\n", false},
+		{"vo/gpu", "Unrecognized command 'NONSENSE 3'!\n", true},
+		{"vo/gpu", "Error while parsing WHEN!\n", true},
+		{"vo/gpu", "Unrecognized PARAM TYPE: 'DYNAMIC float'!\n", false},
+		{"vo/gpu/opengl", "fragment shader source:\n", false},
+		{"vo/gpu/opengl", "[ 76]     // Unrecognized\n", false},
+		{"vo/gpu", "after rendering: OpenGL error INVALID_OPERATION.\n", false},
+		{"vo/gpu-next/libplacebo", "Unrecognized command\n", false},
+		{"ffmpeg", "Unrecognized option\n", false},
+	} {
+		if shaderFailure(c.prefix, c.text) != c.want {
+			t.Errorf("%s: %q", c.prefix, c.text)
+		}
+	}
 }
 
 // A text mpv read or refused before goes in as another file.
