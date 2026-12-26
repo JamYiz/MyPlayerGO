@@ -14,6 +14,8 @@ xcrun simctl bootstatus "$sim" -b > /dev/null 2>&1
 folder=/labsync-WebDAV; app=io.github.whitebr1ck.myplayergo.ios; bad=0
 id=$(xcrun simctl list devices | grep " $sim (" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/' | head -1)
 pc() { "$work/new" -data "$work/pc" -folder "$folder" "$@" > "$work/pc.json" || { echo "  PC: $*: failed"; bad=1; }; }
+# The earlier PC's data, opened by this version.
+updated() { "$work/new" -data "$work/pc-old" -folder "$folder" "$@" > "$work/updated.json" || { echo "  updated PC: $*: failed"; bad=1; }; }
 earlier() { "$work/old" -data "$work/pc-old" -folder "$folder" "$@" > "$work/old.json" || { echo "  earlier PC: $*: failed"; bad=1; }; }
 phone() { "$1" "$2" > "$work/t.log" 2>&1 || { echo "  phone: $2 failed"; tail -5 "$work/t.log"; bad=1; }; }
 phone_state() {
@@ -45,5 +47,15 @@ if [ -n "$old" ]; then
   phone "$ui" testPhoneSyncsNow; phone_state; pc sync
   want "the phone keeps them" phone "$both and $hearts"
   want "the PC keeps them, with what the earlier one watched" pc "$both and $hearts and any('old-pc' in h['path'] for h in s['history'])"
+  echo "== the earlier PC goes on once more, then it is updated"
+  earlier play smb://127.0.0.1/media/电影/old-pc.mkv 400; earlier sync; pc sync
+  want "the PC still has them" pc "$both and $hearts"
+  updated sync
+  want "the updated PC gets them" updated "$both and $hearts"
 fi
+echo "== all addresses but the first are removed on purpose"
+pc unlines; pc sync; phone "$ui" testPhoneSyncsNow; phone_state
+want "gone on the phone, the server stays" phone "l.get('lines')==[] and l['host']=='127.0.0.1' and l['user']=='test' and $hearts"
+if [ -n "$old" ]; then updated sync; want "gone on the updated PC" updated "l.get('lines')==[] and l['host']=='127.0.0.1' and $hearts"; fi
+pc sync; want "they don't come back" pc "l.get('lines')==[] and $hearts"
 [ $bad = 0 ] && echo "all right" || echo "WRONG"; exit $bad

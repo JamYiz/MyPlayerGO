@@ -12,6 +12,7 @@
 //	set accent|theme|bluray <value>
 //	shortcut <path>             a folder of this PC
 //	lines                       a Jellyfin server with two addresses, the second in use, and two songs with a heart
+//	unlines                     that server has only its first address again
 //	state                       what it holds, as JSON
 //	clean                       removes the folder's files from the server
 package main
@@ -181,6 +182,15 @@ func main() {
 		check(err)
 		check(a.SongSet(store.FavoriteSong{Path: "smb://127.0.0.1/media/音乐/pc-song.flac", ServerID: "pc-smb", Title: "PC song", Artist: "Lab", DurationSec: 200}, true))
 		check(a.SongSet(store.FavoriteSong{Path: "http://127.0.0.1:18096/Audio/abc/stream", ServerID: "pc-jellyfin", RemoteID: "abc", Title: "Server song", DurationSec: 180}, true))
+	case "unlines":
+		i := slices.IndexFunc(st.Snapshot().Servers, func(v store.MountServer) bool { return v.Name == "Lab Lines" })
+		if i < 0 {
+			check(fmt.Errorf("no server with several addresses here"))
+		}
+		s := vfs.FirstLine(st.Snapshot().Servers[i])
+		s.Lines = nil
+		_, err := a.UpsertServer(s)
+		check(err)
 	case "state":
 	default:
 		flag.Usage()
