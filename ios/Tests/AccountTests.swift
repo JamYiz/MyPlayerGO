@@ -138,6 +138,8 @@ final class AccountTests: XCTestCase {
         XCTAssertEqual(s.lines.map(\.host), ["home.example", "away.example"])
         var song = API.FavoriteSong()
         (song.path, song.serverId, song.title) = ("/music/one.flac", "local", "One")
+        // Others may have a heart already.
+        let hearts = try await b.songs().map(\.title).filter { $0 != "One" }
         try await b.songSet(song, on: true)
         await model.refresh()
 
@@ -161,7 +163,7 @@ final class AccountTests: XCTestCase {
         XCTAssertEqual(now.lines.map(\.name), ["Home", "Away"])
         XCTAssertEqual(now.host, "cdn.example")
         let songs = try await b.songs()
-        XCTAssertEqual(songs.map(\.title), ["One"])
+        XCTAssertEqual(songs.map(\.title), ["One"] + hearts)
         try await b.songSet(song, on: false)
         try await model.saveServers(before)
     }
