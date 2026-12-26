@@ -11,6 +11,7 @@
 //	fav <id> | unfav <id>       a favourite
 //	set accent|theme|bluray <value>
 //	shortcut <path>             a folder of this PC
+//	lines                       a Jellyfin server with two addresses, the second in use, and two songs with a heart
 //	state                       what it holds, as JSON
 //	clean                       removes the folder's files from the server
 package main
@@ -173,6 +174,13 @@ func main() {
 		check(st.Update(func(s *store.State) {
 			s.Shortcuts = append(s.Shortcuts, store.FolderShortcut{ID: "sc-" + strconv.Itoa(len(s.Shortcuts)+1), Name: filepath.Base(arg(1)), Path: arg(1)})
 		}))
+	case "lines":
+		s := store.MountServer{ID: "pc-jellyfin", Name: "Lab Lines", Protocol: "Jellyfin", Scheme: "http", Host: "localhost", Port: 18096, Username: "test", Password: "test123",
+			Lines: []store.ServerLine{{Name: "Home", Scheme: "http", Host: "127.0.0.1", Port: 18096}, {Name: "Away", Scheme: "http", Host: "localhost", Port: 18096}}}
+		_, err := a.UpsertServer(s)
+		check(err)
+		check(a.SongSet(store.FavoriteSong{Path: "smb://127.0.0.1/media/音乐/pc-song.flac", ServerID: "pc-smb", Title: "PC song", Artist: "Lab", DurationSec: 200}, true))
+		check(a.SongSet(store.FavoriteSong{Path: "http://127.0.0.1:18096/Audio/abc/stream", ServerID: "pc-jellyfin", RemoteID: "abc", Title: "Server song", DurationSec: 180}, true))
 	case "state":
 	default:
 		flag.Usage()
@@ -185,10 +193,13 @@ func main() {
 		PlayedAt string  `json:"playedAt"`
 	}
 	type server struct {
-		Name       string `json:"name"`
-		Protocol   string `json:"protocol"`
-		User       string `json:"user"`
-		NeedsLogin bool   `json:"needsLogin"`
+		Name       string   `json:"name"`
+		Protocol   string   `json:"protocol"`
+		User       string   `json:"user"`
+		NeedsLogin bool     `json:"needsLogin"`
+		Lines      []string `json:"lines"`
+		Host       string   `json:"host"`
+		Home       []string `json:"home"`
 	}
 	s := st.Snapshot()
 	out := map[string]any{"accent": s.Settings.Accent, "theme": s.Settings.Theme, "language": s.Settings.Language, "bluray": s.Settings.BlurayMenuEnabled, "favorites": s.FavoriteIDs}
@@ -197,7 +208,11 @@ func main() {
 		films = append(films, film{h.Path, h.PositionSec, time.UnixMilli(h.PlayedAt).Format("15:04:05")})
 	}
 	for _, v := range s.Servers {
-		servers = append(servers, server{v.Name, v.Protocol, v.Username, v.NeedsLogin})
+		lines := []string{}
+		for _, l := range v.Lines {
+			lines = append(lines, l.Name+" "+l.Host)
+		}
+		servers = append(servers, server{v.Name, v.Protocol, v.Username, v.NeedsLogin, lines, v.Host, v.LibraryPaths})
 	}
 	for _, f := range s.Shortcuts {
 		folders = append(folders, f.Path)
@@ -205,6 +220,11 @@ func main() {
 	for _, v := range a.IptvGetData().Sources {
 		tv = append(tv, v.Name)
 	}
+	songs := []string{}
+	for _, v := range s.Songs {
+		songs = append(songs, v.Title)
+	}
+	out["songs"] = songs
 	out["history"], out["servers"], out["folders"], out["tv"] = films, servers, folders, tv
 	for _, p := range s.Profiles {
 		if p.ID == s.ActiveProfileID {
