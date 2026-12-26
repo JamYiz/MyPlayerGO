@@ -122,6 +122,63 @@ final class AccountTests: XCTestCase {
         if !wasOn { model.settings.accountEnabled = false; await model.saveNow() }
     }
 
+    /// Several addresses of a server and the hearts of songs come from a PC:
+    /// what the phone saves of its servers and settings doesn't lose them.
+    func testKeepsWhatOnlyThePCSets() async throws {
+        let b = Backend.shared, model = AppModel.shared
+        try await model.load()
+        let before = model.servers
+        var s = API.MountServer()
+        (s.id, s.name, s.protocol, s.scheme, s.host, s.port) = ("lines-1", "Lines", "Jellyfin", "http", "away.example", 8096)
+        var home = API.ServerLine(), away = API.ServerLine()
+        (home.name, home.scheme, home.host, home.port) = ("Home", "http", "home.example", 8096)
+        (away.name, away.scheme, away.host, away.port) = ("Away", "http", "away.example", 8096)
+        s.lines = [home, away]
+        s = try await b.upsertServer(s)
+        XCTAssertEqual(s.lines.map(\.host), ["home.example", "away.example"])
+        var song = API.FavoriteSong()
+        (song.path, song.serverId, song.title) = ("/music/one.flac", "local", "One")
+        try await b.songSet(song, on: true)
+        await model.refresh()
+
+        // A library onto the home page, and a setting: both write the whole list.
+        var all = model.servers
+        let i = try XCTUnwrap(all.firstIndex { $0.id == "lines-1" })
+        all[i].libraryPaths.append("/films")
+        try await model.saveServers(all)
+        try await b.saveSettings(model.settings)
+        let kept = try await b.getState().servers.first { $0.id == "lines-1" }
+        var now = try XCTUnwrap(kept)
+        XCTAssertEqual(now.lines.map(\.name), ["Home", "Away"])
+        XCTAssertEqual(now.host, "away.example")
+
+        // In the editor the address in use is changed: it stays the second one.
+        var edited = now
+        (edited.host, edited.scheme, edited.port) = ("cdn.example", "https", 0)
+        edited.changeLine(from: now)
+        now = try await b.upsertServer(edited)
+        XCTAssertEqual(now.lines.map(\.host), ["home.example", "cdn.example"])
+        XCTAssertEqual(now.lines.map(\.name), ["Home", "Away"])
+        XCTAssertEqual(now.host, "cdn.example")
+        let songs = try await b.songs()
+        XCTAssertEqual(songs.map(\.title), ["One"])
+        try await b.songSet(song, on: false)
+        try await model.saveServers(before)
+    }
+
+    /// For testlab/lines-test.sh: the phone changes its servers.
+    func testPhoneChangesItsServers() async throws {
+        guard ProcessInfo.processInfo.environment["LINES"] != nil else { throw XCTSkip("only with the PC of testlab/lines-test.sh") }
+        let model = AppModel.shared
+        try await model.load()
+        var all = model.servers
+        let i = try XCTUnwrap(all.firstIndex { $0.name == "Lab Lines" })
+        all[i].libraryPaths = ["/phone"]
+        try await model.saveServers(all)
+        try await Backend.shared.saveSettings(model.settings)
+        try await Accounts.shared.syncNow()
+    }
+
     func testAWrongExtensionErrorIsPlain() {
         XCTAssertEqual(Extensions.plain("读取扩展列表失败：Get \"https://x\": dial tcp: lookup x: no such host"), L("live.needsNetwork"))
         XCTAssertEqual(Extensions.plain("文件校验失败，请重试"), "文件校验失败，请重试")
