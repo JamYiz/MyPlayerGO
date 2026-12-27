@@ -40,6 +40,7 @@ var zhCN = map[string]string{
 	"dialog.saveTicket.title":  "导出观影票根",
 	"dialog.saveTicket.filter": "PNG 图片",
 	"ticket.err.save":          "票根没能保存（%s）",
+	"ticket.err.times":         "散场不能早于开场",
 	"ticket.err.image":         "票根图片无效",
 	"ticket.err.clipboard":     "没能复制到剪贴板",
 	"dialog.pickImage.title":   "选择图片",

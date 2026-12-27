@@ -40,6 +40,7 @@ var zhTW = map[string]string{
 	"dialog.saveTicket.title":  "匯出觀影票根",
 	"dialog.saveTicket.filter": "PNG 圖片",
 	"ticket.err.save":          "無法儲存票根（%s）",
+	"ticket.err.times":         "散場不能早於開場",
 	"ticket.err.image":         "票根圖片無效",
 	"ticket.err.clipboard":     "無法複製到剪貼簿",
 	"dialog.pickImage.title":   "選擇圖片",

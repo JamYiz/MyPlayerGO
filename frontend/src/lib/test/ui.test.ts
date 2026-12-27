@@ -2,6 +2,7 @@ import { chapterMarks, followsDrag } from '../../components/player/scrubMath';
 import type { PluginInfo } from '../../types/app';
 import { accentInUse, LOOK_VARS, lookVars, pluginText, themeInUse } from '../pluginLook';
 import type { MediaItem } from '../../types/app';
+import { dateText, monthDays, moveTime, timeText, withDate, withTime } from '../../components/ticket/timeEdit';
 import { shelfUnits } from '../shelf';
 import { closePage, dropPages, firstPage, forgetAccount, KEEP_PAGES, onForget, openPage, type Page } from '../pages';
 
@@ -25,6 +26,21 @@ export function run(): number {
   const file = (path: string, more: Partial<MediaItem> = {}) => ({ id: path, path, serverId: 'nas', ...more }) as MediaItem;
   const units = shelfUnits([file('/a/2.mp4', { showPath: '/a' }), file('/f/film.mkv'), file('/f/film-trailer.mp4', { extra: true }), file('/a/1.mp4', { showPath: '/a' })]);
   eq('a show is one card, a trailer none', units.map((u) => u.show?.episodes.map((e) => e.path) ?? u.item!.path), [['/a/1.mp4', '/a/2.mp4'], '/f/film.mkv']);
+
+  // The times of a cinema ticket
+  const when = new Date(2026, 11, 14, 21, 37, 20).getTime();
+  const said = (ms: number | null) => (ms === null ? null : `${dateText(ms)} ${timeText(ms)}`);
+  eq('dates typed', ['2026-12-01', '2025/2/28', '12-10', '2026年1月3日'].map((s) => said(withDate(when, s))), ['2026-12-01 21:37', '2025-02-28 21:37', '2026-12-10 21:37', '2026-01-03 21:37']);
+  eq('no dates', ['', '2026-02-30', '2026-13-01', '7'].map((s) => withDate(when, s)), [null, null, null, null]);
+  eq('times typed', ['9:05', '2105', '905', '21：05', '9'].map((s) => said(withTime(when, s))!.slice(11)), ['09:05', '21:05', '09:05', '21:05', '09:00']);
+  eq('no times', ['', '24:00', '12:60', 'x'].map((s) => withTime(when, s)), [null, null, null, null]);
+  const min = 60_000;
+  eq('an earlier start leaves the end', moveTime({ start: when, end: when + 90 * min }, 'start', when - 30 * min), { start: when - 30 * min, end: when + 90 * min });
+  eq('a start past the end takes it along', moveTime({ start: when, end: when + 90 * min }, 'start', when + 100 * min), { start: when + 100 * min, end: when + 190 * min });
+  eq('an end before the start stays wrong', moveTime({ start: when, end: when + 90 * min }, 'end', when - min).end < when, true);
+  eq('an end in the first minute fits', moveTime({ start: when, end: when + 90 * min }, 'end', when - 20_000).end, when);
+  const dec = monthDays(2026, 11, 1);
+  eq('a month in whole weeks', [dec.length, dateText(dec[0].getTime()), dateText(dec[34].getTime())], [35, '2026-11-30', '2027-01-03']);
 
   // Opening and going back
   const home = firstPage('home');

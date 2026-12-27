@@ -189,6 +189,8 @@ export interface HistoryEntry {
   isRealFile?: boolean;
   /** The Jellyfin/Emby item, for its artwork. */
   remoteId?: string;
+  /** When this round of watching it began, over all its sittings. */
+  startedAt?: number;
 }
 
 export type HttpScheme = 'http' | 'https';

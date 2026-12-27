@@ -8,6 +8,7 @@ import { Button, IconButton } from '../ui/Primitives';
 import { usePresence } from '../ui/Overlay';
 import { Icon } from '../icons/Icon';
 import { TicketPass, usePassImages } from './TicketPass';
+import { TicketTimes } from './TicketTimes';
 import { dominantColor, fallbackColor, passHeight, passView, renderPassPNG, PASS_W, STUB_H } from './ticketPaint';
 import { call, closeTicketSheet, deleteTicket, nextNo, offerTicket, onTicketOpen, onTicketPrompt, openSavedTicket, openTicketSheet, reloadTickets, requestWallet, saveTicket, ticketsNow, useTicketSheet, useTickets, type DraftSource, type SheetState, type Ticket } from './ticketModel';
 import { mockPrompt } from './ticketMock';
@@ -95,6 +96,7 @@ const Stage: React.FC<{ s: SheetState; closing: boolean; onClose: () => void }> 
   const [busy, setBusy] = useState<'' | 'add' | 'copy' | 'export'>('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [timesOk, setTimesOk] = useState(true);
   const [vh, setVh] = useState(window.innerHeight);
   const images = usePassImages(s.poster, s.logo);
   const reviewRef = useRef<HTMLInputElement | null>(null);
@@ -135,10 +137,11 @@ const Stage: React.FC<{ s: SheetState; closing: boolean; onClose: () => void }> 
   useBack(close);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        close();
-      }
+      if (e.key !== 'Escape') return;
+      // The calendar closes first.
+      if (document.querySelector('[data-tk-cal]')) return;
+      e.stopPropagation();
+      close();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -150,7 +153,7 @@ const Stage: React.FC<{ s: SheetState; closing: boolean; onClose: () => void }> 
   };
 
   const add = async () => {
-    if (busy) return;
+    if (busy || !timesOk) return;
     setBusy('add');
     try {
       const saved = await saveTicket({ ...tk, logo: s.logoSrc || s.logo || undefined, review: tk.review?.trim() || undefined, rating: tk.rating || undefined }, s.posterSrc || s.poster);
@@ -265,6 +268,8 @@ const Stage: React.FC<{ s: SheetState; closing: boolean; onClose: () => void }> 
             </span>
           </label>
 
+          <TicketTimes start={tk.startedAt} end={tk.endedAt} onValid={setTimesOk} onChange={(t) => edit({ startedAt: t.start, endedAt: t.end })} />
+
           <div className="mt-4">
             <div className="field-label">{tr('ticket.sheet.color')}</div>
             <div className="tk-swatches" role="radiogroup" aria-label={tr('ticket.sheet.color')}>
@@ -292,7 +297,7 @@ const Stage: React.FC<{ s: SheetState; closing: boolean; onClose: () => void }> 
 
           <div className="mt-6 flex items-center gap-2">
             {isNew ? (
-              <Button variant="primary" size="lg" icon="ticket" className="flex-1" loading={busy === 'add'} disabled={tear !== 'attached'} onClick={() => void add()}>
+              <Button variant="primary" size="lg" icon="ticket" className="flex-1" loading={busy === 'add'} disabled={tear !== 'attached' || !timesOk} onClick={() => void add()}>
                 {tr('ticket.sheet.add')}
               </Button>
             ) : (

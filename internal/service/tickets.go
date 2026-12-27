@@ -25,6 +25,7 @@ import (
 
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/i18n"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/mpv"
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/store"
 )
 
 // Ticket is one pass in the 票夹. Everything shown on it is frozen when it
@@ -127,14 +128,41 @@ const (
 	ticketResumeShare = 0.6
 )
 
+// A film seen in several sittings began with the first of them: a sitting
+// that goes on where the last one stopped, at most ticketRoundPause later,
+// belongs to its round. Under ticketRoundFrom seconds nothing was seen yet.
+const (
+	ticketRoundPause = 3 * 24 * time.Hour
+	ticketRoundFrom  = 60.0
+)
+
+// roundStart is when the round began of a sitting begun at start, from the
+// position from; prev is the file's history entry before it.
+func roundStart(prev *store.HistoryEntry, start time.Time, from float64) int64 {
+	at := start.UnixMilli()
+	if prev == nil || from < ticketRoundFrom || prev.PositionSec < ticketRoundFrom ||
+		prev.PositionSec >= prev.DurationSec*ticketFinishShare || at-prev.PlayedAt > ticketRoundPause.Milliseconds() {
+		return at
+	}
+	if prev.StartedAt > 0 {
+		return min(at, prev.StartedAt)
+	}
+	// An entry without it (an earlier version's, another device's).
+	return min(at, prev.PlayedAt-int64(prev.PositionSec*1000))
+}
+
 type ticketService struct {
 	mu   sync.Mutex
 	dir  string
 	list []Ticket
 	// The sitting being watched: its file, when it began, how much media
 	// time actually played, and the last position seen.
-	curPath    string
-	curStart   time.Time
+	curPath  string
+	curStart time.Time
+	// curPrev is the file's history entry before the sitting, curRound when
+	// the round it belongs to began (roundStart).
+	curPrev    *store.HistoryEntry
+	curRound   int64
 	curWatched float64
 	curPos     float64
 	// curFrom is where the sitting's playback began (once curFromSet).
@@ -145,6 +173,8 @@ type ticketService struct {
 	// made is the sitting (mpv's path) that already got its pass from the
 	// player's own prompt: nothing more is offered for it.
 	made string
+	// history looks up a file's entry (nil in some tests).
+	history func(mpv.PlayRequest) *store.HistoryEntry
 }
 
 var (
@@ -154,7 +184,7 @@ var (
 
 func (a *AppAPI) tickets() *ticketService {
 	ticketOnce.Do(func() {
-		ts := &ticketService{dir: filepath.Join(a.store.AccountDir(), "tickets")}
+		ts := &ticketService{dir: filepath.Join(a.store.AccountDir(), "tickets"), history: a.historyOf}
 		ts.load()
 		a.gateway.HandleFunc("/ticket/img/", func(w http.ResponseWriter, r *http.Request) {
 			name := strings.TrimPrefix(r.URL.Path, "/ticket/img/")
@@ -229,12 +259,18 @@ func (ts *ticketService) observe(s mpv.LiveSnapshot, req func() mpv.PlayRequest)
 	now := time.Now()
 	if s.Path != ts.curPath {
 		ts.curPath, ts.curStart, ts.curWatched, ts.curPos, ts.made, ts.curFromSet = s.Path, now, 0, s.TimePos, "", false
+		ts.curPrev, ts.curRound = nil, now.UnixMilli()
+		// Now: this sitting is written over it soon.
+		if r := req(); ts.history != nil && r.Path == s.Path {
+			ts.curPrev = ts.history(r)
+		}
 	}
 	if s.Loading || s.Duration <= 0 {
 		return
 	}
 	if !ts.curFromSet {
 		ts.curFrom, ts.curFromSet, ts.curPos = s.TimePos, true, s.TimePos
+		ts.curRound = roundStart(ts.curPrev, ts.curStart, ts.curFrom)
 	}
 	// Media time that went by while playing, without jumps (seeks).
 	if d := s.TimePos - ts.curPos; s.Playing && d > 0 && d < 5 {
@@ -265,11 +301,37 @@ func (ts *ticketService) observe(s mpv.LiveSnapshot, req func() mpv.PlayRequest)
 		ServerID:    r.ServerID,
 		RemoteID:    r.ReportItemID,
 		Title:       r.Title,
-		StartedAt:   ts.curStart.UnixMilli(),
+		StartedAt:   ts.curRound,
 		EndedAt:     now.UnixMilli(),
 		DurationSec: s.Duration,
 		Snap:        s,
 	}
+}
+
+// roundOf is when the round began of the file playing at path p (mpv's), 0
+// when no sitting of it is being watched.
+func (ts *ticketService) roundOf(p string) int64 {
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	if p == "" || p != ts.curPath || !ts.curFromSet {
+		return 0
+	}
+	return ts.curRound
+}
+
+// historyOf is the history entry of the file req plays, nil without one.
+func (a *AppAPI) historyOf(req mpv.PlayRequest) *store.HistoryEntry {
+	p := req.Path
+	if req.DisplayPath != "" {
+		p = req.DisplayPath
+	}
+	p = store.StripMediaToken(a.onFirstLine(req.ServerID, p))
+	for _, h := range a.store.Snapshot().History {
+		if store.StripMediaToken(h.Path) == p {
+			return &h
+		}
+	}
+	return nil
 }
 
 // watchedEnoughLocked reports whether this sitting really played enough of
@@ -338,7 +400,7 @@ func (ts *ticketService) cue(s mpv.LiveSnapshot, r mpv.PlayRequest, now time.Tim
 		ServerID:    r.ServerID,
 		RemoteID:    r.ReportItemID,
 		Title:       r.Title,
-		StartedAt:   ts.curStart.UnixMilli(),
+		StartedAt:   ts.curRound,
 		EndedAt:     now.Add(time.Duration(left / speed * float64(time.Second))).UnixMilli(),
 		DurationSec: s.Duration,
 		Snap:        snap,
@@ -475,7 +537,7 @@ func (a *AppAPI) TicketList() []Ticket {
 }
 
 // TicketSave adds a pass (empty ID) or updates one (its rating, review,
-// colour). posterURL is the poster to keep with a new pass (a gateway
+// colour and times). posterURL is the poster to keep with a new pass (a gateway
 // address); it is copied into data/tickets so the pass outlives caches and
 // servers. An extra player hands it to the main process (the one writer).
 func (a *AppAPI) TicketSave(t Ticket, posterURL string) (Ticket, error) {
@@ -489,6 +551,9 @@ func (a *AppAPI) TicketSave(t Ticket, posterURL string) (Ticket, error) {
 // that made it ("" for this process's own windows).
 func (a *AppAPI) ticketSaveMain(origin string, t Ticket, posterURL string) (Ticket, error) {
 	ts := a.tickets()
+	if t.EndedAt < t.StartedAt {
+		return t, errors.New(i18n.T("ticket.err.times"))
+	}
 	t.Review = strings.TrimSpace(strings.ReplaceAll(t.Review, "\n", " "))
 	if r := []rune(t.Review); len(r) > 140 {
 		t.Review = string(r[:140])
@@ -516,7 +581,7 @@ func (a *AppAPI) ticketSaveMain(origin string, t Ticket, posterURL string) (Tick
 		t.CreatedAt = time.Now().UnixMilli()
 		t.Poster = ""
 	} else {
-		// The record of the sitting stays as it was made.
+		// Its number and pictures stay as they were made.
 		old := ts.list[idx]
 		t.No, t.CreatedAt, t.Poster, t.Logo = old.No, old.CreatedAt, old.Poster, old.Logo
 	}

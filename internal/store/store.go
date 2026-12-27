@@ -235,6 +235,9 @@ type HistoryEntry struct {
 	IsRealFile  bool    `json:"isRealFile"`
 	// RemoteID is the Jellyfin/Emby item, for its artwork.
 	RemoteID string `json:"remoteId,omitempty"`
+	// StartedAt is when this round of watching it began, over all its
+	// sittings (service/tickets.go); this PC's, not synced.
+	StartedAt int64 `json:"startedAt,omitempty"`
 }
 
 type SubtitleStyleSettings struct {

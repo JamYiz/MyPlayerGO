@@ -361,6 +361,27 @@ func TestAccountSyncTwoPCs(t *testing.T) {
 		}
 	})
 
+	// The times of a pass changed on B reach A; an end before the start is refused.
+	pcB.run(func(a *AppAPI) {
+		tk := a.TicketList()[0]
+		tk.StartedAt, tk.EndedAt = 100, 200
+		if _, err := a.TicketSave(tk, ""); err != nil {
+			t.Errorf("times not saved: %v", err)
+		}
+		tk.EndedAt = 99
+		if _, err := a.TicketSave(tk, ""); err == nil {
+			t.Error("an end before the start was saved")
+		}
+	})
+	pcB.sync(t)
+	pcA.sync(t)
+	pcA.run(func(a *AppAPI) {
+		tk := a.TicketList()[0]
+		if tk.StartedAt != 100 || tk.EndedAt != 200 || tk.ServerID != "srv-a1" || tk.Poster != "t1-1.jpg" || tk.No != 1 {
+			t.Errorf("edited pass on A: %+v", tk)
+		}
+	})
+
 	// B removes a favourite and changes the theme; A follows. A renames.
 	pcB.run(func(a *AppAPI) {
 		_ = a.SaveFavorites([]string{"media-2"})
