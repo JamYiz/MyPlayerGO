@@ -118,4 +118,5 @@ func broadcastHistory(a *AppAPI, hist []store.HistoryEntry) {
 	st := a.store.Snapshot()
 	HistoryUpdatedEvent.Broadcast(visibleHistory(hist, st))
 	WatchedUpdatedEvent.Broadcast(st.Watched)
+	a.calendarChanged()
 }

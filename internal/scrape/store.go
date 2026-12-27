@@ -397,6 +397,24 @@ func (s *Store) Keys() []string {
 	return out
 }
 
+// KeysOf are the files matched with an entry that ok takes. It reads the
+// index alone, not the matches.
+func (s *Store) KeysOf(ok func(source, kind string, id int) bool) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.load()
+	var out []string
+	for k, e := range s.idx.Items {
+		if e.Source == "" {
+			e.Source = "tmdb"
+		}
+		if e.ID > 0 && ok(e.Source, e.Kind, e.ID) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // backdropReads bounds the item files WithBackdrop opens in one call (a big
 // library matched from a source without backdrops).
 const backdropReads = 400
