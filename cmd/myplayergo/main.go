@@ -21,6 +21,7 @@ import (
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/service"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/store"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/vfs"
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/winx"
 )
 
 func parseInitialMediaArg(args []string) string { return mediaArgIn(args, "") }
@@ -233,6 +234,7 @@ func main() {
 		return win
 	}
 	service.SetMainWindowFactory(api, openMainWindow)
+	mygo.App.OnWindowCreated(func(*mygo.Window) { winx.KeepSignalsOnStack() })
 
 	mygo.Theme.OnUpdated(api.NotifyThemeUpdated)
 	registerMacHooks(api, instanceMode)
