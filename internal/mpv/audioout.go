@@ -36,7 +36,33 @@ func audioOutArgs(s store.SoftwareSettings) []string {
 	if s.AudioPassthrough {
 		args = append(args, "--audio-spdif="+spdifCodecs())
 	}
+	if l := channelLayouts[s.AudioChannels]; l != "" {
+		args = append(args, "--audio-channels="+l)
+	}
 	return args
+}
+
+// channelLayouts are the layouts mpv may send for each choice of 声道: the
+// first that fits the film, so a stereo film isn't spread over more speakers.
+// By itself mpv sends only what the device says it takes, and many a
+// receiver behind HDMI or optical says less than it can.
+var channelLayouts = map[string]string{"stereo": "stereo", "5.1": "5.1,5.1(side),stereo", "7.1": "7.1,5.1,5.1(side),stereo"}
+
+// IsChannels says whether mode is one ("" leaves it to the device).
+func IsChannels(mode string) bool { return mode == "" || channelLayouts[mode] != "" }
+
+// ApplyChannels gives mpv the speakers the settings name.
+func (c *Controller) ApplyChannels() {
+	mode := c.store.Snapshot().Settings.AudioChannels
+	c.mu.Lock()
+	c.channelMode, c.dirty = mode, true
+	c.mu.Unlock()
+	l := channelLayouts[mode]
+	if l == "" {
+		l = "auto-safe"
+	}
+	_ = c.send("set_property", "audio-channels", l)
+	c.flushNow()
 }
 
 // offered leaves out the drivers mpv lists that lead nowhere else; on macOS

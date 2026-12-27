@@ -1191,6 +1191,8 @@ export interface MpvLiveSnapshot {
   audioDevice: string;
   /** 音量均衡: "", "on" or "strong". */
   leveling: string;
+  /** 声道: "" (as the device says), "stereo", "5.1" or "7.1". */
+  channelMode: string;
   /** The A-B loop's points in seconds, -1 for none. */
   loopA: number;
   loopB: number;

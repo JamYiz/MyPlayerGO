@@ -100,6 +100,8 @@ type LiveSnapshot struct {
 	Volume   float64 `json:"volume"`
 	// Leveling is 音量均衡 as set ("", "on", "strong").
 	Leveling string `json:"leveling"`
+	// ChannelMode is 声道 as set ("", "stereo", "5.1", "7.1").
+	ChannelMode string `json:"channelMode"`
 	// LoopA and LoopB are the A-B loop's points in seconds, -1 for none.
 	LoopA float64 `json:"loopA"`
 	LoopB float64 `json:"loopB"`
@@ -359,6 +361,7 @@ type Controller struct {
 	wantDevice   string // the output chosen, see audioout.go
 	leveled      string // the 音量均衡 mpv has
 	levelMode    string // and the one set
+	channelMode  string // 声道 as set
 	sleepAt      int64
 	sleepEnd     bool
 	aspectMode   string
@@ -947,6 +950,7 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 	c.splitCompare = st.DefaultHdrMap.SplitCompare
 	c.passthrough, c.wantDevice = st.Settings.AudioPassthrough, st.Settings.AudioDevice
 	c.leveled, c.levelMode = leveled, st.Settings.AudioLeveling
+	c.channelMode = st.Settings.AudioChannels
 	c.aspectMode = "fit"
 	c.islandBlur = false
 	c.subStyle = st.DefaultSubtitleStyle
@@ -1358,6 +1362,7 @@ func (c *Controller) snapshotLocked() LiveSnapshot {
 	s.SplitCompare = c.splitCompare
 	s.AudioPassthrough = c.passthrough
 	s.Leveling = c.levelMode
+	s.ChannelMode = c.channelMode
 	s.SleepAt, s.SleepEnd = c.sleepAt, c.sleepEnd
 	s.DoviELDisabled = c.doviELDisabled
 	s.AspectMode = c.aspectMode

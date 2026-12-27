@@ -50,6 +50,17 @@ func (a *AppAPI) MpvSetLeveling(mode string) error {
 	return err
 }
 
+// MpvSetChannels changes 声道: "", "stereo", "5.1" or "7.1".
+func (a *AppAPI) MpvSetChannels(mode string) error {
+	if !mpv.IsChannels(mode) {
+		return errors.New("unknown channels")
+	}
+	err := a.store.Update(func(st *store.State) { st.Settings.AudioChannels = mode })
+	a.settingsChanged("")
+	a.mpv.ApplyChannels()
+	return err
+}
+
 // AudioOutput is where the sound goes: Device is mpv's name for it ("" the
 // system's own), Name what people call it.
 type AudioOutput struct {

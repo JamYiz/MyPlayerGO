@@ -516,6 +516,8 @@ type SoftwareSettings struct {
 	AudioDevice      string `json:"audioDevice,omitempty"`
 	AudioDeviceName  string `json:"audioDeviceName,omitempty"`
 	AudioPassthrough bool   `json:"audioPassthrough,omitempty"`
+	// AudioChannels is 声道: "" (as the device says), "stereo", "5.1", "7.1".
+	AudioChannels string `json:"audioChannels,omitempty"`
 	// DiscMenuKeep keeps a disc in its menu while the feature plays. By
 	// default the feature, once chosen in the menu, is handed to direct
 	// playback (Dolby Vision's enhancement layer, the app's subtitles and
@@ -550,6 +552,7 @@ type SoftwareSettings struct {
 func (s *SoftwareSettings) KeepPlayerOwn(cur SoftwareSettings) {
 	s.PlayerVolume, s.AudioLeveling = cur.PlayerVolume, cur.AudioLeveling
 	s.AudioDevice, s.AudioDeviceName, s.AudioPassthrough = cur.AudioDevice, cur.AudioDeviceName, cur.AudioPassthrough
+	s.AudioChannels = cur.AudioChannels
 }
 
 // DanmakuStyle is how 弹幕 look. 0 is the default everywhere.

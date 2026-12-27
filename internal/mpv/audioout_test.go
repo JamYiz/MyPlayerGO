@@ -2,6 +2,7 @@ package mpv
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/store"
@@ -27,5 +28,20 @@ func TestAudioDevices(t *testing.T) {
 	}
 	if a := audioOutArgs(store.SoftwareSettings{AudioDevice: "wasapi/x", AudioPassthrough: true}); len(a) != 2 || a[0] != "--audio-device=wasapi/x" {
 		t.Errorf("%v", a)
+	}
+}
+
+// Each choice of 声道 ends in stereo: a stereo film stays one.
+func TestChannels(t *testing.T) {
+	if a := audioOutArgs(store.SoftwareSettings{AudioChannels: "5.1"}); len(a) != 1 || a[0] != "--audio-channels=5.1,5.1(side),stereo" {
+		t.Error(a)
+	}
+	if a := audioOutArgs(store.SoftwareSettings{AudioChannels: "x"}); len(a) != 0 || IsChannels("x") || !IsChannels("") {
+		t.Error("an unknown choice", a)
+	}
+	for m, l := range channelLayouts {
+		if !IsChannels(m) || !strings.HasSuffix(l, "stereo") {
+			t.Error(m, l)
+		}
 	}
 }

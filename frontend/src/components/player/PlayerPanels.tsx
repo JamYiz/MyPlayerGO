@@ -333,6 +333,25 @@ export const AudioOutputPanel: React.FC<{ ctl: PlayerController; onBack: () => v
         </Group>
         <Plate>
           <ToggleRow label={tr('player.audioOut.passthrough')} hint={tr(isMacOS() ? 'player.audioOut.passthroughHintMac' : 'player.audioOut.passthroughHint')} checked={s.audioPassthrough} onChange={(p) => set(s.audioDevice, p, s.audioDelayMs)} />
+          {ctl.kind === 'mpv' && (
+            <div className={`ease-ui ${s.audioPassthrough ? 'pointer-events-none opacity-45' : ''}`} inert={s.audioPassthrough}>
+              <Field label={tr('player.audioOut.channels')} value={s.audioPassthrough ? tr('player.audioOut.channelsPass') : ''}>
+                <Segmented<string>
+                  darkSurface
+                  stretch
+                  size="sm"
+                  value={s.channelMode}
+                  onChange={ctl.setChannels}
+                  options={[
+                    { value: '', label: tr('player.audioOut.channelsAuto') },
+                    { value: 'stereo', label: tr('player.audioOut.channelsStereo') },
+                    { value: '5.1', label: '5.1' },
+                    { value: '7.1', label: '7.1' },
+                  ]}
+                />
+              </Field>
+            </div>
+          )}
           <Field label={tr('player.audioOut.avSync')} value={tr('player.audioOut.avSyncVal', { sign: s.audioDelayMs > 0 ? '+' : '', sec: (s.audioDelayMs / 1000).toFixed(2) })}>
             <div className="flex items-center gap-2">
               <IconButton glyph="minus" label={tr('player.audioOut.earlier')} size="xs" onClick={() => set(s.audioDevice, s.audioPassthrough, s.audioDelayMs - 50)} />

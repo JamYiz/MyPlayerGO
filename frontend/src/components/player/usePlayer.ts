@@ -174,6 +174,7 @@ export interface PlayerController {
   toggleMute: () => void;
   /** 音量均衡: "", "on" or "strong". */
   setLeveling: (mode: string) => void;
+  setChannels: (mode: string) => void;
   /** The A-B loop's next step (start here, end here, off); returns what to say. */
   loopStep: () => string;
   /** Stops playback in minutes, at the file's end (-1) or never (0). */
@@ -240,6 +241,7 @@ export const EMPTY_SNAPSHOT: MpvLiveSnapshot = {
   audioDevice: '',
   audioPassthrough: false,
   leveling: '',
+  channelMode: '',
   loopA: -1,
   loopB: -1,
   audioDevices: [],
@@ -427,6 +429,10 @@ export function useMpvPlayer(): PlayerController {
       setLeveling: (leveling) => {
         optimisticSet({ leveling });
         void desktopBridge.mpvSetLeveling(leveling).catch(() => {});
+      },
+      setChannels: (channelMode) => {
+        optimisticSet({ channelMode });
+        void desktopBridge.mpvSetChannels(channelMode).catch(() => {});
       },
       loopStep: () => {
         const now = clock.now();
@@ -618,6 +624,7 @@ export function useSimPlayer(d: SimDeps): PlayerController {
     audioDevice: player.audioDevice,
     audioPassthrough: player.audioPassthrough,
     leveling: '',
+    channelMode: '',
     loopA: -1,
     loopB: -1,
     audioDevices: player.audioDevices,
@@ -666,6 +673,7 @@ export function useSimPlayer(d: SimDeps): PlayerController {
     setVolume: (v) => d.updatePlayer({ volume: Math.max(0, Math.min(150, Math.round(v))), muted: false }),
     toggleMute: () => d.updatePlayer({ muted: !player.muted }),
     setLeveling: () => {},
+    setChannels: () => {},
     loopStep: () => '',
     setSleep: () => {},
     setSpeed: (s) => d.updatePlayer({ playbackRate: s }),
