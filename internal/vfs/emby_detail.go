@@ -401,6 +401,7 @@ func MediaServerDetail(srv store.MountServer, gatewayBase, itemID string) (ItemD
 	if d.Sources == nil {
 		d.Sources = []MSSource{}
 	}
+	d.markAdult()
 	return d, err
 }
 

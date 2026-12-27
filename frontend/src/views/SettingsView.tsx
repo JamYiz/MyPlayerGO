@@ -397,6 +397,12 @@ const ScrapeSettings: React.FC = () => {
         description={tr('settings.scrape.showTitleDesc')}
         control={<Switch checked={settings.showScrapedTitle !== false} onChange={(showScrapedTitle) => updateSettings({ showScrapedTitle })} ariaLabel={tr('settings.scrape.showTitleLabel')} />}
       />
+      <SettingRow
+        icon="eye-off"
+        label={tr('settings.scrape.blurAdultLabel')}
+        description={tr('settings.scrape.blurAdultDesc')}
+        control={<Switch checked={Boolean(settings.blurAdult)} onChange={(blurAdult) => updateSettings({ blurAdult })} ariaLabel={tr('settings.scrape.blurAdultLabel')} />}
+      />
       <ScrapeProgressRow onIdle={refresh} />
       <div className="setting-sub px-4 pt-1 pb-3">
         <div className="t-xs mb-2" style={{ color: 'var(--ink-3)' }}>

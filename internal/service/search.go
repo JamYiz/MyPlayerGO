@@ -349,6 +349,9 @@ func (a *AppAPI) SearchMetaAll() []SearchMeta {
 			Year: m.Year, Season: m.Season, Episode: m.Episode, EpisodeTitle: m.EpisodeTitle, Genres: m.Genres,
 			Directors: m.Directors, PosterURL: ms.img(a, m.Poster), StillURL: ms.img(a, m.Still), Rating: m.Rating,
 		}
+		if ms.isAdult(k, m) {
+			vfs.MarkAdult(&v.PosterURL, &v.StillURL)
+		}
 		for i, p := range m.Cast {
 			if i >= 12 {
 				break

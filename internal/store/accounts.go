@@ -48,7 +48,7 @@ var settingScopes = map[string]Scope{
 	"theme": ScopeAccount, "accent": ScopeAccount, "motion": ScopeAccount, "language": ScopeAccount,
 	"homeStyle": ScopeAccount, "homeWrap": ScopeAccount, "sidebarMain": ScopeAccount, "sidebarHide": ScopeAccount, "welcomeRecentOff": ScopeAccount, "speechLang": ScopeAccount, "speechTranslate": ScopeAccount, "hiddenTips": ScopeAccount, "windowFrameMode": ScopeAccount,
 	// How the window is drawn and what a slow GPU can afford: this PC's.
-	"windowMaterial": ScopeMachine, "blurOff": ScopeMachine, "playerGlass": ScopeMachine, "hoverPreview": ScopeMachine,
+	"windowMaterial": ScopeMachine, "blurOff": ScopeMachine, "playerGlass": ScopeMachine, "hoverPreview": ScopeMachine, "blurAdult": ScopeMachine,
 	// The plugins are this PC's, and so are their themes.
 	"themePack": ScopeMachine, "themeAccentOff": ScopeMachine,
 	// Playback preferences.

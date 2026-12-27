@@ -57,6 +57,7 @@ type Meta struct {
 	Local                                bool   // an NFO or artwork next to the file was used
 	Custom                               bool   // edited by the user: only 修正匹配 or 恢复自动匹配 replace it
 	Ref                                  string `json:",omitempty"` // an OwnSource's own ID for the entry (ID is made of it)
+	Adult                                bool   `json:",omitempty"` // from MetaTube, which knows nothing else
 }
 
 type Candidate struct {

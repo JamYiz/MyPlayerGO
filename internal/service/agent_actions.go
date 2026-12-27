@@ -1122,6 +1122,7 @@ var agentSettings = []agentSetting{
 	{Key: "scrapeAuto", Type: "bool"},
 	{Key: "scrapeNfoOnline", Type: "bool"},
 	{Key: "showScrapedTitle", Type: "bool"},
+	{Key: "blurAdult", Type: "bool"},
 	{Key: "scrapeProviders", Type: "strings", Enum: []string{"tmdb", "bangumi", "tvmaze", "itunes"}},
 	{Key: "scrapeLanguage", Type: "string", Enum: []string{"", "zh-CN", "zh-TW", "zh-HK", "en-US", "ja-JP", "ko-KR"}},
 	{Key: "scrapeRegion", Type: "string", Re: regexp.MustCompile(`^([A-Z]{2})?$`)},

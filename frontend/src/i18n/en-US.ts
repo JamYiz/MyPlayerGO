@@ -2243,6 +2243,8 @@ export const enUS = {
       autoDesc: 'Match videos as they appear; when off, only the NFO and poster next to a video are read, and "Scrape Folder" or "Re-scrape" goes online',
       nfoOnlineLabel: 'Fill Gaps in Local Metadata Online',
       nfoOnlineDesc: 'A video with an NFO uses it without going online; when on, missing posters, overviews, and cast are fetched. Re-scrape titles already scraped to apply',
+      blurAdultLabel: 'Blur Adult Posters',
+      blurAdultDesc: 'Posters and stills of numbered films and those rated JP-18+ or XXX',
       showTitleLabel: 'Show Scraped Titles',
       showTitleDesc: 'When off, keeps original file names while still showing posters and overviews',
       sourcesHint: 'Metadata sources, queried in order',

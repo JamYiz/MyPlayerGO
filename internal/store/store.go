@@ -432,6 +432,8 @@ type SoftwareSettings struct {
 	ScreenshotMode   string `json:"screenshotMode"`
 	ScreenshotFolder string `json:"screenshotFolder"`
 	ScreenshotCopy   bool   `json:"screenshotCopy"`
+	// BlurAdult blurs the pictures of adult films (vfs/adult.go).
+	BlurAdult bool `json:"blurAdult"`
 	// ScreenshotFormat of the files: "png" (also ""), "jpg", or "jxr"
 	// (Windows only) and "avif", which keep an HDR film's HDR.
 	ScreenshotFormat string `json:"screenshotFormat"`

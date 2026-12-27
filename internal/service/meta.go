@@ -16,6 +16,7 @@ import (
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/i18n"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/scrape"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/store"
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/vfs"
 )
 
 // Scraping: films and series on the user's own shares (SMB, WebDAV, this
@@ -146,6 +147,23 @@ func (ms *metaService) img(a *AppAPI, name string) string {
 	return a.gateway.BaseURL + "/meta/img/" + url.PathEscape(name)
 }
 
+// isAdult reports whether key's match is an adult film: by its source or age
+// rating, or for data of the user's own by the number the file is named after.
+func (ms *metaService) isAdult(key string, m scrape.Meta) bool {
+	if m.Adult || vfs.AdultRating(m.OfficialRating) {
+		return true
+	}
+	switch m.Source {
+	case "nfo", "local", "custom":
+	default:
+		if !scrape.ValidOwnID(m.Source) {
+			return false
+		}
+	}
+	_, p, _ := strings.Cut(key, "|")
+	return scrape.Numbered(path.Base(strings.ReplaceAll(p, `\`, "/")))
+}
+
 func (ms *metaService) view(a *AppAPI, key string, m scrape.Meta) MetaView {
 	v := MetaView{
 		Key: key, Source: m.Source, SourceName: a.sourceName(m.Source), ID: m.ID, Kind: m.Kind, Title: m.Title, OriginalTitle: m.OriginalTitle,
@@ -155,6 +173,9 @@ func (ms *metaService) view(a *AppAPI, key string, m scrape.Meta) MetaView {
 		EpisodeOverview: m.EpisodeOverview, StillURL: ms.img(a, m.Still), Locked: m.Locked,
 		Cast: []MetaPerson{}, Studios: m.Studios, Directors: m.Directors, OfficialRating: m.OfficialRating,
 		Local: m.Local, Custom: m.Custom,
+	}
+	if ms.isAdult(key, m) {
+		vfs.MarkAdult(&v.PosterURL, &v.BackdropURL, &v.StillURL)
 	}
 	if v.Genres == nil {
 		v.Genres = []string{}
@@ -232,7 +253,11 @@ func (a *AppAPI) searchTime() time.Duration {
 // (fetched on the first call), or "" when there is none better.
 func (a *AppAPI) MetaBackdrop(key string) string {
 	ms := a.meta()
-	return ms.img(a, ms.sc.FullBackdrop(context.Background(), key))
+	u := ms.img(a, ms.sc.FullBackdrop(context.Background(), key))
+	if m, ok := ms.store.Get(key); ok && ms.isAdult(key, m) {
+		vfs.MarkAdult(&u)
+	}
+	return u
 }
 
 // MetaGuess is what a file name says, to fill the picker's search box.

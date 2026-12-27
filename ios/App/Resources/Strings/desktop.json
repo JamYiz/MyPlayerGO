@@ -2043,6 +2043,8 @@
 "settings.scrape.autoDesc":["影片一出现就去匹配；关闭后只读影片旁边的 NFO 和海报，右键「刮削此文件夹」或「重新刮削」时才联网","Match videos as they appear; when off, only the NFO and poster next to a video are read, and \"Scrape Folder\" or \"Re-scrape\" goes online","影片一出現就自動比對；關閉後只讀取影片旁邊的 NFO 和海報，按右鍵選「抓取此資料夾」或「重新抓取」時才連網"],
 "settings.scrape.nfoOnlineLabel":["本地资料不全时联网补充","Fill Gaps in Local Metadata Online","本機資料不全時上網補齊"],
 "settings.scrape.nfoOnlineDesc":["影片旁边有 NFO 时直接用它，不联网；打开后，缺的海报、简介和演员从网上补，已刮削过的影片重新刮削后生效","A video with an NFO uses it without going online; when on, missing posters, overviews, and cast are fetched. Re-scrape titles already scraped to apply","影片旁邊有 NFO 時直接使用，不連網；開啟後，缺少的海報、簡介和演員會從網路補齊，已抓取過的影片重新抓取後生效"],
+"settings.scrape.blurAdultLabel":["模糊成人海报","Blur Adult Posters","模糊成人海報"],
+"settings.scrape.blurAdultDesc":["番号影片和 JP-18+、XXX 分级的海报与剧照","Posters and stills of numbered films and those rated JP-18+ or XXX","番號影片和 JP-18+、XXX 分級的海報與劇照"],
 "settings.scrape.showTitleLabel":["显示刮削后的片名","Show Scraped Titles","顯示抓取後的片名"],
 "settings.scrape.showTitleDesc":["关闭后影片显示文件本来的名字，海报和简介照旧","When off, keeps original file names while still showing posters and overviews","關閉後影片顯示檔案原本的名稱，海報和簡介不變"],
 "settings.scrape.sourcesHint":["资料来源，按顺序查找","Metadata sources, queried in order","資料來源，依序尋找"],

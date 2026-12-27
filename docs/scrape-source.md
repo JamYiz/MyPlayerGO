@@ -57,7 +57,7 @@
 }
 ```
 
-`rating` 满分 10，`runtime` 是分钟。
+`rating` 满分 10，`runtime` 是分钟。`officialRating` 写 `XXX` 或 `JP-18+` 的是成人影片，打开「模糊成人海报」后会模糊它的图片。
 
 ### `/episode?id=<id>&season=1&episode=2&lang=<语言>`
 

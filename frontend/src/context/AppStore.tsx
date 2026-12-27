@@ -535,6 +535,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     applyBlurOff(Boolean(settings.blurOff));
   }, [resolvedTheme, settings.accent, settings.themePack, settings.themeAccentOff, plugins, booted, settings.motion, settings.windowMaterial, settings.blurOff, isDesktop]);
 
+  useEffect(() => void document.documentElement.toggleAttribute('data-soft-adult', Boolean(settings.blurAdult)), [settings.blurAdult]);
+
   useEffect(() => {
     if (isDesktop) void desktopBridge.setTheme(settings.theme).catch(() => {});
   }, [resolvedTheme, settings.theme, isDesktop]);

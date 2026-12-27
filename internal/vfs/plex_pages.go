@@ -1043,6 +1043,7 @@ func plexDetail(srv store.MountServer, gw, id string) (ItemDetail, error) {
 	add(m.Role, "a", "Actor")
 	add(m.Director, "d", "Director")
 	add(m.Writer, "w", "Writer")
+	d.markAdult()
 	return fillDetail(d), nil
 }
 
@@ -1272,6 +1273,9 @@ func listPlex(srv store.MountServer, gw, p string) ([]Entry, []Crumb, error) {
 		e := Entry{Name: m.Title, Path: child, Kind: kind, Year: int(m.Year), ChildCount: int(m.ChildCount)}
 		if m.Thumb != "" {
 			e.PosterURL = plexImage(gw, srv, m.Thumb, 480)
+			if AdultRating(m.ContentRating) {
+				MarkAdult(&e.PosterURL)
+			}
 		}
 		out = append(out, e)
 	}

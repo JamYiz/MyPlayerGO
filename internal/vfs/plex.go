@@ -711,6 +711,9 @@ func plexToMedia(srv store.MountServer, gw string, m pxMeta) MediaItem {
 		mi.ModTime = int64(m.AddedAt) * 1000
 	}
 	mi.RemoteID = string(m.RatingKey)
+	if AdultRating(m.ContentRating) {
+		MarkAdult(&mi.PosterURL, &mi.BackdropURL)
+	}
 	return mi
 }
 
@@ -784,6 +787,7 @@ func plexToMS(srv store.MountServer, gw string, m pxMeta, favs map[string]bool) 
 		it.Media = &media
 	}
 	plexNames.Store(it.ID, it.Name)
+	it.markAdult()
 	return it
 }
 
@@ -803,6 +807,7 @@ func plexSection(srv store.MountServer, gw string, d pxMeta) MSItem {
 		it.BackdropURL = plexImage(gw, srv, d.Art, 1920)
 	}
 	plexNames.Store(it.ID, it.Name)
+	it.markAdult()
 	return it
 }
 

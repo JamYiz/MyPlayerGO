@@ -210,6 +210,7 @@ func msConvert(srv store.MountServer, gw string, s mbSession, r msRaw) MSItem {
 	if m.Genres == nil {
 		m.Genres = []string{}
 	}
+	m.markAdult()
 	return m
 }
 

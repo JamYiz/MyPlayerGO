@@ -665,6 +665,9 @@ input::-ms-clear { display: none; }
    keeps its own transforms, so it is promoted with will-change. */
 .media-art { transition: transform 700ms var(--ease-out), filter var(--dur-3) var(--ease-out); will-change: transform; }
 .media-card:hover .media-art { transform: scale(1.045); }
+/* 模糊成人海报: Go marks these pictures' addresses (vfs/adult.go). */
+[data-soft-adult] img[src*='adult=1'] { filter: blur(22px); }
+[data-soft-adult] img.detail-backdrop[src*='adult=1'], [data-soft-adult] img.ms-backdrop-poster[src*='adult=1'], [data-soft-adult] .hero-slide img[src*='adult=1'] { filter: blur(56px); }
 .media-frame > :not(.media-art):not(.fav-btn) { transform: translateZ(0); }
 .media-frame > .fav-btn { will-change: transform; }
 .media-scrim {

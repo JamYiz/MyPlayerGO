@@ -435,10 +435,18 @@ func (d *downloads) stateLocked() DownloadsState {
 	for _, e := range d.items {
 		it := e.DownloadItem
 		if base != "" && e.PosterFile != "" {
+			adult := vfs.IsAdultURL(e.PosterURL)
 			it.PosterURL = base + "/downloads/art/" + e.PosterFile
+			if adult {
+				vfs.MarkAdult(&it.PosterURL)
+			}
 		}
 		if base != "" && e.BackdropFile != "" {
+			adult := vfs.IsAdultURL(e.BackdropURL)
 			it.BackdropURL = base + "/downloads/art/" + e.BackdropFile
+			if adult {
+				vfs.MarkAdult(&it.BackdropURL)
+			}
 		}
 		if e.Folder {
 			it.Disc = e.isDisc()

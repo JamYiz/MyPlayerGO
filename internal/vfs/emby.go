@@ -252,6 +252,7 @@ type mbItem struct {
 	IsFolder       bool   `json:"IsFolder"`
 	Path           string `json:"Path"`
 	RunTimeTicks   int64  `json:"RunTimeTicks"`
+	OfficialRating string `json:"OfficialRating"`
 	ChildCount     int    `json:"ChildCount"`
 	IndexNumber    int    `json:"IndexNumber"`
 	SeriesName     string `json:"SeriesName"`
@@ -283,7 +284,7 @@ type mbItem struct {
 	} `json:"MediaSources"`
 }
 
-const mbFields = "Path,MediaSources,OriginalTitle,ProductionYear,ChildCount,UserData,RunTimeTicks"
+const mbFields = "Path,MediaSources,OriginalTitle,OfficialRating,ProductionYear,ChildCount,UserData,RunTimeTicks"
 
 func (it mbItem) playable() bool {
 	switch it.Type {
@@ -363,6 +364,9 @@ func mbToMedia(srv store.MountServer, gatewayBase string, s mbSession, it mbItem
 	}
 	m.RemoteID = it.ID
 	m.Watched = it.UserData.Played
+	if AdultRating(it.OfficialRating) {
+		MarkAdult(&m.PosterURL, &m.BackdropURL)
+	}
 	return m
 }
 
@@ -460,6 +464,9 @@ func listMediaServer(srv store.MountServer, gatewayBase, p string) ([]Entry, []C
 			e := Entry{Name: it.Name, Path: child, Kind: kind, Year: it.ProductionYear, ChildCount: it.ChildCount}
 			if it.ImageTags.Primary != "" {
 				e.PosterURL = mbPoster(srv, gatewayBase, s, it.ID, it.ImageTags.Primary)
+				if AdultRating(it.OfficialRating) {
+					MarkAdult(&e.PosterURL)
+				}
 			}
 			out = append(out, e)
 		}

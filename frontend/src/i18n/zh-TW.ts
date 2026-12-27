@@ -2244,6 +2244,8 @@ export const zhTW = {
       autoDesc: '影片一出現就自動比對；關閉後只讀取影片旁邊的 NFO 和海報，按右鍵選「抓取此資料夾」或「重新抓取」時才連網',
       nfoOnlineLabel: '本機資料不全時上網補齊',
       nfoOnlineDesc: '影片旁邊有 NFO 時直接使用，不連網；開啟後，缺少的海報、簡介和演員會從網路補齊，已抓取過的影片重新抓取後生效',
+      blurAdultLabel: '模糊成人海報',
+      blurAdultDesc: '番號影片和 JP-18+、XXX 分級的海報與劇照',
       showTitleLabel: '顯示抓取後的片名',
       showTitleDesc: '關閉後影片顯示檔案原本的名稱，海報和簡介不變',
       sourcesHint: '資料來源，依序尋找',

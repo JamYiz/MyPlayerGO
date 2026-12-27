@@ -111,6 +111,13 @@ var (
 var notNumbers = toSet(`ufc wwe nba nfl thx covid apollo area vol part ep eps episode season disc disk cd dvd
 	chapter ch no nr film movie video img dsc mvi mov vid pxl dji gopr gx win test sample screen rec cam clip file`)
 
+// Numbered reports whether a file is named after an adult film's number and
+// after nothing an ordinary film could be called.
+func Numbered(name string) bool {
+	_, sure := numberOf(name)
+	return sure
+}
+
 // numberOf finds the number a file is named after: "ABC-123-C.mp4",
 // "[site] abc-123 Title". sure is false when the name may as well be an
 // ordinary film's ("Dune-2021", "Dune-1080", "ABC-123 (2019)", "S01E02").
@@ -471,7 +478,8 @@ func (o *own) details(ctx context.Context, kind string, id int) (Meta, error) {
 	}
 	m := Meta{Source: o.src.ID, ID: id, Ref: ref, Kind: kind, Title: it.title(), OriginalTitle: it.OriginalTitle, Year: it.Year,
 		Overview: plainText(it.Overview), Tagline: it.Tagline, Genres: it.Genres[:min(len(it.Genres), 30)], Rating: math.Min(math.Max(it.Rating, 0), 10),
-		RuntimeMin: max(it.Runtime, 0), Studios: it.Studios, Directors: it.Directors, OfficialRating: it.OfficialRating}
+		RuntimeMin: max(it.Runtime, 0), Studios: it.Studios, Directors: it.Directors, OfficialRating: it.OfficialRating,
+		Adult: o.src.Kind == OwnMetaTube}
 	tasks := []imgTask{
 		urlTask(it.Poster, "own", func(n string) { m.Poster = n }),
 		urlTask(it.Backdrop, "ownb", func(n string) { m.Backdrop = n }),

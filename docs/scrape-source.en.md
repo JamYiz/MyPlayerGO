@@ -57,7 +57,7 @@ One entry, with these besides the fields above:
 }
 ```
 
-`rating` is out of 10, `runtime` in minutes.
+`rating` is out of 10, `runtime` in minutes. An `officialRating` of `XXX` or `JP-18+` marks an adult film: its pictures are blurred while Blur Adult Posters is on.
 
 ### `/episode?id=<id>&season=1&episode=2&lang=<language>`
 

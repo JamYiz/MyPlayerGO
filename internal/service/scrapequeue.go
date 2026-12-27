@@ -253,6 +253,10 @@ func (a *AppAPI) FolderCover(kind, id, path string, fresh bool) (FolderCoverView
 				m.ModTime = e.ModTime
 			}
 			v.Film = &m
+			key := m.ServerID + "|" + m.Path
+			if known, ok := ms.store.Get(key); ok && ms.isAdult(key, known) || !ok && scrape.Numbered(c.Film) {
+				vfs.MarkAdult(&v.PosterURL)
+			}
 		}
 	}
 	return v, nil

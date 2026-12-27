@@ -1037,6 +1037,8 @@ export interface SoftwareSettings {
   screenshotCopy: boolean;
   /** The files' format; jxr (Windows only) and avif keep an HDR film's HDR. */
   screenshotFormat?: ScreenshotFormat;
+  /** Pictures of adult films are blurred (Go marks their addresses: vfs/adult.go). */
+  blurAdult?: boolean;
   /** What the player does when a file ends. */
   endAction: EndAction;
   /** The next film of the playlist follows by itself. */
