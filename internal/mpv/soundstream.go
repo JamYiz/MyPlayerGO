@@ -47,7 +47,7 @@ func (c *Controller) SoundStream(path string, aid, channels int, start float64) 
 	if p := proxy.ForProgram(path); p != "" {
 		args = append(args, "--http-proxy="+p)
 	}
-	cmd := exec.Command(c.mpvExe, append(args, "--", path)...)
+	cmd := exec.Command(c.mpvExe, append(args, "--", openAs(path))...)
 	sysproc.Background(cmd, true, sysproc.BelowNormalPriority)
 	cmd = sysproc.Tied(cmd)
 	out, err := cmd.StdoutPipe()

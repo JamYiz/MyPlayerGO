@@ -101,9 +101,18 @@ export function useCalendarShow(seed: CalendarItem): { show: CalendarShow | null
       got.then(take).catch((e) => here && setError(errorMessage(e)));
     };
     read();
+    // What was played or marked meanwhile shows at once.
+    let soon = 0;
+    const again = () => {
+      window.clearTimeout(soon);
+      soon = window.setTimeout(read, 400);
+    };
+    const offs = isMyGoDesktop() ? ['myplayergo:history-updated', 'myplayergo:watched-updated'].map((e) => onDesktopEvent(e, again)) : [];
     return () => {
       here = false;
       off();
+      window.clearTimeout(soon);
+      offs.forEach((f) => f());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);

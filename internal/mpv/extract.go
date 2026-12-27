@@ -43,7 +43,7 @@ func (c *Controller) ExtractSound(ctx context.Context, path string, aid, channel
 		args = append(args, "--http-header-fields-append="+id)
 	}
 	// Tied: a film read for minutes must not go on being read after the app.
-	cmd := sysproc.Tied(exec.Command(c.mpvExe, append(args, "--", path)...))
+	cmd := sysproc.Tied(exec.Command(c.mpvExe, append(args, "--", openAs(path))...))
 	if err := sysproc.StartTied(cmd); err != nil {
 		return err
 	}

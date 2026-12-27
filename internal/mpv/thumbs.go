@@ -299,7 +299,7 @@ func (t *thumbnailer) ensureLocked() error {
 	if id := streamua.Identity(t.path); id != "" {
 		args = append(args, "--http-header-fields-append="+id)
 	}
-	args = append(args, "--", vfs.WithoutPlaySession(t.path))
+	args = append(args, "--", vfs.WithoutPlaySession(openAs(t.path)))
 	cmd := exec.Command(t.exe, args...)
 	sysproc.Background(cmd, true, sysproc.BelowNormalPriority) // below normal priority
 	t.procMu.Lock()

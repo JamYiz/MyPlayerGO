@@ -433,7 +433,7 @@ func TestCalendar(t *testing.T) {
 			t.Fatal("a cover nobody knows: " + got)
 		}
 		a.CalendarState()
-		if w.called("/calendar") != 1 || w.called("/v0/search/subjects?") != 1 || w.called("/v0/subjects/") != 0 || w.called("subject_id=900") != 0 || w.called("/tmdb/") != 0 {
+		if w.called("/calendar") != 1 || w.called("/v0/search/subjects?") != 1 || w.called("/v0/subjects/") != 0 || w.called("/tmdb/") != 0 {
 			t.Fatalf("asked for: %q", w.calls)
 		}
 

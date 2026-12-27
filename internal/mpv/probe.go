@@ -101,7 +101,7 @@ func (c *Controller) probe(path string, discStreams []DiscStreamMeta) (ProbeResu
 	if id := streamua.Identity(path); id != "" {
 		args = append(args, "--http-header-fields-append="+id)
 	}
-	cmd := exec.Command(c.mpvExe, append(args, "--", path)...)
+	cmd := exec.Command(c.mpvExe, append(args, "--", openAs(path))...)
 	sysproc.Background(cmd, true, sysproc.BelowNormalPriority)
 	if err := cmd.Start(); err != nil {
 		return out, err

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -29,6 +30,8 @@ type Indexer struct {
 	byName map[string][]string
 	// folderID -> file paths
 	byFolder map[string][]string
+	// film are the fonts that came with the film playing (AddFilmFonts).
+	film []string
 }
 
 func NewIndexer(stageDir string) *Indexer {
@@ -249,6 +252,29 @@ func linkOrCopy(src, dst string) error {
 	return err
 }
 
+// AddFilmFonts puts fonts of the film playing beside the staged ones and
+// returns the folder.
+func (idx *Indexer) AddFilmFonts(files []string) string {
+	dir := filepath.Join(idx.stageDir, "active")
+	_ = os.MkdirAll(dir, 0o755)
+	idx.mu.Lock()
+	defer idx.mu.Unlock()
+	for _, f := range files {
+		if !slices.Contains(idx.film, f) {
+			idx.film = append(idx.film, f)
+			_ = linkOrCopy(f, filepath.Join(dir, filepath.Base(f)))
+		}
+	}
+	return dir
+}
+
+// DropFilmFonts forgets them: another film begins.
+func (idx *Indexer) DropFilmFonts() {
+	idx.mu.Lock()
+	idx.film = nil
+	idx.mu.Unlock()
+}
+
 // StageForVideo prepares a clean flat --sub-fonts-dir folder for MPV.
 //   - If external .ass files exist, it matches exact required fonts and links/copies them.
 //   - If total indexed external fonts <= 250, it also flattens them into the session folder so
@@ -300,6 +326,10 @@ func (idx *Indexer) StageForVideo(videoPath string) (stageDir string, matches []
 				}
 			}
 		}
+	}
+
+	for _, p := range idx.film {
+		stageOne(p)
 	}
 
 	// 2. Also stage flattened font library (up to 300 files) so muxed internal MKV ASS subtitles resolve seamlessly
