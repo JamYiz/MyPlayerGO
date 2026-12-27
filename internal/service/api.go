@@ -74,6 +74,8 @@ type AppAPI struct {
 	dlOnce sync.Once
 	dl     atomic.Pointer[downloads]
 
+	filmFonts filmFonts
+
 	// cal is 日历 (calendar.go), made when it is first opened.
 	calOnce sync.Once
 	cal     atomic.Pointer[calendar]
@@ -104,6 +106,7 @@ func NewAppAPI(st *store.Manager, fi *fonts.Indexer, gw *vfs.Gateway, mc *mpv.Co
 		api.dropExtLeftovers()
 		api.startTrakt()
 	}
+	mpv.OpenAs = gw.LightAddress
 	mc.OnState = api.onMpvState
 	mc.OnExit = func(lastTime, dur float64, req mpv.PlayRequest) {
 		api.recordHistory(req, lastTime, dur, true)

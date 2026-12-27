@@ -731,6 +731,7 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 	st := c.store.Snapshot()
 	seq := c.sessionSeq.Add(1)
 	pipe, cleanup := ipcAddress("mpv", seq)
+	c.fonts.DropFilmFonts()
 	stageDir, matches := c.fonts.StageForVideo(req.Path)
 
 	loopOpt := loopValue(st.Settings.EndAction)
@@ -1221,6 +1222,7 @@ func (c *Controller) loadInto(req PlayRequest) error {
 		req.HasBlurayMenu = true
 	}
 	_, _ = cc.call(time.Second, "set_property", "chapters-file", req.ChaptersFile)
+	c.fonts.DropFilmFonts()
 	stageDir, matches := c.fonts.StageForVideo(req.Path)
 	if stageDir != "" {
 		_, _ = cc.call(time.Second, "set_property", "sub-fonts-dir", stageDir)

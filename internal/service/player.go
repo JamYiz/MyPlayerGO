@@ -1000,6 +1000,7 @@ func (a *AppAPI) playMedia(ctx context.Context, req mpv.PlayRequest, list []Play
 	if req, err = a.resolveStrm(req); err != nil {
 		return mpv.LiveSnapshot{}, err
 	}
+	light := a.lightFilm(req, req.Path != stream)
 	own := a.onlineSubFiles(req)
 	req.SubFiles = append(own, a.sideSubtitles(req)...)
 	if vfs.IsAudioFile(req.DisplayPath) && (req.Title == "" || req.Title == fileOf(req.DisplayPath)) {
@@ -1041,7 +1042,15 @@ func (a *AppAPI) playMedia(ctx context.Context, req mpv.PlayRequest, list []Play
 		host.Hide()
 	}
 	req.SubStart = a.subChoiceStart(req)
+	source, film := light()
+	if film != nil {
+		req.Source = source
+	}
 	snap, err := a.mpv.Launch(req, host.HWND())
+	if err != nil {
+		film = nil
+	}
+	a.followFilmFonts(req, film)
 	if err == nil && isAudioSnapshot(snap) {
 		// Read the tags and cover while mpv opens the file.
 		go a.PlayerMusicInfo()

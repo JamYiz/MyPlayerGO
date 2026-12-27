@@ -24,6 +24,7 @@ type Gateway struct {
 	ln      net.Listener
 	srv     *http.Server
 	mux     *http.ServeMux
+	films   filmStore
 }
 
 // HandleFunc serves more paths from the gateway (e.g. frame thumbnails,
@@ -54,6 +55,7 @@ func startGateway(st *store.Manager, addr string) (*Gateway, error) {
 	mux.HandleFunc("/stream/image/", g.handleHTTPImage)
 	mux.HandleFunc(fnGatePath, g.handleFeiniu)
 	mux.HandleFunc("/stream/m2ts", g.handleLocalClip)
+	mux.HandleFunc(filmPath, g.handleFilm)
 	mux.HandleFunc("/proxy/image/", g.handleImageProxy)
 	mux.HandleFunc("/bdfs/", g.handleBDFS)
 	g.srv = &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
