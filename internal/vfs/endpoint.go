@@ -34,6 +34,11 @@ func DefaultPort(protocol, scheme string) int {
 		return 8096
 	case "Plex":
 		return 32400
+	case Feiniu:
+		if scheme == "https" {
+			return 5667
+		}
+		return 5666
 	case "WebDAV":
 		if scheme == "http" {
 			return 80
@@ -221,6 +226,9 @@ func splitHostPort(s string) (string, int) {
 func migrateServer(s *store.MountServer) {
 	if strings.TrimSpace(s.Host) == "" && strings.TrimSpace(s.Address) != "" {
 		s.Scheme, s.Host, s.Port, s.Path = ParseAddress(s.Protocol, s.Address)
+	}
+	if s.Protocol == Feiniu {
+		s.Path = fnPath(s.Path)
 	}
 	if s.Port == DefaultPort(s.Protocol, s.Scheme) {
 		s.Port = 0

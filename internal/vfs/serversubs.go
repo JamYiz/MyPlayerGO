@@ -16,7 +16,8 @@ import (
 
 // ServerSub is a subtitle file next to a film on a media server.
 type ServerSub struct {
-	// Index is Jellyfin's and Emby's number for it, Key Plex's address.
+	// Index is Jellyfin's and Emby's number for it, Key Plex's address or
+	// 飞牛影视's ID.
 	Index int
 	Key   string
 	// Name is the file's name, or what the server calls it, with Ext.
@@ -95,6 +96,9 @@ func (s *ServerSub) named(file, video, title string) {
 func MediaServerSubs(srv store.MountServer, itemID, sourceID string) ([]ServerSub, error) {
 	if srv.Protocol == "Plex" {
 		return plexSubs(srv, itemID, sourceID)
+	}
+	if srv.Protocol == Feiniu {
+		return fnSubs(srv, itemID, sourceID)
 	}
 	var out []ServerSub
 	err := mbCall(srv, func(s mbSession) error {
@@ -176,6 +180,9 @@ func ReadServerSub(ctx context.Context, srv store.MountServer, sub ServerSub) ([
 	if srv.Protocol == "Plex" {
 		return readSub(ctx, srv, plexStreamURL(srv, sub.Key))
 	}
+	if srv.Protocol == Feiniu {
+		return fnReadSub(ctx, srv, sub.Key)
+	}
 	var b []byte
 	err := mbCall(srv, func(s mbSession) (err error) {
 		b, err = readSub(ctx, srv, fmt.Sprintf("%s/Videos/%s/%s/Subtitles/%d/Stream%s?api_key=%s", mbBase(srv),
@@ -211,6 +218,11 @@ func readSub(ctx context.Context, srv store.MountServer, addr string) ([]byte, e
 	return b, nil
 }
 
-// StreamVersion is the item and version a stream address of Jellyfin or
-// Emby plays ("" for other addresses).
-func StreamVersion(stream string) (item, source string) { return mbStreamIDs(stream) }
+// StreamVersion is the item and version a stream address of Jellyfin, Emby
+// or 飞牛影视 plays ("" for other addresses).
+func StreamVersion(stream string) (item, source string) {
+	if item, source = fnGateIDs(stream); item != "" {
+		return item, source
+	}
+	return mbStreamIDs(stream)
+}

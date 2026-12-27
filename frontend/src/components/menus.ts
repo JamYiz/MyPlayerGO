@@ -1,7 +1,7 @@
 import { useApp } from '../context/AppStore';
 import { useT } from '../i18n';
 import { desktopBridge, errorMessage, getDesktopPlatform, isLinux, isMacOS } from '../lib/bridge';
-import { REMOTE_FS, playablePath, readablePath } from '../lib/servers';
+import { REMOTE_FS, isMediaServerProtocol, playablePath, readablePath } from '../lib/servers';
 import { copyText, type MenuEntry } from './ui/ContextMenu';
 import type { MediaItem, MountServer, SidebarPin } from '../types/app';
 import { cancelMatch, metaOf, openMatchPicker, rescrapeItems, resetMatch, scrapable } from '../lib/meta';
@@ -146,7 +146,7 @@ export function useItemMenus() {
     const canHome = Boolean(srv) && target.path !== '/';
     const home = canHome && isHomeFolder(target.serverId, target.path);
     // Media servers bring their own metadata.
-    const canScrape = desktopBridge.isDesktop() && (target.kind === 'shortcut' || (Boolean(srv) && srv?.protocol !== 'Jellyfin' && srv?.protocol !== 'Emby' && srv?.protocol !== 'Plex'));
+    const canScrape = desktopBridge.isDesktop() && (target.kind === 'shortcut' || (Boolean(srv) && !isMediaServerProtocol(srv?.protocol)));
     return [
       { label: t('common.open'), icon: 'folder-open', onSelect: target.open },
       { type: 'sep' },

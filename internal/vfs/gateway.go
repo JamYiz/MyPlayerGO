@@ -52,6 +52,7 @@ func startGateway(st *store.Manager, addr string) (*Gateway, error) {
 	mux.HandleFunc("/stream/rfs/", g.handleRFS)
 	mux.HandleFunc("/stream/iso/", g.handleISO)
 	mux.HandleFunc("/stream/image/", g.handleHTTPImage)
+	mux.HandleFunc(fnGatePath, g.handleFeiniu)
 	mux.HandleFunc("/stream/m2ts", g.handleLocalClip)
 	mux.HandleFunc("/proxy/image/", g.handleImageProxy)
 	mux.HandleFunc("/bdfs/", g.handleBDFS)
@@ -190,6 +191,10 @@ func (g *Gateway) handleImageProxy(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if srv.Protocol == "Plex" {
 		g.servePlexImage(w, r, srv, parts[1])
+		return
+	}
+	if srv.Protocol == Feiniu {
+		g.serveFeiniuImage(w, r, srv, parts[1])
 		return
 	}
 	token := q.Get("token")

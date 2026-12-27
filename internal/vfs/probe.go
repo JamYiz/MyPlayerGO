@@ -107,6 +107,9 @@ func TestServer(srv store.MountServer) TestResult {
 	case "Plex":
 		return testPlex(srv, start)
 
+	case Feiniu:
+		return testFeiniu(srv, start)
+
 	case "NFS", "SFTP", "FTP":
 		return testRFS(srv, start)
 

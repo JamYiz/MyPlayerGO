@@ -2180,7 +2180,7 @@ func (a *AppAPI) playsRemote(req mpv.PlayRequest) bool {
 	}
 	if srv, ok := a.serverByID(req.ServerID); ok {
 		switch srv.Protocol {
-		case "SMB", "WebDAV", "Jellyfin", "Emby", "Plex", "NFS", "SFTP", "FTP":
+		case "SMB", "WebDAV", "Jellyfin", "Emby", "Plex", vfs.Feiniu, "NFS", "SFTP", "FTP":
 			return true
 		}
 	}

@@ -1,4 +1,5 @@
 import type { HistoryEntry, MountServer } from '../types/app';
+import { isMediaServerProtocol } from './servers';
 
 /** The media server's item an entry played: recorded, or read from its
  * stream address (entries made before it was recorded). */
@@ -12,7 +13,7 @@ export function remoteIdOf(h: HistoryEntry): string {
  * backdrop, still or poster. Undefined for any other entry. */
 export function serverArt(h: HistoryEntry, servers: MountServer[], gatewayBase: string): string[] | undefined {
   const p = servers.find((s) => s.id === h.serverId)?.protocol;
-  if (!gatewayBase || (p !== 'Jellyfin' && p !== 'Emby' && p !== 'Plex')) return undefined;
+  if (!gatewayBase || !isMediaServerProtocol(p)) return undefined;
   const id = remoteIdOf(h);
   if (!id) return undefined;
   return ['Backdrop', 'Primary', 'Thumb'].map((t) => `${gatewayBase}/proxy/image/${encodeURIComponent(h.serverId)}/${encodeURIComponent(id)}?type=${t}&w=480`);

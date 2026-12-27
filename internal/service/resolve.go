@@ -64,6 +64,14 @@ func (a *AppAPI) resolvePlayable(req mpv.PlayRequest) (mpv.PlayRequest, error) {
 		if u, ok := a.fileGatewayURL(srv, p); ok {
 			req.Path = u
 		}
+	case vfs.Feiniu:
+		u, ok, err := vfs.FeiniuPlayable(srv, a.gateway.BaseURL, p)
+		if err != nil {
+			return req, err
+		}
+		if ok {
+			req.Path = u
+		}
 	case "Jellyfin", "Emby", "Plex":
 		// A stream address is signed with the current session: the history
 		// keeps it without its token, and an old token may have expired.

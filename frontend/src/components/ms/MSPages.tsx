@@ -1237,6 +1237,9 @@ const SORTS: { key: MSSort; labelKey: MessageKey; dir: 'asc' | 'desc' }[] = [
   { key: 'random', labelKey: 'ms.sorts.random', dir: 'asc' },
 ];
 
+/** 飞牛影视 knows no other orders. */
+const FEINIU_SORTS = new Set<MSSort>(['name', 'added', 'premiere', 'rating']);
+
 const PAGE = 120;
 /** How many are asked for at once when a list is brought up to date (a server's answer holds 500 at most). */
 const REFRESH = 480;
@@ -1344,6 +1347,9 @@ const PageHead: React.FC<{ title: string; meta?: React.ReactNode; children?: Rea
 export const MSLibraryPage: React.FC<{ serverId: string; view: MSItem }> = ({ serverId, view }) => {
   const tr = useT();
   const menu = useContextMenu();
+  const { servers } = useApp();
+  const feiniu = servers.find((s) => s.id === serverId)?.protocol === '飞牛影视';
+  const sorts = feiniu ? SORTS.filter((s) => FEINIU_SORTS.has(s.key)) : SORTS;
   const storeKey = `mpg.ms.lib.${serverId}.${view.id}`;
   const saved = useMemo(() => {
     try {
@@ -1408,7 +1414,7 @@ export const MSLibraryPage: React.FC<{ serverId: string; view: MSItem }> = ({ se
             data-tip={tr('browser.sortMode')}
             data-tip-side="bottom"
             className="sort-field ease-ui flex h-full items-center gap-1.5 rounded-l-full pr-1.5 pl-3 text-[12px] font-medium"
-            onClick={(e) => menu.openAt(e.currentTarget, SORTS.map((s) => ({ label: tr(s.labelKey), checked: s.key === sort, onSelect: () => { setSort(s.key); setDir(s.dir); } })))}
+            onClick={(e) => menu.openAt(e.currentTarget, sorts.map((s) => ({ label: tr(s.labelKey), checked: s.key === sort, onSelect: () => { setSort(s.key); setDir(s.dir); } })))}
           >
             <Icon name="sort" size={14} still />
             {sortLabel}

@@ -5,7 +5,7 @@ import { desktopBridge, errorMessage } from '../lib/bridge';
 import { useBack } from '../lib/back';
 import { mainScroll, onForget, takePlace, toPlace, type Place } from '../lib/pages';
 import { driveKind, inSentence } from '../lib/drives';
-import { formatBytes, mockListDirectory, relativeTime, dateTime, serverType } from '../lib/servers';
+import { formatBytes, isMediaServerProtocol, mockListDirectory, relativeTime, dateTime, serverType } from '../lib/servers';
 import { ServerLogo } from '../components/ServerLogo';
 import { Button, EmptyState, IconButton, Segmented } from '../components/ui/Primitives';
 import { Glyph, Icon, type IconName } from '../components/icons/Icon';
@@ -683,7 +683,7 @@ export const BrowserView: React.FC<{ kind: 'server' | 'shortcut'; targetId: stri
   // Back goes up a level; a page or dialog open over the folder closes first.
   useBack(up);
 
-  const isMediaServer = server?.protocol === 'Emby' || server?.protocol === 'Jellyfin' || server?.protocol === 'Plex';
+  const isMediaServer = isMediaServerProtocol(server?.protocol);
 
   // Folders of films (or shows) with covers of their own make a poster
   // wall; the place remembers it, so next time it comes up as one at once.

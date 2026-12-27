@@ -27,7 +27,7 @@ import (
 // IsMediaServer reports whether a protocol is a media server (browsed
 // through its API, with its own artwork and user data) rather than a share.
 func IsMediaServer(protocol string) bool {
-	return protocol == "Jellyfin" || protocol == "Emby" || protocol == "Plex"
+	return protocol == "Jellyfin" || protocol == "Emby" || protocol == "Plex" || protocol == Feiniu
 }
 
 // Where Plex's own services live (tests point them at a fake).

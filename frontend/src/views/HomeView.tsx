@@ -17,7 +17,7 @@ import { MSHero, MSRow, renderMSRoute } from '../components/ms/MSPages';
 import { MSLibraryCard, MSPosterCard, MSThumbCard } from '../components/ms/MSCards';
 import { useMSHomes } from '../lib/msHome';
 import { formatDuration } from '../data/mockData';
-import { prettyTitle, serverType } from '../lib/servers';
+import { isMediaServerProtocol, prettyTitle, serverType } from '../lib/servers';
 import { metaKey, metaToDetail, useMetaList, withMeta } from '../lib/meta';
 import { openLocalDetail } from '../lib/detail';
 import { workKey } from '../lib/workKey';
@@ -128,7 +128,7 @@ function useLibraries(): Library[] {
     for (const m of media) {
       const srv = servers.find((s) => s.id === m.serverId);
       // Media-server libraries are shown by the media pages.
-      if (srv?.protocol === 'Jellyfin' || srv?.protocol === 'Emby' || srv?.protocol === 'Plex') continue;
+      if (isMediaServerProtocol(srv?.protocol)) continue;
       const key = `${m.serverId}|${m.libraryPath ?? m.shortcutId ?? ''}`;
       let l = seen.get(key);
       if (!l) {
@@ -161,8 +161,7 @@ function useContinue(skipMediaServers: boolean) {
     for (const h of history) {
       if (h.durationSec <= 0 || h.positionSec / h.durationSec < 0.02 || h.positionSec / h.durationSec > 0.95) continue;
       if (skipMediaServers) {
-        const p = servers.find((s) => s.id === h.serverId)?.protocol;
-        if (p === 'Jellyfin' || p === 'Emby' || p === 'Plex') continue;
+        if (isMediaServerProtocol(servers.find((s) => s.id === h.serverId)?.protocol)) continue;
       }
       const m = byPath.get(h.path) ?? media.find((x) => x.id === h.mediaId);
       const item = m ? { ...m, progress: h.positionSec / h.durationSec } : { ...mediaFromHistory(h), artTries: serverArt(h, servers, gatewayBase) };
@@ -524,7 +523,7 @@ const LibraryHome: React.FC<{ onOpenAddServer: () => void }> = ({ onOpenAddServe
 
 function useAllHomes(): { homes: MSHome[]; loading: boolean; servers: number } {
   const { servers, history, isDesktop } = useApp();
-  const ids = servers.filter((s) => s.protocol === 'Jellyfin' || s.protocol === 'Emby' || s.protocol === 'Plex').map((s) => s.id);
+  const ids = servers.filter((s) => isMediaServerProtocol(s.protocol)).map((s) => s.id);
   const { homes, loading } = useMSHomes(ids, history[0]?.playedAt ?? 0, isDesktop);
   return { homes, loading, servers: ids.length };
 }
@@ -558,6 +557,7 @@ const MediaHome: React.FC<{ onOpenAddServer: () => void }> = ({ onOpenAddServer 
             <ServerLogo protocol="Jellyfin" size={30} />
             <ServerLogo protocol="Emby" size={30} />
             <ServerLogo protocol="Plex" size={30} />
+            <ServerLogo protocol="飞牛影视" size={30} />
           </span>
           <div className="min-w-0 flex-1">
             <div className="t-base font-semibold">{tr('home.mediaCenter.emptyTitle')}</div>

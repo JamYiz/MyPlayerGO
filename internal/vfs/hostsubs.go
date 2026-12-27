@@ -3,6 +3,7 @@
 package vfs
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -59,6 +60,10 @@ func hostSubName(file, title, format string) string {
 func HostItemSubs(srv store.MountServer, itemID, stream string) ([]HostSub, error) {
 	if srv.Protocol == "Plex" {
 		return plexItemSubs(srv, itemID, stream)
+	}
+	if srv.Protocol == Feiniu {
+		_, media, _ := fnStreamIDs(stream)
+		return fnHostSubs(srv, itemID, media)
 	}
 	item, source := mbStreamIDs(stream)
 	itemID = firstNonEmptyStr(item, itemID)
@@ -140,6 +145,15 @@ func plexItemSubs(srv store.MountServer, itemID, stream string) ([]HostSub, erro
 	return out, nil
 }
 
+func fnHostSubs(srv store.MountServer, itemID, media string) ([]HostSub, error) {
+	l, err := fnSubs(srv, itemID, media)
+	var out []HostSub
+	for i, s := range l {
+		out = append(out, HostSub{Key: s.Key, Order: i, Name: s.Name, Format: hostSubFormat(strings.TrimPrefix(s.Ext, ".")), Language: s.Lang, Forced: s.Forced})
+	}
+	return out, err
+}
+
 var (
 	mbSubKey   = regexp.MustCompile(`^([0-9A-Za-z_-]+)/([0-9A-Za-z_-]+)/([0-9]+)$`)
 	plexSubKey = regexp.MustCompile(`^/library/streams/[0-9]+(\.[a-z]+)?$`)
@@ -171,6 +185,10 @@ func OpenHostSub(ctx context.Context, srv store.MountServer, key, format string)
 		}
 		err := get(plexBase(srv)+key, func(r *http.Request) { plexHeaders(r, srv.Password) })
 		return body, err
+	}
+	if srv.Protocol == Feiniu {
+		b, err := fnReadSub(ctx, srv, key)
+		return io.NopCloser(bytes.NewReader(b)), err
 	}
 	k := mbSubKey.FindStringSubmatch(key)
 	if k == nil || hostSubFormat(format) != format {
