@@ -139,6 +139,8 @@ var zhTW = map[string]string{
 	"svc.err.accountNotFound":       "找不到這個帳號",
 	"svc.err.accountLast":           "至少要保留一個帳號",
 	"svc.err.accountCloudDelete":    "無法刪除雲端檔案：%s",
+	"svc.err.bangumiReach":          "連不上 Bangumi，請檢查網路",
+	"svc.err.bangumiToken":          "權杖無效或已過期",
 	"svc.err.traktReach":            "連不上 Trakt，請檢查網路",
 	"svc.err.traktDenied":           "你在 Trakt 上拒絕了登入",
 	"svc.err.traktExpired":          "登入碼已過期，請重新登入",

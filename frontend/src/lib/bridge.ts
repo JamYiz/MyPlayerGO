@@ -43,7 +43,7 @@ import type {
   MSUser, MSViewCount,
   PlexAccount,
   PlexPin,
-  TraktState, PlexServer,
+  TraktState, BangumiState, PlexServer,
   PluginInfo,
   PluginPick,
   ProbeResult,
@@ -473,6 +473,13 @@ export const desktopBridge = {
   traktSignIn: () => rpc<TraktState>('TraktSignIn'),
   traktSignInCancel: () => rpc<void>('TraktSignInCancel'),
   traktSignOut: () => rpc<void>('TraktSignOut'),
+  traktServers: (on: boolean) => rpc<void>('TraktServers', on),
+  // Bangumi
+  bangumiState: () => rpc<BangumiState>('BangumiState'),
+  bangumiSignIn: (token: string) => rpc<BangumiState>('BangumiSignIn', token),
+  bangumiSignOut: () => rpc<void>('BangumiSignOut'),
+  bangumiSyncNow: () => rpc<BangumiState>('BangumiSyncNow'),
+  bangumiServers: (on: boolean) => rpc<void>('BangumiServers', on),
   traktSyncNow: () => rpc<TraktState>('TraktSyncNow'),
   openExternal: (url: string) => rpc<void>('OpenExternal', url),
   // Scraping

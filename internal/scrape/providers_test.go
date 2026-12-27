@@ -54,7 +54,7 @@ func (f *fakeOpen) serve(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("\xff\xd8 fake " + rest))
 		return
 	}
-	if r.Header.Get("User-Agent") != userAgent {
+	if r.Header.Get("User-Agent") != UserAgent {
 		f.t.Errorf("%s %s: User-Agent %q", prefix, rest, r.Header.Get("User-Agent"))
 	}
 	if status != 0 {

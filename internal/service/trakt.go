@@ -49,6 +49,7 @@ type TraktState struct {
 	Syncing bool   `json:"syncing,omitempty"`
 	Synced  int64  `json:"synced,omitempty"` // unix ms
 	Error   string `json:"error,omitempty"`
+	Servers bool   `json:"servers"` // what plays from media servers is told too
 	// While signing in: the code to enter at URL.
 	Code string `json:"code,omitempty"`
 	URL  string `json:"url,omitempty"`
@@ -62,6 +63,8 @@ type traktAccount struct {
 	Token  trakt.Token `json:"token"`
 	Lost   bool        `json:"lost,omitempty"`
 	Synced int64       `json:"synced,omitempty"`
+	// NoServers: what plays from media servers isn't told.
+	NoServers bool `json:"noServers,omitempty"`
 }
 
 // traktWatched is Trakt's history as last read: when each film or episode
@@ -225,7 +228,7 @@ func (a *AppAPI) TraktState() TraktState {
 	readJSONFile(filepath.Join(a.traktDir(), "account.json"), &acc)
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	st := TraktState{User: acc.User, Lost: acc.Lost, Synced: acc.Synced, Syncing: t.busy > 0, Error: t.fail}
+	st := TraktState{User: acc.User, Lost: acc.Lost, Synced: acc.Synced, Syncing: t.busy > 0, Error: t.fail, Servers: !acc.NoServers}
 	if t.code.UserCode != "" {
 		st.Code, st.URL = t.code.UserCode, strings.TrimRight(t.code.URL, "/")+"/"+t.code.UserCode
 	}
@@ -316,7 +319,7 @@ func (a *AppAPI) traktAwait(me int, code trakt.Code, dir string) {
 			_ = os.RemoveAll(filepath.Join(dir, "queue"))
 			_ = os.Remove(filepath.Join(dir, "watched.json"))
 		}
-		err = saveTrakt(dir, traktAccount{User: user, Token: tok})
+		err = saveTrakt(dir, traktAccount{User: user, Token: tok, NoServers: old.NoServers})
 		t.files.Unlock()
 		if err != nil {
 			end(err.Error())
@@ -353,6 +356,21 @@ func (a *AppAPI) TraktSignOut() error {
 	}
 	a.traktTell()
 	return err
+}
+
+// TraktServers sets whether what plays from media servers is told too: a
+// server with a Trakt plugin of its own tells it itself.
+func (a *AppAPI) TraktServers(on bool) {
+	t := a.trakt()
+	dir := a.traktDir()
+	t.files.Lock()
+	var acc traktAccount
+	if readJSONFile(filepath.Join(dir, "account.json"), &acc) && acc.Token.Access != "" {
+		acc.NoServers = !on
+		_ = saveTrakt(dir, acc)
+	}
+	t.files.Unlock()
+	a.traktTell()
 }
 
 /* ---------- Which film it is ---------- */
@@ -396,7 +414,7 @@ func traktOfServer(o vfs.OutsideItem) (trakt.Item, bool) {
 // traktItem is what a request plays.
 func (a *AppAPI) traktItem(req mpv.PlayRequest) (trakt.Item, bool) {
 	if srv, ok := a.serverByID(req.ServerID); ok && vfs.IsMediaServer(srv.Protocol) {
-		if req.ReportItemID == "" {
+		if acc, _ := readTrakt(a.traktDir()); acc.NoServers || req.ReportItemID == "" {
 			return trakt.Item{}, false
 		}
 		o, err := vfs.MediaServerOutside(srv, req.ReportItemID)
@@ -511,6 +529,9 @@ func (a *AppAPI) traktEndLocked(t *traktService) {
 	t.cur, t.over = nil, cur.path
 	if cur.dur > 0 {
 		a.traktPutLocked(t, traktJob{sit: cur, what: trakt.Stop})
+		if 100*cur.pos/cur.dur >= trakt.WatchedFrom && !(cur.req.BlurayMenu && cur.dur < 20*60) {
+			a.bgmWatched(cur.req)
+		}
 	}
 }
 
@@ -606,7 +627,7 @@ func traktLater(err error) bool {
 	return errors.Is(err, errTraktLost) || !errors.Is(err, trakt.ErrUnknown) && trakt.Again(err)
 }
 
-// traktFlush waits a little for what is still to be told, before an extra
+// traktFlush waits a little for what is still to be told, to Bangumi too, before an extra
 // player's process goes.
 func (a *AppAPI) traktFlush(wait time.Duration) {
 	t := a.trakt()
@@ -614,7 +635,7 @@ func (a *AppAPI) traktFlush(wait time.Duration) {
 		t.mu.Lock()
 		done := len(t.jobs) == 0 && !t.telling
 		t.mu.Unlock()
-		if done {
+		if done && a.bgm().idle() {
 			return
 		}
 	}
@@ -697,12 +718,8 @@ func (a *AppAPI) traktMark(dir string, items []trakt.Item, on bool) {
 	}
 }
 
-// traktMarkFiles does it for files, by what they were matched with.
-func (a *AppAPI) traktMarkFiles(items []store.WatchedItem, on bool) {
-	dir := a.traktDir()
-	if _, ok := readTrakt(dir); !ok {
-		return
-	}
+// metasOf are the matches of files, by their paths.
+func (a *AppAPI) metasOf(items []store.WatchedItem) (out []scrape.Meta) {
 	paths := map[string]bool{}
 	for _, it := range items {
 		if !it.Remote && it.Path != "" {
@@ -710,61 +727,72 @@ func (a *AppAPI) traktMarkFiles(items []store.WatchedItem, on bool) {
 		}
 	}
 	if len(paths) == 0 {
+		return nil
+	}
+	st := a.meta().store
+	for _, k := range st.Keys() {
+		if _, p, _ := strings.Cut(k, "|"); paths[store.StripMediaToken(p)] {
+			if m, ok := st.Get(k); ok {
+				out = append(out, m)
+			}
+		}
+	}
+	return out
+}
+
+// traktMarkFiles does it for files, by what they were matched with.
+func (a *AppAPI) traktMarkFiles(items []store.WatchedItem, on bool) {
+	dir := a.traktDir()
+	if _, ok := readTrakt(dir); !ok {
 		return
 	}
 	var out []trakt.Item
-	st := a.meta().store
-	for _, k := range st.Keys() {
-		if _, p, _ := strings.Cut(k, "|"); !paths[store.StripMediaToken(p)] {
-			continue
-		}
-		if m, ok := st.Get(k); ok {
-			if i, ok := traktOfMeta(m); ok {
-				out = append(out, i)
-			}
+	for _, m := range a.metasOf(items) {
+		if i, ok := traktOfMeta(m); ok {
+			out = append(out, i)
 		}
 	}
 	a.traktMark(dir, out, on)
 }
 
-// traktMarkServer does it for a media server's film, episode, season or show.
-func (a *AppAPI) traktMarkServer(srv store.MountServer, id string, on bool) {
-	dir := a.traktDir()
-	if _, ok := readTrakt(dir); !ok {
+// markElsewhere tells Trakt and Bangumi of a media server's film, episode,
+// season or show marked as watched or not.
+func (a *AppAPI) markElsewhere(srv store.MountServer, id string, on bool) {
+	tr, trOK := readTrakt(a.traktDir())
+	bg, bgOK := readBgm(a.bgmDir())
+	if (!trOK || tr.NoServers) && (!bgOK || bg.NoServers) {
 		return
 	}
 	o, err := vfs.MediaServerOutside(srv, id)
 	if err != nil {
 		return
 	}
-	if i, ok := traktOfServer(o); ok {
-		a.traktMark(dir, []trakt.Item{i}, on)
-		return
-	}
-	show := traktIDs(o.Show)
-	season := ""
-	switch o.Type {
-	case "Season":
-		season = id
-	case "Series":
-	default:
-		return
-	}
-	if show.None() || o.ShowID == "" {
-		return
-	}
-	// The episodes there are, not all the show has at Trakt.
-	eps, err := vfs.MediaServerEpisodes(srv, a.gateway.BaseURL, o.ShowID, season)
-	if err != nil {
-		return
-	}
-	var out []trakt.Item
-	for _, e := range eps {
-		if e.Type == "Episode" && e.Index > 0 {
-			out = append(out, trakt.Item{Show: show, Season: e.ParentIndex, Episode: e.Index})
+	var eps []vfs.OutsideItem
+	if season := map[string]string{"Season": id, "Series": ""}; o.Type == "Season" || o.Type == "Series" {
+		if o.ShowID == "" {
+			return
+		}
+		// The episodes there are, not all the show has elsewhere.
+		list, err := vfs.MediaServerEpisodes(srv, a.gateway.BaseURL, o.ShowID, season[o.Type])
+		if err != nil {
+			return
+		}
+		for _, e := range list {
+			if e.Type == "Episode" && e.Index > 0 {
+				eps = append(eps, vfs.OutsideItem{Type: "Episode", Show: o.Show, Season: e.ParentIndex, Episode: e.Index})
+			}
 		}
 	}
-	a.traktMark(dir, out, on)
+	if trOK && !tr.NoServers {
+		var out []trakt.Item
+		for _, x := range append([]vfs.OutsideItem{o}, eps...) {
+			if i, ok := traktOfServer(x); ok {
+				out = append(out, i)
+			}
+		}
+		a.traktMark(a.traktDir(), out, on)
+	}
+	a.bgmMarkServer(srv, o, eps, on)
 }
 
 // traktSendKept sends what waits in the queue, oldest first.
@@ -828,12 +856,17 @@ func (t *traktService) isSending(i trakt.Item) bool {
 
 /* ---------- What was watched elsewhere ---------- */
 
-// startTrakt keeps the main process in step with Trakt.
+// startTrakt keeps the main process in step with Trakt and Bangumi.
 func (a *AppAPI) startTrakt() {
 	go func() {
 		time.Sleep(20 * time.Second)
+		bgm := time.Time{}
 		for {
 			a.traktSync(false)
+			if time.Since(bgm) > bgmEvery {
+				bgm = time.Now()
+				a.bgmSync(false)
+			}
 			time.Sleep(traktEvery)
 		}
 	}()
@@ -936,11 +969,21 @@ func (a *AppAPI) traktRead(t *traktService, dir string, whole bool) error {
 }
 
 // traktLay marks the files (by their match's key) that Trakt has as watched.
-// One left half-way since then keeps its place.
 func (a *AppAPI) traktLay(have map[string]int64, keys []string) {
 	if len(have) == 0 {
 		return
 	}
+	a.layWatched(keys, func(m scrape.Meta) int64 {
+		if i, ok := traktOfMeta(m); ok {
+			return have[i.Key()]
+		}
+		return 0
+	})
+}
+
+// layWatched marks files as watched whose match was, elsewhere, at a time in
+// unix seconds (0: it wasn't). One left half-way since then keeps its place.
+func (a *AppAPI) layWatched(keys []string, when func(m scrape.Meta) int64) {
 	st := a.store.Snapshot()
 	watched := make(map[string]bool, len(st.Watched))
 	for _, id := range st.Watched {
@@ -962,9 +1005,8 @@ func (a *AppAPI) traktLay(have map[string]int64, keys []string) {
 		if !ok {
 			continue
 		}
-		i, ok := traktOfMeta(m)
-		at := have[i.Key()]
-		if !ok || at == 0 {
+		at := when(m)
+		if at == 0 {
 			continue
 		}
 		if h, ok := hist[id]; ok && !h.Finished() && h.PositionSec > 0 && h.PlayedAt/1000 > at-600 {
@@ -976,7 +1018,7 @@ func (a *AppAPI) traktLay(have map[string]int64, keys []string) {
 		return
 	}
 	if err := a.store.Update(func(st *store.State) { st.SetWatched(add, true) }); err != nil {
-		log.Printf("trakt: %v", err)
+		log.Printf("watched elsewhere: %v", err)
 		return
 	}
 	broadcastHistory(a, a.store.Snapshot().History)

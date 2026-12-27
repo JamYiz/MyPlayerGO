@@ -517,6 +517,20 @@ export interface DriveFormInfo {
   tokenUrl?: string;
 }
 
+/** The Bangumi sign-in, and how syncing with it goes. */
+export interface BangumiState {
+  /** '' while nobody is signed in. */
+  user: string;
+  /** The token no longer holds. */
+  lost?: boolean;
+  syncing?: boolean;
+  /** Unix ms. */
+  synced?: number;
+  error?: string;
+  /** Media servers' episodes are marked too. */
+  servers: boolean;
+}
+
 /** The Trakt sign-in, and how syncing with it goes. */
 export interface TraktState {
   /** '' while nobody is signed in. */
@@ -527,6 +541,8 @@ export interface TraktState {
   /** Unix ms. */
   synced?: number;
   error?: string;
+  /** What plays from media servers is told too. */
+  servers: boolean;
   /** While signing in: the code to confirm on url. */
   code?: string;
   url?: string;

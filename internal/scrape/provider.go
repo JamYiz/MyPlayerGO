@@ -31,8 +31,8 @@ var BuiltinTMDBKey string
 // DefaultProviders is every source, in the default order.
 var DefaultProviders = []string{"tmdb", "bangumi", "tvmaze", "itunes"}
 
-// userAgent identifies the app to the keyless APIs (Bangumi requires one).
-const userAgent = "MyPlayerGO/0.10 (https://github.com/myplayergo)"
+// UserAgent identifies the app to the keyless APIs (Bangumi requires one).
+const UserAgent = "MyPlayerGO/0.10 (https://github.com/myplayergo)"
 
 // Pacing per source: TVmaze allows 20 requests per 10s, the iTunes Search
 // API about 20 per minute; Bangumi publishes no limit, so stay polite.
@@ -277,7 +277,7 @@ func getJSON(ctx context.Context, hc *http.Client, lim *limiter, name, u string,
 			return errors.New(i18n.T("scrape.err.badUrl", name))
 		}
 		req.Header.Set("Accept", "application/json")
-		req.Header.Set("User-Agent", userAgent)
+		req.Header.Set("User-Agent", UserAgent)
 		if payload != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}
@@ -360,7 +360,7 @@ func fetchImage(ctx context.Context, hc *http.Client, st *Store, u, name string)
 	if err != nil {
 		return ""
 	}
-	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("User-Agent", UserAgent)
 	resp, err := hc.Do(req)
 	if err != nil {
 		return ""

@@ -357,7 +357,7 @@ func (o *own) fetch(ctx context.Context, lim *limiter, u string, limit int64) (b
 		return nil, 0, "", errors.New(i18n.T("scrape.err.badUrl", o.src.Name))
 	}
 	req.Header.Set("Accept", "application/json, image/*")
-	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("User-Agent", UserAgent)
 	if o.src.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+o.src.Token)
 	}

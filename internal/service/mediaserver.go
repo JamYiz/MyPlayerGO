@@ -183,7 +183,7 @@ func (a *AppAPI) MSSetPlayed(serverID, id string, played bool) error {
 	if err := vfs.MediaServerSetPlayed(srv, id, played); err != nil {
 		return err
 	}
-	go a.traktMarkServer(srv, id, played)
+	go a.markElsewhere(srv, id, played)
 	return nil
 }
 

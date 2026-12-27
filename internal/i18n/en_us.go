@@ -139,6 +139,8 @@ var enUS = map[string]string{
 	"svc.err.accountNotFound":       "Account not found",
 	"svc.err.accountLast":           "Keep at least one account",
 	"svc.err.accountCloudDelete":    "Couldn't delete the cloud file: %s",
+	"svc.err.bangumiReach":          "Can't reach Bangumi. Check your connection",
+	"svc.err.bangumiToken":          "The token is invalid or has expired",
 	"svc.err.traktReach":            "Can't reach Trakt. Check your connection",
 	"svc.err.traktDenied":           "Sign-in was denied on Trakt",
 	"svc.err.traktExpired":          "The code expired. Sign in again",

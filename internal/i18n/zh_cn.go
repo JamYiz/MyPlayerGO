@@ -139,6 +139,8 @@ var zhCN = map[string]string{
 	"svc.err.accountNotFound":       "找不到这个账户",
 	"svc.err.accountLast":           "至少要保留一个账户",
 	"svc.err.accountCloudDelete":    "无法删除云端文件：%s",
+	"svc.err.bangumiReach":          "连不上 Bangumi，请检查网络",
+	"svc.err.bangumiToken":          "令牌无效或已过期",
 	"svc.err.traktReach":            "连不上 Trakt，请检查网络",
 	"svc.err.traktDenied":           "你在 Trakt 上拒绝了登录",
 	"svc.err.traktExpired":          "登录码已过期，请重新登录",

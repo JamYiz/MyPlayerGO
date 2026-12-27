@@ -112,7 +112,7 @@ func picture(ctx context.Context, hc *http.Client, u string) error {
 	if err != nil {
 		return err
 	}
-	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("User-Agent", UserAgent)
 	resp, err := hc.Do(req)
 	if err != nil {
 		return netError(ctx, req.URL.Host, err)

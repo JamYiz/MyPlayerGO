@@ -889,7 +889,10 @@ func (a *AppAPI) SaveHistory(entries []store.HistoryEntry) error {
 func (a *AppAPI) SetWatched(items []store.WatchedItem, on bool) error {
 	err := a.store.Update(func(st *store.State) { st.SetWatched(items, on) })
 	broadcastHistory(a, a.store.Snapshot().History)
-	go a.traktMarkFiles(items, on)
+	go func() {
+		a.traktMarkFiles(items, on)
+		a.bgmMarkFiles(items, on)
+	}()
 	return err
 }
 

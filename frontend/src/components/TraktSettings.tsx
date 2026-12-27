@@ -3,17 +3,17 @@ import { useApp } from '../context/AppStore';
 import { useT } from '../i18n';
 import { desktopBridge, errorMessage, onDesktopEvent } from '../lib/bridge';
 import { relativeTime } from '../lib/servers';
-import { Button, IconButton, SettingGroup, SettingRow } from './ui/Primitives';
+import { Button, IconButton, SettingGroup, SettingRow, Switch } from './ui/Primitives';
 import { Sheet } from './ui/Overlay';
 import type { TraktState } from '../types/app';
 
 /** Browser preview: ?trakt=code, in or lost. */
 function preview(): TraktState {
   const p = new URLSearchParams(window.location.search).get('trakt');
-  if (p === 'code') return { user: '', code: 'LB486RSL', url: 'https://auth.trakt.tv/activate/LB486RSL' };
-  if (p === 'in') return { user: 'moviefan', synced: Date.now() };
-  if (p === 'lost') return { user: 'moviefan', lost: true };
-  return { user: '' };
+  if (p === 'code') return { user: '', servers: true, code: 'LB486RSL', url: 'https://auth.trakt.tv/activate/LB486RSL' };
+  if (p === 'in') return { user: 'moviefan', servers: true, synced: Date.now() };
+  if (p === 'lost') return { user: 'moviefan', servers: true, lost: true };
+  return { user: '', servers: true };
 }
 
 /**
@@ -24,7 +24,7 @@ export const TraktSettings: React.FC = () => {
   const t = useT();
   const { showToast } = useApp();
   const desktop = desktopBridge.isDesktop();
-  const [st, setSt] = useState<TraktState>(() => (desktop ? { user: '' } : preview()));
+  const [st, setSt] = useState<TraktState>(() => (desktop ? { user: '', servers: true } : preview()));
   const [starting, setStarting] = useState(false);
   const signing = useRef(false);
 
@@ -44,7 +44,7 @@ export const TraktSettings: React.FC = () => {
   signing.current = Boolean(st.code);
 
   const signIn = async () => {
-    if (!desktop) return setSt({ user: '', code: 'LB486RSL', url: '#' });
+    if (!desktop) return setSt({ user: '', servers: true, code: 'LB486RSL', url: '#' });
     setStarting(true);
     try {
       const s = await desktopBridge.traktSignIn();
@@ -61,7 +61,7 @@ export const TraktSettings: React.FC = () => {
     if (desktop) void desktopBridge.traktSignInCancel().catch(() => {});
   };
   const signOut = () => {
-    setSt({ user: '' });
+    setSt({ user: '', servers: true });
     if (desktop) void desktopBridge.traktSignOut().catch((e) => showToast(errorMessage(e)));
   };
   const copy = () => {
@@ -79,7 +79,7 @@ export const TraktSettings: React.FC = () => {
           meta={signedIn && st.synced ? t('account.lastSyncedAt', { time: relativeTime(st.synced) }) : undefined}
           description={problem ? <span style={{ color: 'var(--err)' }}>{problem}</span> : t('settings.account.trakt.desc')}
           words="trakt"
-          last
+          last={!signedIn}
           control={
             <div key={signedIn ? 'in' : 'out'} className="anim-fade flex items-center gap-2">
               {signedIn && (
@@ -100,6 +100,26 @@ export const TraktSettings: React.FC = () => {
             </div>
           }
         />
+        {signedIn && (
+          <div className="anim-fade">
+            <SettingRow
+              icon="server"
+              label={t('settings.account.trakt.servers')}
+              description={t('settings.account.trakt.serversDesc')}
+              last
+              control={
+                <Switch
+                  checked={st.servers}
+                  onChange={(servers) => {
+                    setSt((x) => ({ ...x, servers }));
+                    if (desktop) void desktopBridge.traktServers(servers).catch((e) => showToast(errorMessage(e)));
+                  }}
+                  ariaLabel={t('settings.account.trakt.servers')}
+                />
+              }
+            />
+          </div>
+        )}
       </SettingGroup>
       <Sheet
         open={Boolean(st.code)}

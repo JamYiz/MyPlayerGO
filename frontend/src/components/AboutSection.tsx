@@ -388,6 +388,7 @@ export const AboutSection: React.FC = () => {
             <span className="t-xs block max-w-[440px] text-right" style={{ color: 'var(--ink-3)' }}>
               <span className="block">{tr('settings.about.metadataDesc')}</span>
               <span className="mt-0.5 block">{tr('settings.about.traktNotice')}</span>
+              <span className="mt-0.5 block">{tr('settings.about.bangumiData')}</span>
             </span>
           }
         />
