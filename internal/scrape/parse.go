@@ -69,6 +69,10 @@ var (
 	reFps       = regexp.MustCompile(`(?i)(?:[48]k|\d{3,4}p)\d{2,3}(?:fps)?|\d{2,3}\s?fps`)
 	reSqEp      = regexp.MustCompile(`(?i)^(?:第)?(\d{1,4})(?:v\d)?(?:[话話集])?\s*(?:end|fin|完)?$`)
 
+	reSeasonEp = regexp.MustCompile(`(?i)^[(-]?(\d{1,3})(?:v\d)?(?:完|end|fin)?\)?$`)
+	// "年番3 150": a year-long run, numbered on from the seasons before it.
+	reYearRun = regexp.MustCompile(`年番\d{0,2}[\s._(-]+(\d{1,4})(?:[\s._)-]|$)`)
+
 	// Movie markers: the file is a film even when it carries numbers.
 	reMovieWord = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])(?:the[\s._-]+movie|gekijou?ban|movie)(?:$|[^\p{L}\p{N}])`)
 	reMovieCJK  = regexp.MustCompile(`剧场版|劇場版|电影版|電影版|大电影|大電影`)
@@ -431,6 +435,7 @@ func titleFromText(s string, g *Guess, explicitEp *bool) (latin, cjk string) {
 	s = reSxEAny.ReplaceAllString(s, " $0 ")
 	s = reCNMarker.ReplaceAllString(s, " 第$1$2 ")
 	s = spaceCNNoDi(s)
+	s = reYearRun.ReplaceAllString(s, " EP$1 ")
 	var toks []string
 	for _, t := range reSplit.Split(s, -1) {
 		if t != "" {
@@ -440,6 +445,7 @@ func titleFromText(s string, g *Guess, explicitEp *bool) (latin, cjk string) {
 	maxYear := time.Now().Year() + 1
 	cut := len(toks)
 	yearAt := -1
+	seasonAt := -1 // the last token of a season's marker
 	words := 0
 	for i := 0; i < len(toks); i++ {
 		t := toks[i]
@@ -460,6 +466,9 @@ func titleFromText(s string, g *Guess, explicitEp *bool) (latin, cjk string) {
 			applyMarker(g, t)
 			*explicitEp = true
 			cut = i
+			if reTokS.MatchString(t) || strings.HasSuffix(t, "季") {
+				seasonAt = i
+			}
 		case tStrong:
 			cut = i
 		case tYear:
@@ -474,6 +483,7 @@ func titleFromText(s string, g *Guess, explicitEp *bool) (latin, cjk string) {
 				n := atoi(strings.SplitN(strings.ToLower(toks[i+1]), "v", 2)[0])
 				if l == "season" {
 					setSE(g, n, 0)
+					seasonAt = i + 1
 				} else {
 					setSE(g, 0, n)
 				}
@@ -482,6 +492,13 @@ func titleFromText(s string, g *Guess, explicitEp *bool) (latin, cjk string) {
 				break
 			}
 			words++
+		}
+	}
+	if g.Episode == 0 && seasonAt >= 0 {
+		// "第三季 01": the number after the season.
+		num := func(i int) bool { return i < len(toks) && reSeasonEp.MatchString(toks[i]) }
+		if i := seasonAt + 1; num(i) && !num(i+1) && !(i+1 < len(toks) && strings.HasPrefix(strings.ToLower(toks[i+1]), "bit")) {
+			setSE(g, 0, atoi(reSeasonEp.FindStringSubmatch(toks[i])[1]))
 		}
 	}
 	end := cut
@@ -738,7 +755,10 @@ func splitPath(p string) (file string, dirs []string) {
 // show folder when the name alone is weak ("Show/Season 1/E01.mkv",
 // "Show (2019)/01.mkv"), and a season folder's number.
 func ParsePath(fullPath string) Guess {
-	file, dirs := splitPath(fullPath)
+	return parseBeside(fullPath, nil)
+}
+
+func parseIn(file string, dirs []string) Guess {
 	g := ParseName(file)
 	// The file wins over its folders, and the nearest marked folder wins.
 	own := true
@@ -750,6 +770,9 @@ func ParsePath(fullPath string) Guess {
 			g.tmdbDir, g.tmdbOwn = dir, own
 		}
 		own = own && reDiscDir.MatchString(dir)
+	}
+	if f, ok := numberFilm(file, g, dirs); ok {
+		return f
 	}
 	// Only the nearest three folders contribute to title guessing.
 	dirs = dirs[:min(3, len(dirs))]

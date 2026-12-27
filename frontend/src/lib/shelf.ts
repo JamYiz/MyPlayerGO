@@ -15,11 +15,12 @@ export interface ShelfShow {
 export type ShelfUnit = { item: MediaItem; show?: undefined } | { item?: undefined; show: ShelfShow };
 
 /** A library's files as the home shows them: a show's episodes are one
- * poster, where the first of them stands. */
+ * poster, where the first of them stands; trailers and samples have none. */
 export function shelfUnits(items: MediaItem[]): ShelfUnit[] {
   const shows = new Map<string, ShelfShow>();
   const out: ShelfUnit[] = [];
   for (const item of items) {
+    if (item.extra) continue;
     if (!item.showPath) {
       out.push({ item });
       continue;

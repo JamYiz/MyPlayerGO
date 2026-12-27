@@ -72,6 +72,8 @@ export interface MediaItem {
   showPath?: string;
   /** That folder is one season, better known by its own name. */
   showSeason?: boolean;
+  /** A trailer or sample kept beside a video (a library scan's files); the home leaves it out. */
+  extra?: boolean;
   /** A wide image (media-server backdrop) when known. */
   backdropUrl?: string;
   /** Pictures a wide card tries before those (a history entry's, from its media server). */

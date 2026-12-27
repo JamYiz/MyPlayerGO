@@ -186,6 +186,8 @@ func TestIsExtra(t *testing.T) {
 	for name, want := range map[string]bool{
 		"Film (2010)-trailer.mp4": true, "trailer.mkv": true, "Film.sample.mkv": true, "Film-behindthescenes.mkv": true, "Film-trailer2.mp4": true,
 		"Trailer Park Boys.mkv": false, "The Interview.mkv": false, "Interview (2007).mkv": false, "Film.mkv": false, "The Big Short.mkv": false,
+		"预告.mp4": true, "片名 预告片.mp4": true, "片名预告片2.mp4": true, "片名（预告）.mp4": true, "片名 定档预告.mp4": true, "片名-trailer.mp4": true, "sample.mkv": true,
+		"死亡预告.mkv": false, "预告犯.mkv": false,
 	} {
 		if isExtra(name) != want {
 			t.Errorf("%s: %v", name, !want)

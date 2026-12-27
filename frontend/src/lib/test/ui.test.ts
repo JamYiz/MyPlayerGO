@@ -1,9 +1,11 @@
 import { chapterMarks, followsDrag } from '../../components/player/scrubMath';
 import type { PluginInfo } from '../../types/app';
 import { accentInUse, LOOK_VARS, lookVars, pluginText, themeInUse } from '../pluginLook';
+import type { MediaItem } from '../../types/app';
+import { shelfUnits } from '../shelf';
 import { closePage, dropPages, firstPage, forgetAccount, KEEP_PAGES, onForget, openPage, type Page } from '../pages';
 
-/* The kept pages, the scrubber's sums and the plugins' themes: `node src/lib/test/run.mjs` (frontend/). */
+/* The home's cards, the kept pages, the scrubber's sums and the plugins' themes: `node src/lib/test/run.mjs` (frontend/). */
 
 let failures = 0;
 let passes = 0;
@@ -19,6 +21,11 @@ function eq<T>(name: string, got: T, want: T) {
 const navs = (p: Page[]) => p.map((x) => x.nav);
 
 export function run(): number {
+  // The home's cards
+  const file = (path: string, more: Partial<MediaItem> = {}) => ({ id: path, path, serverId: 'nas', ...more }) as MediaItem;
+  const units = shelfUnits([file('/a/2.mp4', { showPath: '/a' }), file('/f/film.mkv'), file('/f/film-trailer.mp4', { extra: true }), file('/a/1.mp4', { showPath: '/a' })]);
+  eq('a show is one card, a trailer none', units.map((u) => u.show?.episodes.map((e) => e.path) ?? u.item!.path), [['/a/1.mp4', '/a/2.mp4'], '/f/film.mkv']);
+
   // Opening and going back
   const home = firstPage('home');
   const two = openPage(home, 'server:a');
