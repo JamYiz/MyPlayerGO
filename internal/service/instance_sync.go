@@ -147,6 +147,15 @@ func (a *AppAPI) settingsChanged(origin string) {
 	}
 }
 
+// playerSetting follows a setting changed in the player. The library window
+// saves all settings at once: with an old copy it would take the change back.
+func (a *AppAPI) playerSetting() {
+	a.settingsChanged("")
+	if !a.isInstance() {
+		SettingsChangedEvent.Broadcast(a.settingsState())
+	}
+}
+
 // settingsReload follows the settings the main process saved (an extra
 // player).
 func (a *AppAPI) settingsReload() {

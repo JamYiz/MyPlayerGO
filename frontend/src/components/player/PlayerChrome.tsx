@@ -92,6 +92,25 @@ const HintLine: React.FC<{ text: string; icon?: IconName; seq: number; dim?: boo
   </div>
 );
 
+/** A moment's feedback over the picture, while the bottom bar that has the
+ * hint line is away. */
+const FlashPill: React.FC<{ feedback: Feedback | null }> = ({ feedback }) => {
+  const [shown, setShown] = useState<Feedback | null>(null);
+  useEffect(() => {
+    if (feedback) return setShown(feedback);
+    const timer = window.setTimeout(() => setShown(null), 220);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+  const f = feedback ?? shown;
+  if (!f) return null;
+  return (
+    <div className="flash-pill t-sm" data-state={feedback ? 'open' : 'closed'}>
+      {f.icon && <Icon name={f.icon} size={16} still color="currentColor" />}
+      <span className="truncate">{f.text}</span>
+    </div>
+  );
+};
+
 /** The button of a menu (data-card lets the keyboard open it). */
 const MenuButton: React.FC<{ kind: CardKind; icon: IconName; label: string; kbd?: string; open: boolean; lit?: boolean; onToggle: (kind: CardKind, el: HTMLElement) => void }> = ({ kind, icon, label, kbd, open, lit, onToggle }) => (
   <IconButton icon={icon} label={label} kbd={kbd} data-card={kind} on={open || lit} onClick={(e) => onToggle(kind, e.currentTarget)} />
@@ -423,9 +442,9 @@ export const PlayerChrome: React.FC<{
 
   /* ---------- Auto-hide (overlay) ---------- */
   // 全屏时隐藏播放器界面: N seconds after the pointer stops, never, or
-  // 'edge': only while the pointer is near the top or bottom edge.
+  // 'edge': only while the pointer is near the top or bottom edge, paused too.
   // edgeShown: the pointer at an edge brought the bars up (leaving it hides
-  // them after EDGE_GRACE), not a key or entering full screen (a flash).
+  // them after EDGE_GRACE), not entering full screen (a flash).
   const edgeShown = useRef(false);
   const edgeLeaving = useRef(false);
   // 仅在边缘显示 keeps the bars away from the middle, not the pointer: it
@@ -452,6 +471,11 @@ export const PlayerChrome: React.FC<{
       mode === 'edge' ? 3000 : (Number(mode) || 3) * 1000,
     );
   }, []);
+  // Keys, the wheel and mouse buttons. With 仅在边缘显示 they leave the bars
+  // away: what they did is said over the picture (FlashPill).
+  const pokeFromKey = useCallback(() => {
+    if (ctlRef.current.prefs.hideChrome !== 'edge') poke();
+  }, [poke]);
   useEffect(() => {
     if (!overlayLayout) {
       setVisible(true);
@@ -499,7 +523,7 @@ export const PlayerChrome: React.FC<{
   const onRootPointerLeave = () => {
     if (ctlRef.current.prefs.hideChrome === 'edge') leaveEdge();
   };
-  const chromeShown = !overlayLayout || visible || (!s.playing && !s.discMenuActive) || card !== null || s.loading || Boolean(s.error);
+  const chromeShown = !overlayLayout || visible || (!s.playing && !s.discMenuActive && ctl.prefs.hideChrome !== 'edge') || card !== null || s.loading || Boolean(s.error);
   useEffect(() => {
     if (!chromeShown) setCard(null);
   }, [chromeShown]);
@@ -958,7 +982,7 @@ export const PlayerChrome: React.FC<{
       if (!act || !runAction(act)) return;
       e.preventDefault();
       e.stopPropagation();
-      if (overlayLayout) poke();
+      if (overlayLayout) pokeFromKey();
     };
     const stopAux = (e: MouseEvent) => {
       if (!mouseSpec(e)) return;
@@ -973,7 +997,7 @@ export const PlayerChrome: React.FC<{
       window.removeEventListener('mousedown', runMouse, true);
       window.removeEventListener('auxclick', stopAux, true);
     };
-  }, [runAction, overlayLayout, poke]);
+  }, [runAction, overlayLayout, pokeFromKey]);
 
   /* ---------- Keyboard ---------- */
   useEffect(() => {
@@ -1012,18 +1036,18 @@ export const PlayerChrome: React.FC<{
       // A live channel: PgUp / PgDn and digits switch channels, no seeking.
       if (c.snap.live && handleLiveKey(e, c, flash)) {
         e.preventDefault();
-        if (overlayLayout) poke();
+        if (overlayLayout) pokeFromKey();
         return;
       }
       if (c.snap.image && pictureKey(e)) {
         e.preventDefault();
-        if (overlayLayout) poke();
+        if (overlayLayout) pokeFromKey();
         return;
       }
       // S skips while the 跳过片头/片尾 pill shows (else it opens the subtitles).
       if ((k === 's' || k === 'S') && !e.ctrlKey && !e.altKey && !e.metaKey && pillSkip(c, c.snap.path)) {
         e.preventDefault();
-        if (overlayLayout) poke();
+        if (overlayLayout) pokeFromKey();
         return;
       }
       if (k === 'MediaPlayPause' && !c.snap.image) actions.togglePause();
@@ -1052,12 +1076,12 @@ export const PlayerChrome: React.FC<{
       } else handled = false;
       if (handled) {
         e.preventDefault();
-        if (overlayLayout) poke();
+        if (overlayLayout) pokeFromKey();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [actions, card, overlayLayout, poke, flash, toggleCardByKey, runAction]);
+  }, [actions, card, overlayLayout, pokeFromKey, flash, toggleCardByKey, runAction]);
 
   /* ---------- Pointer over the picture (mpv's mouse) ---------- */
   // Double click: full screen and back. Right click: pause. A single click
@@ -1206,7 +1230,7 @@ export const PlayerChrome: React.FC<{
       wheelAccum.current = 0;
       wheelLastStep.current = now;
       if (act) {
-        if (runAction(act) && overlayLayout) poke();
+        if (runAction(act) && overlayLayout) pokeFromKey();
       } else actions.volumeBy(dir < 0 ? 5 : -5);
     }
   };
@@ -1636,6 +1660,7 @@ export const PlayerChrome: React.FC<{
           {s.audio && <MusicStage ctl={ctl} layer="full" />}
           {(s.loading || s.error) && stateCard}
           {centerPop}
+          <FlashPill feedback={chromeShown || feedback?.big ? null : feedback} />
           {topBar}
           <StatsOverlay open={statsOn} top={logoUrl ? 132 : 100} left={24} kbd={primaryKbd(ctl.prefs.playerKeys, 'statsOverlay')} />
           <HdrSplash format={splash} playKey={s.path} motion="full" />

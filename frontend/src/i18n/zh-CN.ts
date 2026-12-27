@@ -2059,7 +2059,7 @@ export const zhCN = {
       hideChromeDefault: '默认',
       hideChromeNeverDesc: '全屏时播放控制一直显示',
       hideChromeSecDesc: '指针停下 {sec} 秒后隐藏',
-      hideChromeEdgeDesc: '指针移到画面顶部或底部时显示，移开即隐藏',
+      hideChromeEdgeDesc: '只在指针移到画面顶部或底部时显示，暂停和快进时也不出现',
       musicStyleLabel: '音乐界面',
       musicStyleRecord: '唱片',
       musicStyleCover: '封面',

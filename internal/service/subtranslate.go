@@ -142,6 +142,7 @@ func (a *AppAPI) SubTransOptions(lang string, both bool) (SubTransState, error) 
 	if err := a.store.Update(func(st *store.State) { st.Settings.SubTransLang, st.Settings.SubTransBoth = lang, both }); err != nil {
 		return a.SubTransGet(), err
 	}
+	a.playerSetting()
 	subTrans.Lock()
 	on := subTrans.run != nil && subTrans.st.Phase != "error"
 	subTrans.Unlock()

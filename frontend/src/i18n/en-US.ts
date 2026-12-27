@@ -2060,7 +2060,7 @@ export const enUS = {
       hideChromeDefault: 'Default',
       hideChromeNeverDesc: 'The controls stay on screen in full screen',
       hideChromeSecDesc: 'Hide {sec} s after the pointer stops',
-      hideChromeEdgeDesc: 'Show while the pointer is at the top or bottom edge; hide when it leaves',
+      hideChromeEdgeDesc: 'Shown only while the pointer is at the top or bottom edge, not when pausing or seeking',
       musicStyleLabel: 'Music Screen',
       musicStyleRecord: 'Record',
       musicStyleCover: 'Cover',

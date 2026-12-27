@@ -34,7 +34,7 @@ func (a *AppAPI) rememberVolume(vol float64) {
 	volumeSaver.t = time.AfterFunc(volumeSaveAfter, func() {
 		if a.store.Snapshot().Settings.PlayerVolume != v {
 			_ = a.store.Update(func(st *store.State) { st.Settings.PlayerVolume = v })
-			a.settingsChanged("")
+			a.playerSetting()
 		}
 	})
 }
@@ -45,7 +45,7 @@ func (a *AppAPI) MpvSetLeveling(mode string) error {
 		return errors.New("unknown leveling")
 	}
 	err := a.store.Update(func(st *store.State) { st.Settings.AudioLeveling = mode })
-	a.settingsChanged("")
+	a.playerSetting()
 	a.mpv.ApplyLeveling()
 	return err
 }
@@ -56,7 +56,7 @@ func (a *AppAPI) MpvSetChannels(mode string) error {
 		return errors.New("unknown channels")
 	}
 	err := a.store.Update(func(st *store.State) { st.Settings.AudioChannels = mode })
-	a.settingsChanged("")
+	a.playerSetting()
 	a.mpv.ApplyChannels()
 	return err
 }
@@ -97,7 +97,7 @@ func (a *AppAPI) SetAudioOutput(device string, passthrough bool) error {
 	err := a.store.Update(func(st *store.State) {
 		st.Settings.AudioDevice, st.Settings.AudioDeviceName, st.Settings.AudioPassthrough = device, name, passthrough
 	})
-	a.settingsChanged("")
+	a.playerSetting()
 	if a.mpv.IsRunning() {
 		return a.mpv.UseAudioOutput(device, passthrough)
 	}

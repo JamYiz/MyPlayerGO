@@ -559,7 +559,7 @@ func (a *AppAPI) DanmakuComments() []danmaku.Comment {
 // DanmakuSetOn switches 弹幕 on or off.
 func (a *AppAPI) DanmakuSetOn(on bool) error {
 	err := a.store.Update(func(st *store.State) { st.Settings.DanmakuOff = !on })
-	a.settingsChanged("")
+	a.playerSetting()
 	dmSvc.mu.Lock()
 	need := on && len(dmSvc.list) == 0
 	dmSvc.mu.Unlock()
@@ -573,7 +573,7 @@ func (a *AppAPI) DanmakuSetOn(on bool) error {
 // DanmakuSetStyle changes how they look.
 func (a *AppAPI) DanmakuSetStyle(s store.DanmakuStyle) error {
 	err := a.store.Update(func(st *store.State) { st.Settings.Danmaku = s.Normalized() })
-	a.settingsChanged("")
+	a.playerSetting()
 	a.dmEmit()
 	return err
 }
@@ -600,7 +600,7 @@ func (a *AppAPI) DanmakuSetServer(addr string) error {
 			st.Settings.DanmakuOff = false
 		}
 	})
-	a.settingsChanged("")
+	a.playerSetting()
 	dmSvc.mu.Lock()
 	if dmSvc.st.File == "" {
 		dmSvc.list = nil

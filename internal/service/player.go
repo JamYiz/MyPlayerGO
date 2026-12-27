@@ -1302,7 +1302,7 @@ func (a *AppAPI) PlayerThumbnailNear(sec float64) string {
 func (a *AppAPI) PlayerShowNetSpeed(on bool) error {
 	err := a.store.Update(func(st *store.State) { st.Settings.ShowNetSpeed = on })
 	a.emitPlayerPrefs()
-	a.settingsChanged("")
+	a.playerSetting()
 	return err
 }
 

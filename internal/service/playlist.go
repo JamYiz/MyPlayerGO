@@ -636,7 +636,7 @@ func (a *AppAPI) PlaylistSetMode(key string, on bool, repeat string) error {
 		}
 	})
 	a.playlistSettings()
-	a.settingsChanged("")
+	a.playerSetting()
 	return err
 }
 

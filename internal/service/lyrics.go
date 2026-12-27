@@ -238,7 +238,7 @@ func tagLyrics(ctx context.Context, src string, meta map[string]string) []lyrics
 func (a *AppAPI) PlayerSetLyrics(on bool) error {
 	err := a.store.Update(func(st *store.State) { st.Settings.LyricsOff = !on })
 	a.emitPlayerPrefs()
-	a.settingsChanged("")
+	a.playerSetting()
 	return err
 }
 
@@ -247,6 +247,6 @@ func (a *AppAPI) PlayerSetLyrics(on bool) error {
 func (a *AppAPI) PlayerSetMusicStyle(style string) error {
 	err := a.store.Update(func(st *store.State) { st.Settings.MusicStyle = musicStyle(style) })
 	a.emitPlayerPrefs()
-	a.settingsChanged("")
+	a.playerSetting()
 	return err
 }

@@ -318,7 +318,7 @@ func (a *AppAPI) OnlineSubSetSource(src string, on bool) error {
 	if !slices.Contains(subfind.Sources, src) {
 		return nil
 	}
-	defer a.settingsChanged("")
+	defer a.playerSetting()
 	return a.store.Update(func(st *store.State) {
 		off := []string{} // a new list: snapshots share the old one
 		for _, s := range st.Settings.SubFindOff {

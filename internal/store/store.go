@@ -566,6 +566,8 @@ func (s *SoftwareSettings) KeepPlayerOwn(cur SoftwareSettings) {
 	s.PlayerVolume, s.AudioLeveling = cur.PlayerVolume, cur.AudioLeveling
 	s.AudioDevice, s.AudioDeviceName, s.AudioPassthrough = cur.AudioDevice, cur.AudioDeviceName, cur.AudioPassthrough
 	s.AudioChannels = cur.AudioChannels
+	s.Danmaku, s.DanmakuServer, s.DanmakuOff = cur.Danmaku, cur.DanmakuServer, cur.DanmakuOff
+	s.SpeechLang, s.SpeechTranslate = cur.SpeechLang, cur.SpeechTranslate
 	s.ScrapeSources, s.ScrapeTokens = cur.ScrapeSources, cur.ScrapeTokens
 }
 

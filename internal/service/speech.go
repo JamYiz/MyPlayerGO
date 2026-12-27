@@ -154,6 +154,7 @@ func (a *AppAPI) SpeechOptions(lang, into string, both bool) (SpeechState, error
 	}); err != nil {
 		return a.SpeechGet(), err
 	}
+	a.playerSetting()
 	speeches.Lock()
 	on := speeches.run != nil && speeches.st.Phase != "error"
 	speeches.Unlock()

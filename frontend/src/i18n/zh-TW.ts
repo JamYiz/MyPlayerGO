@@ -2061,7 +2061,7 @@ export const zhTW = {
       hideChromeDefault: '預設',
       hideChromeNeverDesc: '全螢幕時一直顯示播放控制項',
       hideChromeSecDesc: '游標停下 {sec} 秒後隱藏',
-      hideChromeEdgeDesc: '游標移到畫面頂端或底部時顯示，移開就隱藏',
+      hideChromeEdgeDesc: '只在游標移到畫面頂端或底部時顯示，暫停和快轉時也不出現',
       musicStyleLabel: '音樂介面',
       musicStyleRecord: '唱片',
       musicStyleCover: '封面',

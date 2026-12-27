@@ -23,6 +23,29 @@
 }
 .skip-pill[data-surface="overlay"] { right: 28px; bottom: 28px; }
 .skip-pill[data-state="closed"] { animation: skip-out 200ms var(--ease-in) both; pointer-events: none; }
+/* What a key did, while the bars are away (仅在边缘显示). */
+.flash-pill {
+  position: absolute;
+  top: 28px;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 940;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 60%;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: flash-in 180ms var(--ease-out) both;
+}
+.flash-pill[data-state="closed"] { animation: flash-out 200ms var(--ease-in) both; }
+@keyframes flash-in { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes flash-out { to { opacity: 0; transform: translateY(-6px); } }
 @keyframes skip-in { from { opacity: 0; transform: translateX(12px); } }
 @keyframes skip-out { to { opacity: 0; transform: translateX(10px) scale(0.98); } }
 

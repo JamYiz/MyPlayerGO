@@ -1874,7 +1874,7 @@
 "settings.playback.hideChromeDefault":["默认","Default","預設"],
 "settings.playback.hideChromeNeverDesc":["全屏时播放控制一直显示","The controls stay on screen in full screen","全螢幕時一直顯示播放控制項"],
 "settings.playback.hideChromeSecDesc":["指针停下 {sec} 秒后隐藏","Hide {sec} s after the pointer stops","游標停下 {sec} 秒後隱藏"],
-"settings.playback.hideChromeEdgeDesc":["指针移到画面顶部或底部时显示，移开即隐藏","Show while the pointer is at the top or bottom edge; hide when it leaves","游標移到畫面頂端或底部時顯示，移開就隱藏"],
+"settings.playback.hideChromeEdgeDesc":["只在指针移到画面顶部或底部时显示，暂停和快进时也不出现","Shown only while the pointer is at the top or bottom edge, not when pausing or seeking","只在游標移到畫面頂端或底部時顯示，暫停和快轉時也不出現"],
 "settings.playback.musicStyleLabel":["音乐界面","Music Screen","音樂介面"],
 "settings.playback.musicStyleRecord":["唱片","Record","唱片"],
 "settings.playback.musicStyleCover":["封面","Cover","封面"],
