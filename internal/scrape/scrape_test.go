@@ -625,6 +625,28 @@ func TestStore(t *testing.T) {
 	}
 }
 
+func TestWithBackdrop(t *testing.T) {
+	s := NewStore(t.TempDir())
+	for k, m := range map[string]Meta{
+		"nas|/a/1.mkv": {ID: 7, Kind: "tv", Backdrop: "a.jpg"},
+		"nas|/a/2.mkv": {ID: 7, Kind: "tv", Backdrop: "a.jpg"},
+		"nas|/b.mkv":   {ID: 8, Source: "nfo", Backdrop: "b.jpg"},
+		"nas|/c.mkv":   {ID: 9},
+		"nas|/d.mkv":   {Source: "custom", Title: "D", Backdrop: "d.jpg"},
+	} {
+		if err := s.Put(k, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keys := []string{"nas|/none.mkv", "nas|/c.mkv", "nas|/a/2.mkv", "nas|/a/1.mkv", "nas|/d.mkv", "nas|/b.mkv"}
+	if got := strings.Join(s.WithBackdrop(keys, 6), " "); got != "nas|/a/2.mkv nas|/d.mkv nas|/b.mkv" {
+		t.Errorf("all: %s", got)
+	}
+	if got := strings.Join(s.WithBackdrop(keys, 2), " "); got != "nas|/a/2.mkv nas|/d.mkv" {
+		t.Errorf("two: %s", got)
+	}
+}
+
 func TestPickImage(t *testing.T) {
 	list := []tmdbImage{{FilePath: "/a.svg", Lang: "zh", Vote: 9}, {FilePath: "/b.png", Lang: "en", Vote: 1}}
 	if p := pickImage(list, true, []string{"zh"}, []string{"en"}); p != "/b.png" {

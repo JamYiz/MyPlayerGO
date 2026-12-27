@@ -1,7 +1,7 @@
 import { useWindowFocused } from '../lib/ticker';
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useApp } from '../context/AppStore';
-import { takePlace, toPlace, useChanged, type Place } from '../lib/pages';
+import { onForget, takePlace, toPlace, useChanged, type Place } from '../lib/pages';
 import { desktopBridge, modKbd } from '../lib/bridge';
 import { Glyph, Icon, type IconName } from '../components/icons/Icon';
 import { PosterCard, WideCard } from '../components/MediaCard';
@@ -18,7 +18,8 @@ import { MSLibraryCard, MSPosterCard, MSThumbCard } from '../components/ms/MSCar
 import { useMSHomes } from '../lib/msHome';
 import { formatDuration } from '../data/mockData';
 import { isMediaServerProtocol, prettyTitle, serverType } from '../lib/servers';
-import { metaKey, metaToDetail, useMetaList, withMeta } from '../lib/meta';
+import { findBackdrops, metaKey, metaOf, metaToDetail, useMetaList, withMeta } from '../lib/meta';
+import { HERO_MAX, heroFiles, notFirst, pickHero, playedTimes, shuffled, stillThere } from '../lib/heroPicks';
 import { openLocalDetail } from '../lib/detail';
 import { workKey } from '../lib/workKey';
 import { profileNameLabel, t, useT, type MessageKey } from '../i18n';
@@ -193,7 +194,111 @@ const HeroArt: React.FC<{ item: MediaItem; near: boolean; scraped: boolean }> = 
   return src ? <img src={src} alt="" draggable={false} className="h-full w-full object-cover" /> : <PosterArt media={item} aspect="wide" bare className="h-full w-full" />;
 };
 
-/** The newest films with real backdrops, crossfading, with a library switcher. */
+/** The hero's picks of this run, by library ('' for all of them): the same
+ * until the app starts again. */
+const heroRuns = new Map<string, { ids: string[]; ready: boolean; done: Promise<void> }>();
+onForget(() => heroRuns.clear());
+
+const HERO_FIRST = 'myplayergo.hero-first';
+
+function heroFirsts(): Record<string, string> {
+  try {
+    return (JSON.parse(localStorage.getItem(HERO_FIRST) ?? '{}') as Record<string, string>) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** Which work a file is of, '' without a backdrop. */
+function heroWork(m: MediaItem): string {
+  const meta = metaOf(m);
+  if (!m.backdropUrl && !meta?.backdropUrl && !meta?.stillUrl) return '';
+  return (meta && workKey(meta)) || m.id;
+}
+
+async function findHero(library: string, units: ShelfUnit[], history: HistoryEntry[]): Promise<string[]> {
+  const played = playedTimes(history);
+  const all = shuffled(units).map((u) => heroFiles(u, played));
+  let picks: MediaItem[] = [];
+  // A few hundred nearly always hold enough; else the whole library is asked for.
+  for (const n of [300, all.length]) {
+    const some = all.slice(0, n);
+    await findBackdrops(some.flat(), HERO_MAX).catch(() => {});
+    picks = pickHero(some, heroWork);
+    if (picks.length >= HERO_MAX || n >= all.length) break;
+  }
+  return notFirst(picks, heroWork, heroFirsts()[library] ?? '').map((m) => m.id);
+}
+
+/** The hero's items: works with a backdrop picked at random from the whole
+ * library, filled up with the newest ones (matched only now, say). */
+function useHero(library: string, shown: Library[]): { items: MediaItem[]; metas: Record<string, MetaView> } {
+  const { history, settings } = useApp();
+  const [, force] = useReducer((x: number) => x + 1, 0);
+  const files = useMemo(() => shown.flatMap((l) => l.items), [shown]);
+  const historyNow = useRef(history);
+  historyNow.current = history;
+  useEffect(() => {
+    if (!files.length || heroRuns.get(library)?.ready) return;
+    let run = heroRuns.get(library);
+    if (!run) {
+      const r = { ids: [] as string[], ready: false, done: Promise.resolve() };
+      r.done = findHero(library, shown.flatMap((l) => l.units), historyNow.current).then((ids) => {
+        r.ids = ids;
+        r.ready = true;
+      });
+      heroRuns.set(library, (run = r));
+    }
+    void run.done.then(force);
+  }, [library, files, shown]);
+  const run = heroRuns.get(library);
+  const ready = Boolean(run?.ready);
+  const candidates = useMemo(() => {
+    if (!ready || !run) return [];
+    const picked = stillThere(run.ids, files);
+    // The newest ones only while there are too few.
+    return picked.length >= HERO_MAX ? picked : [...picked, ...[...files].sort((a, b) => (b.modTime ?? 0) - (a.modTime ?? 0)).slice(0, 48)];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [files, library, ready]);
+  const candMetas = useMetaList(candidates);
+  const metaSig = candMetas.map((m) => (m ? `${m.source}${m.id}${m.title}` : '')).join(',');
+  const hero = useMemo(() => {
+    const items: MediaItem[] = [];
+    const metas: Record<string, MetaView> = {};
+    const seen = new Set<string>();
+    candidates.forEach((raw, i) => {
+      const m = candMetas[i];
+      // The show's backdrop rather than the episode's still: it fills the window.
+      const it = withMeta(m?.backdropUrl && !raw.backdropUrl ? { ...raw, backdropUrl: m.backdropUrl } : raw, m);
+      if (!it.backdropUrl || items.length >= HERO_MAX) return;
+      const show = (m && workKey(m)) || raw.id;
+      if (seen.has(show)) return;
+      seen.add(show);
+      items.push(it);
+      if (m) metas[it.id] = m;
+    });
+    return { items, metas };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [candidates, metaSig, settings.showScrapedTitle]);
+  // Until this library's picks are there, those of the one before stay.
+  const last = useRef(NO_HERO);
+  const out = ready ? hero : files.length ? last.current : NO_HERO;
+  useEffect(() => {
+    last.current = out;
+    if (!ready || !run || !out.items.length) return;
+    for (const m of out.items) if (!run.ids.includes(m.id)) run.ids.push(m.id);
+    try {
+      localStorage.setItem(HERO_FIRST, JSON.stringify({ ...heroFirsts(), [library]: heroWork(out.items[0]) }));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [out, ready, run, library]);
+  return out;
+}
+
+const NO_HERO: { items: MediaItem[]; metas: Record<string, MetaView> } = { items: [], metas: {} };
+
+/** Films with real backdrops, crossfading, with a library switcher. */
 const LibraryHero: React.FC<{ items: MediaItem[]; metas?: Record<string, MetaView>; libraries: { key: string; name: string }[]; library: string; onLibrary: (k: string) => void; onOpen: (m: MediaItem) => void }> = ({ items, metas = {}, libraries, library, onLibrary, onOpen }) => {
   const tr = useT();
   const { playItem, isDesktop, history } = useApp();
@@ -204,7 +309,7 @@ const LibraryHero: React.FC<{ items: MediaItem[]; metas?: Record<string, MetaVie
   const paused = !useWindowFocused() || hovered;
   const [details, setDetails] = useState<Record<string, ItemDetail>>({});
   const item = items[index % Math.max(1, items.length)];
-  useChanged(() => setIndex(0), [library, items.length]);
+  useChanged(() => setIndex(0), [items[0]?.id, items.length]);
   useEffect(() => {
     if (paused || items.length < 2) return;
     const t = window.setTimeout(() => setIndex((i) => (i + 1) % items.length), HERO_MS);
@@ -454,31 +559,8 @@ const LibraryHome: React.FC<{ onOpenAddServer: () => void }> = ({ onOpenAddServe
   const cont = useContinue(false);
   const [library, setLibrary] = useState('');
   const { page, setDetail, setShow } = useHomePage();
-  const shown = library ? libraries.filter((l) => l.key === library) : libraries;
-  // The hero: the newest films with a backdrop, their own (a media server's)
-  // or a scraped one, one per series, so a scraped library gets the same
-  // poster-wall front as Jellyfin's.
-  const candidates = useMemo(() => shown.flatMap((l) => l.items).sort((a, b) => (b.modTime ?? 0) - (a.modTime ?? 0)).slice(0, 48), [shown]);
-  const candMetas = useMetaList(candidates);
-  const metaSig = candMetas.map((m) => (m ? `${m.source}${m.id}${m.title}` : '')).join(',');
-  const { heroItems, heroMetas } = useMemo(() => {
-    const out: MediaItem[] = [];
-    const metas: Record<string, MetaView> = {};
-    const seen = new Set<string>();
-    candidates.forEach((raw, i) => {
-      const m = candMetas[i];
-      // The show's backdrop rather than the episode's still: it fills the window.
-      const it = withMeta(m?.backdropUrl && !raw.backdropUrl ? { ...raw, backdropUrl: m.backdropUrl } : raw, m);
-      if (!it.backdropUrl || out.length >= 6) return;
-      const show = (m && workKey(m)) || raw.id;
-      if (seen.has(show)) return;
-      seen.add(show);
-      out.push(it);
-      if (m) metas[it.id] = m;
-    });
-    return { heroItems: out, heroMetas: metas };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [candidates, metaSig, settings.showScrapedTitle]);
+  const shown = useMemo(() => (library ? libraries.filter((l) => l.key === library) : libraries), [library, libraries]);
+  const { items: heroItems, metas: heroMetas } = useHero(library, shown);
   if (libraries.length === 0 && cont.length === 0 && !scanning) return <WelcomeHome onOpenAddServer={onOpenAddServer} empty={media.length === 0 && history.length === 0} />;
   return (
     <HomeStage page={page}>

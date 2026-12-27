@@ -484,6 +484,8 @@ export const desktopBridge = {
   openExternal: (url: string) => rpc<void>('OpenExternal', url),
   // Scraping
   metaLookup: (reqs: { key: string; name: string }[]) => rpc<Record<string, MetaView>>('MetaLookup', reqs),
+  /** The first max of the files (in order) that are matched, of different works and with a backdrop; nothing is scraped. */
+  metaBackdrops: (keys: string[], max: number) => rpc<Record<string, MetaView>>('MetaBackdrops', keys, max),
   metaSearch: (query: string, year: number, kind: string, source = '') => rpc<MetaCandidate[]>('MetaSearch', query, year, kind, source),
   metaBackdrop: (key: string) => rpc<string>('MetaBackdrop', key),
   metaGuess: (name: string) => rpc<MetaGuess>('MetaGuess', name),
