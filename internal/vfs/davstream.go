@@ -1,6 +1,7 @@
 package vfs
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -31,12 +32,25 @@ var davChunkSteps = []int64{256 << 10, 1 << 20, davRest}
 // davRest is the step that takes everything to the end.
 const davRest = 1 << 40
 
+// davSteps are the steps for a server. A cloud drive is asked once for all:
+// OpenList gets a new link from the drive for a request, and a drive like 115
+// refuses the second or third in a row (a download, one request, went well
+// where the film stopped after its first range).
+func davSteps(srv store.MountServer) []int64 {
+	if IsDrive(srv) {
+		return []int64{davRest}
+	}
+	return davChunkSteps
+}
+
 // davChunkTries is how many times in a row one range is asked for before
 // the response is cut (mpv's curl stream would take a cut as the end of the
 // file, so a dropped range is asked for again from where it stopped). A try
 // that brought davChunkSteps[0] or more starts the count anew: the last
 // range lasts the whole film, and a server may drop it at every long pause.
 const davChunkTries = 3
+
+var errRefused = errors.New("range refused")
 
 // errWriter remembers a failed write (the player hung up), which no retry
 // of the server's range can mend.
@@ -129,7 +143,11 @@ func serveDAVChunked(w http.ResponseWriter, r *http.Request, srv store.MountServ
 	if !ok || (end >= 0 && end-start+1 <= davChunkSteps[0]) {
 		return false
 	}
-	first := start + davChunkSteps[0] - 1
+	steps := davSteps(srv)
+	first := start + steps[0] - 1
+	if end >= 0 {
+		first = min(first, end)
+	}
 	req, err := davRangeReq(r, srv, target, start, first, r.Header.Get("If-Range"))
 	if err != nil {
 		return false
@@ -146,10 +164,14 @@ func serveDAVChunked(w http.ResponseWriter, r *http.Request, srv store.MountServ
 	if end < 0 || end >= total {
 		end = total - 1
 	}
+	date := resp.Header.Get("Last-Modified")
 	// The same file for every later range: a strong ETag, else the date.
 	validator := resp.Header.Get("ETag")
 	if validator == "" || strings.HasPrefix(validator, "W/") {
-		validator = resp.Header.Get("Last-Modified")
+		validator = date
+	}
+	if IsDrive(srv) {
+		validator = "" // each link has a tag of its own; the size is checked
 	}
 	h := w.Header()
 	for _, hk := range []string{"Content-Type", "Accept-Ranges", "Last-Modified", "ETag"} {
@@ -199,7 +221,7 @@ func serveDAVChunked(w http.ResponseWriter, r *http.Request, srv store.MountServ
 		} else {
 			tries = 0
 		}
-		n := davChunkSteps[min(step, len(davChunkSteps)-1)]
+		n := steps[min(step, len(steps)-1)]
 		from = off
 		to := min(off+n-1, end)
 		req, err := davRangeReq(r, srv, target, off, to, validator)
@@ -211,12 +233,26 @@ func serveDAVChunked(w http.ResponseWriter, r *http.Request, srv store.MountServ
 			cerr = err
 			continue
 		}
-		ra, _, _, ok := parseContentRange(resp.Header.Get("Content-Range"))
+		ra, _, size, ok := parseContentRange(resp.Header.Get("Content-Range"))
 		if resp.StatusCode != http.StatusPartialContent || !ok || ra != off {
+			resp.Body.Close()
+			switch {
+			case resp.StatusCode >= 400:
+				cerr = errRefused // too many requests, an expired link: again
+				continue
+			case resp.StatusCode == http.StatusOK && validator != "" && validator != date && resp.Header.Get("Last-Modified") == date:
+				// Another tag, but not another date: AList and OpenList pass
+				// on the tag of the drive's link, a new one each time.
+				validator = ""
+				continue
+			}
 			// Changed on the server (If-Range gave the whole file) or a
 			// server that stopped reading by ranges: end here.
-			resp.Body.Close()
 			return true
+		}
+		if size != total {
+			resp.Body.Close()
+			return true // another file by now
 		}
 		cerr = copyBody(resp.Body, to-off+1)
 		resp.Body.Close()

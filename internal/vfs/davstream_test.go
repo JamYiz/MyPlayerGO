@@ -190,3 +190,29 @@ func TestDAVChunkedStopsWhenFileChanges(t *testing.T) {
 		t.Errorf("%d bytes, want only the first range (%d)", len(body), davChunkSteps[0])
 	}
 }
+
+// A cloud drive makes a new link for each request, with a tag of its own: the
+// tag of the first range must not end the film after it. Nor does a refusal
+// in between (too many requests).
+func TestDAVChunkedNewLinkEachTime(t *testing.T) {
+	data := davTestData(3 << 20)
+	for name, refuse := range map[string]bool{"another tag": false, "refused once": true} {
+		var n atomic.Int32
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			i := n.Add(1)
+			if refuse && i == 2 {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			if !refuse {
+				w.Header().Set("ETag", `"`+strconv.Itoa(int(i))+`"`)
+			}
+			http.ServeContent(w, r, "f.mp4", time.Time{}, bytes.NewReader(data))
+		}))
+		resp, body := davGet(t, ts.URL, "bytes=0-")
+		ts.Close()
+		if resp.StatusCode != 206 || !bytes.Equal(body, data) {
+			t.Errorf("%s: status %d, %d of %d bytes", name, resp.StatusCode, len(body), len(data))
+		}
+	}
+}

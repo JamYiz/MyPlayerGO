@@ -1505,7 +1505,7 @@ func (c *Controller) onEvent(m ipcLine) {
 // it answers with says more than "can't be read".
 func (c *Controller) explainRefusal(path string) {
 	l := strings.ToLower(path)
-	if !strings.HasPrefix(l, "http") || strings.HasPrefix(l, "http://127.0.0.1") && streamua.Identity(path) == "" { // our own gateway
+	if !strings.HasPrefix(l, "http") || strings.HasPrefix(l, "http://127.0.0.1") && streamua.Identity(path) == "" && !strings.Contains(l, "/stream/webdav/") { // our own gateway, which passes on what a WebDAV server or drive says
 		return
 	}
 	req, err := http.NewRequest(http.MethodGet, path, nil)
