@@ -305,6 +305,13 @@ func TestTraktPlaying(t *testing.T) {
 		see("/film.mkv", 500, false)
 		see("", 0, false)
 		is("stopped half-way", "/scrobble/stop "+film+"50}")
+		// Closing the player: its position falls back to 0 before it is gone.
+		see("/film.mkv", 100, true)
+		a.traktEnded(mpv.PlayRequest{Path: "/film.mkv"}, 0, 0)
+		see("/film.mkv", 0, true)
+		see("/film.mkv", 2, true)
+		see("", 0, false)
+		is("closed", "/scrobble/stop "+film+"10}")
 
 		// Trakt can't be reached: a film watched is told later, with its time.
 		f.set(func() { f.down = true })

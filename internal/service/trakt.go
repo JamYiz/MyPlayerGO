@@ -104,6 +104,7 @@ type traktService struct {
 	mu      sync.Mutex
 	cur     *traktSitting
 	over    string // the path whose end was told
+	closed  bool   // and its player closed: what mpv still reports is no new start
 	jobs    []traktJob
 	working bool
 	telling bool   // a job is on its way
@@ -425,8 +426,8 @@ func (a *AppAPI) traktObserve(s mpv.LiveSnapshot, request func() mpv.PlayRequest
 	if t.cur != nil && (!s.Running || s.Path != t.cur.path) {
 		a.traktEndLocked(t)
 	}
-	if s.Path != t.over || !s.Running {
-		t.over = ""
+	if s.Path != t.over || !s.Running || s.Loading {
+		t.over, t.closed = "", false
 	}
 	if !s.Running || s.Path == "" || s.Loading || s.Duration <= 0 || s.Error != "" || s.Audio || s.Image || s.Live || s.DiscMenuActive {
 		t.mu.Unlock()
@@ -434,7 +435,7 @@ func (a *AppAPI) traktObserve(s mpv.LiveSnapshot, request func() mpv.PlayRequest
 	}
 	if t.cur == nil {
 		// Over, until it is played again from earlier.
-		if t.over != "" && (!s.Playing || s.TimePos > s.Duration*trakt.WatchedFrom/100) {
+		if t.over != "" && (t.closed || !s.Playing || s.TimePos < 1 || s.TimePos > s.Duration*trakt.WatchedFrom/100) {
 			t.mu.Unlock()
 			return
 		}
@@ -487,12 +488,15 @@ func (a *AppAPI) traktObserve(s mpv.LiveSnapshot, request func() mpv.PlayRequest
 	t.mu.Unlock()
 }
 
-// traktEnded is the end of req as mpv reports it; pos is where. The next
-// film may have begun by then.
+// traktEnded is the end of req as mpv reports it; pos is where, 0 with a
+// dur of 0 when the player closes. The next film may have begun by then.
 func (a *AppAPI) traktEnded(req mpv.PlayRequest, pos, dur float64) {
 	t := a.trakt()
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if dur == 0 {
+		t.closed = true
+	}
 	if t.cur == nil || t.cur.req.Path != req.Path || t.cur.req.ReportItemID != req.ReportItemID {
 		return
 	}
