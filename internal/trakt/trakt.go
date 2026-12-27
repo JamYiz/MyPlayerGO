@@ -23,7 +23,7 @@ import (
 // ClientID is MyPlayerGO's at Trakt. It isn't a secret: signing in with a
 // code needs no client secret, and a program that people install must not
 // hold one.
-const ClientID = "LecG83NQaGRGWUwZh8-kwyKDHfKZka5tAcVEZEqZrHc"
+const ClientID = "AkjK31nTufBE2DzMuLV9Qqgg4aOiREofFo51z5J5j7I"
 
 const (
 	apiBase  = "https://api.trakt.tv"
