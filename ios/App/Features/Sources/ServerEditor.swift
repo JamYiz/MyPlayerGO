@@ -6,6 +6,13 @@ struct ServerEditor: View {
     @State var server: API.MountServer
     let isNew: Bool
     let onSave: (API.MountServer) -> Void
+    /// As it was opened: which of several addresses the one in use is.
+    private let before: API.MountServer
+
+    init(server: API.MountServer, isNew: Bool, onSave: @escaping (API.MountServer) -> Void) {
+        _server = State(initialValue: server)
+        (before, self.isNew, self.onSave) = (server, isNew, onSave)
+    }
 
     @Environment(AppModel.self) private var model
     @State private var result: API.TestResult?
@@ -182,6 +189,7 @@ struct ServerEditor: View {
         var s = server
         s.host = s.host.trimmingCharacters(in: .whitespaces)
         if s.name.trimmingCharacters(in: .whitespaces).isEmpty { s.name = s.host }
+        s.changeLine(from: before)
         Task {
             do {
                 let saved = try await Backend.shared.upsertServer(s)
@@ -193,6 +201,20 @@ struct ServerEditor: View {
                 onSave(saved)
             } catch { Toast.error(error.localizedDescription) }
         }
+    }
+}
+
+extension API.MountServer {
+    /// A server with several addresses keeps them all in `lines`; the one in
+    /// use, changed here, is changed there too. The backend would go back to the
+    /// first address otherwise.
+    nonisolated mutating func changeLine(from old: API.MountServer) {
+        func same(_ l: API.ServerLine) -> Bool {
+            func path(_ p: String) -> String { p.trimmingCharacters(in: CharacterSet(charactersIn: "/")) }
+            return l.scheme == old.scheme && l.host.lowercased() == old.host.lowercased() && l.port == old.port && path(l.path) == path(old.path)
+        }
+        guard let i = lines.firstIndex(where: same) else { return }
+        (lines[i].scheme, lines[i].host, lines[i].port, lines[i].path) = (scheme, host, port, path)
     }
 }
 

@@ -23,8 +23,9 @@ final class PlayerControlTests: XCTestCase {
     }
 
     private func position(_ app: XCUIApplication) -> Int {
-        controls(app)
-        let text = any(app, "player.scrubber").value as? String ?? ""
+        // The controls may go between being found and being read.
+        var text = ""
+        for _ in 0..<4 where text.isEmpty { controls(app); text = (try? any(app, "player.scrubber").snapshot())?.value as? String ?? "" }
         guard let r = text.range(of: #"[0-9:]+"#, options: .regularExpression) else { return -1 }
         return text[r].split(separator: ":").reduce(0) { $0 * 60 + (Int($1) ?? 0) }
     }

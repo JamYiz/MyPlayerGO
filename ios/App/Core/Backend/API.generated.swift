@@ -73,6 +73,7 @@ nonisolated extension API {
         var profiles: [API.LocalProfile] = []
         var activeProfileId: String = ""
         var favoriteIds: [String] = []
+        var songs: [API.FavoriteSong] = []
         var history: [API.HistoryEntry] = []
         var settings: API.SoftwareSettings = API.SoftwareSettings()
         var defaultSubtitleStyle: API.SubtitleStyleSettings = API.SubtitleStyleSettings()
@@ -96,6 +97,7 @@ nonisolated extension API {
             self.profiles = try from.decodeIfPresent([API.LocalProfile].self, forKey: .profiles) ?? []
             self.activeProfileId = try from.decodeIfPresent(String.self, forKey: .activeProfileId) ?? ""
             self.favoriteIds = try from.decodeIfPresent([String].self, forKey: .favoriteIds) ?? []
+            self.songs = try from.decodeIfPresent([API.FavoriteSong].self, forKey: .songs) ?? []
             self.history = try from.decodeIfPresent([API.HistoryEntry].self, forKey: .history) ?? []
             self.settings = try from.decodeIfPresent(API.SoftwareSettings.self, forKey: .settings) ?? API.SoftwareSettings()
             self.defaultSubtitleStyle = try from.decodeIfPresent(API.SubtitleStyleSettings.self, forKey: .defaultSubtitleStyle) ?? API.SubtitleStyleSettings()
@@ -157,6 +159,7 @@ nonisolated extension API {
         var profiles: [API.LocalProfile] = []
         var activeProfileId: String = ""
         var favoriteIds: [String] = []
+        var songs: [API.FavoriteSong] = []
         var history: [API.HistoryEntry] = []
         var settings: API.SoftwareSettings = API.SoftwareSettings()
         var defaultSubtitleStyle: API.SubtitleStyleSettings = API.SubtitleStyleSettings()
@@ -181,6 +184,7 @@ nonisolated extension API {
             self.profiles = try from.decodeIfPresent([API.LocalProfile].self, forKey: .profiles) ?? []
             self.activeProfileId = try from.decodeIfPresent(String.self, forKey: .activeProfileId) ?? ""
             self.favoriteIds = try from.decodeIfPresent([String].self, forKey: .favoriteIds) ?? []
+            self.songs = try from.decodeIfPresent([API.FavoriteSong].self, forKey: .songs) ?? []
             self.history = try from.decodeIfPresent([API.HistoryEntry].self, forKey: .history) ?? []
             self.settings = try from.decodeIfPresent(API.SoftwareSettings.self, forKey: .settings) ?? API.SoftwareSettings()
             self.defaultSubtitleStyle = try from.decodeIfPresent(API.SubtitleStyleSettings.self, forKey: .defaultSubtitleStyle) ?? API.SubtitleStyleSettings()
@@ -974,6 +978,7 @@ nonisolated extension API {
         var discFromMenu: Bool = false
         var discNotice: String = ""
         var notice: API.PlayerNotice? = nil
+        var interpOff: String = ""
         var analysisMode: String = ""
         var analysisOverlays: API.AnalysisOverlays = API.AnalysisOverlays()
         var splitCompare: Bool = false
@@ -1057,6 +1062,7 @@ nonisolated extension API {
             self.discFromMenu = try from.decodeIfPresent(Bool.self, forKey: .discFromMenu) ?? false
             self.discNotice = try from.decodeIfPresent(String.self, forKey: .discNotice) ?? ""
             self.notice = try from.decodeIfPresent(API.PlayerNotice.self, forKey: .notice)
+            self.interpOff = try from.decodeIfPresent(String.self, forKey: .interpOff) ?? ""
             self.analysisMode = try from.decodeIfPresent(String.self, forKey: .analysisMode) ?? ""
             self.analysisOverlays = try from.decodeIfPresent(API.AnalysisOverlays.self, forKey: .analysisOverlays) ?? API.AnalysisOverlays()
             self.splitCompare = try from.decodeIfPresent(Bool.self, forKey: .splitCompare) ?? false
@@ -1895,6 +1901,7 @@ nonisolated extension API {
         var port: Int = 0
         var path: String = ""
         var address: String = ""
+        var lines: [API.ServerLine] = []
         var username: String = ""
         var password: String = ""
         var privateKey: String = ""
@@ -1930,6 +1937,7 @@ nonisolated extension API {
             self.port = try from.decodeIfPresent(Int.self, forKey: .port) ?? 0
             self.path = try from.decodeIfPresent(String.self, forKey: .path) ?? ""
             self.address = try from.decodeIfPresent(String.self, forKey: .address) ?? ""
+            self.lines = try from.decodeIfPresent([API.ServerLine].self, forKey: .lines) ?? []
             self.username = try from.decodeIfPresent(String.self, forKey: .username) ?? ""
             self.password = try from.decodeIfPresent(String.self, forKey: .password) ?? ""
             self.privateKey = try from.decodeIfPresent(String.self, forKey: .privateKey) ?? ""
@@ -2344,6 +2352,7 @@ nonisolated extension API {
         var preferredAudioLang: String = ""
         var preferredSubLang: String = ""
         var autoLoadExternalSub: Bool = false
+        var subChoiceOff: Bool = false
         var hwdecMode: String = ""
         var rememberProgress: Bool = false
         var fallbackFont: String = ""
@@ -2462,6 +2471,7 @@ nonisolated extension API {
             self.preferredAudioLang = try from.decodeIfPresent(String.self, forKey: .preferredAudioLang) ?? ""
             self.preferredSubLang = try from.decodeIfPresent(String.self, forKey: .preferredSubLang) ?? ""
             self.autoLoadExternalSub = try from.decodeIfPresent(Bool.self, forKey: .autoLoadExternalSub) ?? false
+            self.subChoiceOff = try from.decodeIfPresent(Bool.self, forKey: .subChoiceOff) ?? false
             self.hwdecMode = try from.decodeIfPresent(String.self, forKey: .hwdecMode) ?? ""
             self.rememberProgress = try from.decodeIfPresent(Bool.self, forKey: .rememberProgress) ?? false
             self.fallbackFont = try from.decodeIfPresent(String.self, forKey: .fallbackFont) ?? ""
@@ -2724,6 +2734,20 @@ nonisolated extension API {
         }
     }
 
+    /// vfs.LineState
+    struct LineState: Codable, Hashable, Sendable {
+        var ms: Int = 0
+        var other: Bool = false
+
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let from = try decoder.container(keyedBy: CodingKeys.self)
+            self.ms = try from.decodeIfPresent(Int.self, forKey: .ms) ?? 0
+            self.other = try from.decodeIfPresent(Bool.self, forKey: .other) ?? false
+        }
+    }
+
     /// store.WatchedItem
     struct WatchedItem: Codable, Hashable, Sendable, Identifiable {
         var id: String = ""
@@ -2757,6 +2781,34 @@ nonisolated extension API {
             self.segments = try from.decodeIfPresent([API.Segment].self, forKey: .segments) ?? []
             self.hasNext = try from.decodeIfPresent(Bool.self, forKey: .hasNext) ?? false
             self.prefs = try from.decodeIfPresent(API.SkipPrefs.self, forKey: .prefs) ?? API.SkipPrefs()
+        }
+    }
+
+    /// store.FavoriteSong
+    struct FavoriteSong: Codable, Hashable, Sendable {
+        var path: String = ""
+        var serverId: String = ""
+        var mediaId: String = ""
+        var remoteId: String = ""
+        var title: String = ""
+        var artist: String = ""
+        var album: String = ""
+        var durationSec: Double = 0
+        var addedAt: Int = 0
+
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let from = try decoder.container(keyedBy: CodingKeys.self)
+            self.path = try from.decodeIfPresent(String.self, forKey: .path) ?? ""
+            self.serverId = try from.decodeIfPresent(String.self, forKey: .serverId) ?? ""
+            self.mediaId = try from.decodeIfPresent(String.self, forKey: .mediaId) ?? ""
+            self.remoteId = try from.decodeIfPresent(String.self, forKey: .remoteId) ?? ""
+            self.title = try from.decodeIfPresent(String.self, forKey: .title) ?? ""
+            self.artist = try from.decodeIfPresent(String.self, forKey: .artist) ?? ""
+            self.album = try from.decodeIfPresent(String.self, forKey: .album) ?? ""
+            self.durationSec = try from.decodeIfPresent(Double.self, forKey: .durationSec) ?? 0
+            self.addedAt = try from.decodeIfPresent(Int.self, forKey: .addedAt) ?? 0
         }
     }
 
@@ -3824,6 +3876,26 @@ nonisolated extension API {
         }
     }
 
+    /// store.ServerLine
+    struct ServerLine: Codable, Hashable, Sendable {
+        var name: String = ""
+        var scheme: String = ""
+        var host: String = ""
+        var port: Int = 0
+        var path: String = ""
+
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let from = try decoder.container(keyedBy: CodingKeys.self)
+            self.name = try from.decodeIfPresent(String.self, forKey: .name) ?? ""
+            self.scheme = try from.decodeIfPresent(String.self, forKey: .scheme) ?? ""
+            self.host = try from.decodeIfPresent(String.self, forKey: .host) ?? ""
+            self.port = try from.decodeIfPresent(Int.self, forKey: .port) ?? 0
+            self.path = try from.decodeIfPresent(String.self, forKey: .path) ?? ""
+        }
+    }
+
     /// lyrics.Line
     struct Line: Codable, Hashable, Sendable {
         var at: Double = 0
@@ -4042,6 +4114,7 @@ nonisolated extension API.Events {
     static let serverStatus = BackendEvent<[API.ServerStatus]>("myplayergo:server-status")
     static let settingsChanged = BackendEvent<API.SettingsState>("myplayergo:settings-changed")
     static let skipInfo = BackendEvent<API.SkipInfo>("myplayergo:skip-info")
+    static let songs = BackendEvent<[API.FavoriteSong]>("myplayergo:songs")
     static let speech = BackendEvent<API.SpeechState>("myplayergo:speech")
     static let speedTest = BackendEvent<API.SpeedTestProgress>("myplayergo:speedtest")
     static let subSync = BackendEvent<API.SubSyncState>("myplayergo:sub-sync")
@@ -4616,6 +4689,12 @@ nonisolated extension Backend {
     /// PlayerSleep stops playback in minutes, at the file's end (-1), or never (0).
     func playerSleep(_ minutes: Int) async throws { try await run("PlayerSleep", [minutes]) }
 
+    /// PlayerSong says whether the song playing has a heart.
+    @discardableResult func playerSong() async throws -> Bool { try await call("PlayerSong", []) }
+
+    /// PlayerSongSet gives the song playing a heart, or takes it back.
+    func playerSongSet(_ on: Bool) async throws { try await run("PlayerSongSet", [on]) }
+
     /// PlaylistAddNext puts files next, after those put there before.
     func playlistAddNext(_ items: [API.PlaylistItem]) async throws { try await run("PlaylistAddNext", [items]) }
 
@@ -4726,6 +4805,12 @@ nonisolated extension Backend {
     /// (新建文件夹 in the sync folder picker). path is as browsing names folders.
     func serverMakeFolder(_ serverID: String, path: String) async throws { try await run("ServerMakeFolder", [serverID, path]) }
 
+    /// ServerPingLines says how the lines of a server answer.
+    @discardableResult func serverPingLines(_ id: String) async throws -> [API.LineState] { try await call("ServerPingLines", [id]) }
+
+    /// ServerUseLine changes to line i of a server with several addresses.
+    @discardableResult func serverUseLine(_ id: String, i: Int) async throws -> API.MountServer { try await call("ServerUseLine", [id, i]) }
+
     /// SetAudioOutput keeps the choice and plays by it.
     func setAudioOutput(_ device: String, passthrough: Bool) async throws { try await run("SetAudioOutput", [device, passthrough]) }
 
@@ -4747,6 +4832,12 @@ nonisolated extension Backend {
     /// SkipPlayNext plays the next episode of the queue (the outro's 下一集);
     /// false when there is none.
     @discardableResult func skipPlayNext() async throws -> Bool { try await call("SkipPlayNext", []) }
+
+    /// SongSet gives a song of a folder or of the list a heart, or takes it back.
+    func songSet(_ s: API.FavoriteSong, on: Bool) async throws { try await run("SongSet", [s, on]) }
+
+    /// Songs are the favourite songs, the newest first.
+    @discardableResult func songs() async throws -> [API.FavoriteSong] { try await call("Songs", []) }
 
     /// SpeechGet is the panel's state now.
     @discardableResult func speechGet() async throws -> API.SpeechState { try await call("SpeechGet", []) }
