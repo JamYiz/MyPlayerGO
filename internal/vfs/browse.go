@@ -164,14 +164,13 @@ func ScanGaps(srv store.MountServer, gatewayBase string, limit int) ([]MediaItem
 		}
 		return nil, gaps, err
 	}
-	per := limit / len(roots)
-	if per < 60 {
-		per = 60
-	}
 	var out []MediaItem
 	var gaps []ScanGap
 	var firstErr error
-	for _, root := range roots {
+	for i, root := range roots {
+		// An equal part of what is left: what a small folder doesn't use goes
+		// to those after it.
+		per := max(60, (limit-len(out))/(len(roots)-i))
 		items, missed, err := scanRoot(srv, gatewayBase, root, per)
 		gaps = append(gaps, missed...)
 		if err != nil && firstErr == nil {
@@ -196,6 +195,16 @@ func ScanGaps(srv store.MountServer, gatewayBase string, limit int) ([]MediaItem
 	return out, gaps, nil
 }
 
+// maxScanFolders is how many folders a scan of one library folder reads: as
+// many films as it may find, each in a folder of its own, and the folders
+// above them. A cloud drive takes most of a second for each.
+func maxScanFolders(srv store.MountServer) int {
+	if srv.Protocol == "WebDAV" {
+		return ScanLimit / 2
+	}
+	return ScanLimit * 3 / 2
+}
+
 func scanRoot(srv store.MountServer, gatewayBase, root string, limit int) ([]MediaItem, []ScanGap, error) {
 	type node struct {
 		path  string
@@ -205,8 +214,8 @@ func scanRoot(srv store.MountServer, gatewayBase, root string, limit int) ([]Med
 	var out []MediaItem
 	var gaps []ScanGap
 	var firstErr error
-	visited, refusedNow := 0, 0
-	for len(queue) > 0 && len(out) < limit && visited < 400 {
+	visited, refusedNow, most := 0, 0, maxScanFolders(srv)
+	for len(queue) > 0 && len(out) < limit && visited < most {
 		n := queue[0]
 		queue = queue[1:]
 		visited++
