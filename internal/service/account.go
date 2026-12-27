@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -358,13 +359,21 @@ func (a *AppAPI) syncAccountLocked(s *accountSync, prof store.LocalProfile) (res
 		m := mergeSection(local, remote.Sections[def.name])
 		pruneSection(def.name, m, now)
 		ch := c.dropStaying(def.name, diffSection(local, m))
+		// A newer version's settings pass through: noted as this PC's own,
+		// they would count as removed at the next look, for every device.
+		// (Every setting known here is among its, set or not.)
+		foreign := func(k string) bool {
+			_, known := its[k]
+			return def.name == "settings" && !known
+		}
+		maps.DeleteFunc(ch.Set, func(k string, _ json.RawMessage) bool { return foreign(k) })
 		var failed map[string]bool
 		if !ch.empty() {
 			failed = def.apply(c, ch)
 			res.Changed = true
 		}
 		for k, r := range m {
-			if !failed[k] && !c.staysHere(def.name, k) {
+			if !failed[k] && !foreign(k) && !c.staysHere(def.name, k) {
 				s.led.record(def.name, k, r)
 			}
 		}

@@ -90,3 +90,27 @@ func TestLinesSync(t *testing.T) {
 	pcA.sync(t)
 	check("removed", "Renamed", 0, "10.0.0.2")
 }
+
+// A setting of a newer version stays in the account's file, however often
+// this one syncs and changes others.
+func TestForeignSettingStays(t *testing.T) {
+	dav, port := testDav(t)
+	pc := newTestPC(t, "Alice", port)
+	pc.sync(t)
+	doc := readDoc(t, dav)
+	doc.Sections["settings"]["app.fromTheFuture"] = syncRec{T: time.Now().UnixMilli(), V: mustJSON("x")}
+	if err := os.WriteFile(filepath.Join(dav, "shared", accountFiles(t, dav)[0]), mustJSON(doc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		_ = pc.a.store.Update(func(s *store.State) { s.Settings.SeekForwardSec = 20 + i })
+		pc.sync(t)
+	}
+	s := readDoc(t, dav).Sections["settings"]
+	if r := s["app.fromTheFuture"]; r.Del || string(r.V) != `"x"` {
+		t.Errorf("%+v", r)
+	}
+	if string(s["app.seekForwardSec"].V) != "22" {
+		t.Errorf("seekForwardSec: %s", s["app.seekForwardSec"].V)
+	}
+}
