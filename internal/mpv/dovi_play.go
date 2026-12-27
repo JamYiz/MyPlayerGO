@@ -163,7 +163,9 @@ func sniffDoviSource(path string) (DoviInfo, error) {
 		if ip := net.ParseIP(u.Hostname()); !(u.Hostname() == "localhost" || ip != nil && ip.IsLoopback()) {
 			return DoviInfo{}, nil
 		}
-		req, err := http.NewRequest(http.MethodGet, path, nil)
+		// (Of a film with many fonts, its head without them: nothing to find
+		// there, but the server isn't asked for megabytes of fonts either.)
+		req, err := http.NewRequest(http.MethodGet, openAs(path), nil)
 		if err != nil {
 			return DoviInfo{}, err
 		}
