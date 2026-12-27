@@ -147,6 +147,70 @@ func TestTicketCue(t *testing.T) {
 	}
 }
 
+func TestTicketRound(t *testing.T) {
+	day := 24 * time.Hour
+	now := time.UnixMilli(1_800_000_000_000)
+	ms := func(d time.Duration) int64 { return now.Add(-d).UnixMilli() }
+	at := now.UnixMilli()
+	left := func(pos float64, ago time.Duration, start int64) *store.HistoryEntry {
+		return &store.HistoryEntry{PositionSec: pos, DurationSec: 7200, PlayedAt: ms(ago), StartedAt: start}
+	}
+	for name, c := range map[string]struct {
+		prev *store.HistoryEntry
+		from float64
+		want int64
+	}{
+		"never seen":           {nil, 0, at},
+		"gone on with":         {left(3600, day, ms(2*day)), 3600, ms(2 * day)},
+		"an old entry":         {left(3600, day, 0), 3600, ms(day + time.Hour)},
+		"after a week":         {left(3600, 7*day, ms(8*day)), 3600, at},
+		"from the start again": {left(3600, day, ms(2*day)), 0, at},
+		"had been finished":    {left(7200, day, ms(2*day)), 3600, at},
+		"only looked into":     {left(20, day, ms(day)), 300, at},
+	} {
+		if got := roundStart(c.prev, now, c.from); got != c.want {
+			t.Errorf("%s: %d, want %d", name, got-at, c.want-at)
+		}
+	}
+
+	// The pass of the last sitting starts with the first one, also once this
+	// sitting is in the history itself.
+	req := mpv.PlayRequest{Path: "http://127.0.0.1/stream/x", DisplayPath: `smb://nas/Movies/Film.mkv`}
+	base := mpv.LiveSnapshot{Running: true, Playing: true, Path: req.Path, Duration: 7200}
+	first := time.Now().Add(-day).UnixMilli()
+	entry := &store.HistoryEntry{PositionSec: 6700, DurationSec: 7200, PlayedAt: first + 6700_000, StartedAt: first}
+	entry.PositionSec = 6000
+	ts := &ticketService{history: func(mpv.PlayRequest) *store.HistoryEntry { return entry }}
+	loading := base
+	loading.Loading = true
+	ts.observe(loading, func() mpv.PlayRequest { return req })
+	if ts.roundOf(req.Path) != 0 {
+		t.Error("a round before the position is known")
+	}
+	entry = &store.HistoryEntry{PositionSec: 6100, DurationSec: 7200, PlayedAt: time.Now().UnixMilli()}
+	play(ts, base, 6000, 7100, 2, req)
+	if got := ts.roundOf(req.Path); got != first {
+		t.Errorf("round %d, want %d", got, first)
+	}
+	if c := ts.take(); c == nil || c.StartedAt != first {
+		t.Errorf("%+v", c)
+	}
+}
+
+func TestHistoryKeepsRound(t *testing.T) {
+	pc := newLocalPC(t)
+	film := localFile(`film.mkv`)
+	_ = pc.a.store.Update(func(s *store.State) {
+		s.History = []store.HistoryEntry{{Path: film, PositionSec: 600, DurationSec: 7200, PlayedAt: 9000, StartedAt: 5000}}
+	})
+	// The player is closed: the sitting is over, its start is in the entry.
+	pc.run(func(a *AppAPI) { a.recordHistory(mpv.PlayRequest{Path: film}, 900, 7200, false) })
+	h := pc.a.store.Snapshot().History
+	if len(h) != 1 || h[0].StartedAt != 5000 || h[0].PositionSec != 900 {
+		t.Errorf("%+v", h)
+	}
+}
+
 func TestSettingsPatch(t *testing.T) {
 	before := store.DefaultState()
 	after := before

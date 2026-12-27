@@ -32,6 +32,7 @@ import { cueHitAt, driveCue, useCue, useCueMaker, useCueRects } from '../ticket/
 import { SkipButton } from './SkipButton';
 import { driveSkip, pillHitAt, pillPoke, pillSkip, usePill, usePillRect, useSkipInfo } from './skipState';
 import { t, useT } from '../../i18n';
+import { useSubBar } from './subBar';
 import { FLOAT_SEL, ISLAND_STRIDE, islandAlpha, islandPump, pushIsland, touchesFloat } from './islandBlur';
 import { usePlayerGlass } from '../../lib/blurPref';
 
@@ -544,6 +545,7 @@ export const PlayerChrome: React.FC<{
   // cards.
   const nativeBlur = glass && surface === 'unified' && SYSTEM_GLASS && ctl.kind === 'mpv';
   const overPicture = (surface === 'overlay' || surface === 'unified') && ctl.kind === 'mpv';
+  useSubBar(bottomRef, overPicture && overlayLayout && fullscreen && !transitioning && !s.audio && !s.image, chromeShown && !s.discMenuActive);
   const islandBlurOn = glass && overPicture && !nativeBlur && !transitioning;
   const padsOnly = overPicture && (nativeBlur || !glass);
   useEffect(() => {

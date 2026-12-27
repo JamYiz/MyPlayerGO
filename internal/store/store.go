@@ -235,6 +235,9 @@ type HistoryEntry struct {
 	IsRealFile  bool    `json:"isRealFile"`
 	// RemoteID is the Jellyfin/Emby item, for its artwork.
 	RemoteID string `json:"remoteId,omitempty"`
+	// StartedAt is when this round of watching it began, over all its
+	// sittings (service/tickets.go); this PC's, not synced.
+	StartedAt int64 `json:"startedAt,omitempty"`
 }
 
 type SubtitleStyleSettings struct {
@@ -530,6 +533,10 @@ type SoftwareSettings struct {
 	AudioPassthrough bool   `json:"audioPassthrough,omitempty"`
 	// AudioChannels is 声道: "" (as the device says), "stereo", "5.1", "7.1".
 	AudioChannels string `json:"audioChannels,omitempty"`
+	// RememberSpeed (记住播放速度, this PC's) starts films at PlayerSpeed, the
+	// speed the player was left at (0 = 1; the player's own, as above).
+	RememberSpeed bool    `json:"rememberSpeed,omitempty"`
+	PlayerSpeed   float64 `json:"playerSpeed,omitempty"`
 	// DiscMenuKeep keeps a disc in its menu while the feature plays. By
 	// default the feature, once chosen in the menu, is handed to direct
 	// playback (Dolby Vision's enhancement layer, the app's subtitles and
@@ -565,7 +572,7 @@ type SoftwareSettings struct {
 func (s *SoftwareSettings) KeepPlayerOwn(cur SoftwareSettings) {
 	s.PlayerVolume, s.AudioLeveling = cur.PlayerVolume, cur.AudioLeveling
 	s.AudioDevice, s.AudioDeviceName, s.AudioPassthrough = cur.AudioDevice, cur.AudioDeviceName, cur.AudioPassthrough
-	s.AudioChannels = cur.AudioChannels
+	s.AudioChannels, s.PlayerSpeed = cur.AudioChannels, cur.PlayerSpeed
 	s.Danmaku, s.DanmakuServer, s.DanmakuOff = cur.Danmaku, cur.DanmakuServer, cur.DanmakuOff
 	s.SpeechLang, s.SpeechTranslate = cur.SpeechLang, cur.SpeechTranslate
 	s.ScrapeSources, s.ScrapeTokens = cur.ScrapeSources, cur.ScrapeTokens

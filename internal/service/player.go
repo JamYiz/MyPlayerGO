@@ -886,6 +886,7 @@ func (a *AppAPI) recordHistory(req mpv.PlayRequest, pos, dur float64, broadcast 
 	if req.Live || vfs.IsImageFile(req.Path) {
 		return
 	}
+	round := a.tickets().roundOf(req.Path)
 	if t := musicTitle(req.Path); t != "" {
 		req.Title = t
 	}
@@ -895,7 +896,13 @@ func (a *AppAPI) recordHistory(req mpv.PlayRequest, pos, dur float64, broadcast 
 	if req.Path == "" {
 		return
 	}
+	// The round's start, or what an earlier record of this sitting has.
 	req.Path = a.onFirstLine(req.ServerID, req.Path)
+	if round == 0 {
+		if h := a.historyOf(req); h != nil {
+			round = h.StartedAt
+		}
+	}
 	// A disc's menu playing a short title (its intros, trailers, the menu's
 	// background loop) says nothing of how far the film got: the disc is
 	// listed, without a position, unless it already is.
@@ -928,6 +935,7 @@ func (a *AppAPI) recordHistory(req mpv.PlayRequest, pos, dur float64, broadcast 
 		PlayedAt:    time.Now().UnixMilli(),
 		IsRealFile:  true,
 		RemoteID:    req.ReportItemID,
+		StartedAt:   round,
 	})
 	if broadcast {
 		broadcastHistory(a, hist)
@@ -1397,6 +1405,10 @@ func (a *AppAPI) emitPlayerPrefs() {
 func (a *AppAPI) MpvSetIslandBlur(b mpv.IslandBlur) error {
 	return a.mpv.SetIslandBlur(b)
 }
+
+// MpvSetSubBar moves the subtitles up while the full-screen bars, which reach
+// up to bar (0..1 of the window), would cover them; 0 puts them back.
+func (a *AppAPI) MpvSetSubBar(bar, seq float64) { a.mpv.SetSubBar(bar, seq) }
 
 // MpvSetAspect sets how the picture fills the window (fit, fill, stretch,
 // original, or a ratio such as "16:9").

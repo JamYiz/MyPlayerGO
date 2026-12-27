@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import { desktopBridge, isMyGoDesktop, notWindows, onDesktopEvent } from './bridge';
+import { shouldAsk } from './metaMiss';
 import type { ItemDetail, MediaItem, MetaView, ScrapeStatus } from '../types/app';
 
 /*
@@ -10,6 +11,8 @@ import type { ItemDetail, MediaItem, MetaView, ScrapeStatus } from '../types/app
 
 const known = new Map<string, MetaView | null>();
 const pending = new Map<string, string>();
+/** When each file was last asked for. */
+const askedAt = new Map<string, number>();
 const listeners = new Set<() => void>();
 let flushTimer = 0;
 let subscribed = false;
@@ -88,8 +91,10 @@ export function showsScrapedTitle(): boolean {
 
 function ask(item: MediaItem) {
   const key = metaKey(item);
-  if (known.has(key) || pending.has(key)) return;
+  const now = Date.now();
+  if (pending.has(key) || !shouldAsk(known.get(key), askedAt.get(key), now)) return;
   subscribe();
+  askedAt.set(key, now);
   pending.set(key, fileName(item.path));
   if (!flushTimer) flushTimer = window.setTimeout(flush, 40);
 }

@@ -386,6 +386,12 @@ type Controller struct {
 	// the ASS file's path), so they can be stretched; mpv's own text
 	// subtitles ignore ScaleX/ScaleY.
 	converted map[string]string
+	// subBar is how far up the full-screen bars reach (SetSubBar), subLifted
+	// how far the subtitles were moved for them; posMu orders the moves.
+	subBar    float64
+	subBarSeq float64
+	subLifted int
+	posMu     sync.Mutex
 	// ownText: the stretched embedded text track is drawn by the controller
 	// (ownLine: the line on screen), see drawOwnText.
 	ownText  bool
@@ -761,6 +767,7 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 		"--cache=yes",
 		"--volume-max=150",
 		fmt.Sprintf("--volume=%d", startVolume(st.Settings)),
+		fmt.Sprintf("--speed=%g", startSpeed(st.Settings, req)),
 		// A music file's cover is drawn by the player page (on the
 		// turntable), not decoded by mpv as a still picture.
 		"--audio-display=no",
@@ -990,7 +997,7 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 		Volume:         float64(startVolume(st.Settings)),
 		LoopA:          -1,
 		LoopB:          -1,
-		Speed:          1,
+		Speed:          startSpeed(st.Settings, req),
 		HasBlurayMenu:  req.HasBlurayMenu,
 		DiscMenuMode:   req.BlurayMenu,
 		DiscMenuActive: false,
@@ -1251,6 +1258,11 @@ func (c *Controller) loadInto(req PlayRequest) error {
 		opts = append(opts, headerOpts(req)...)
 		opts = append(opts, subFileOpts(req)...)
 		opts = append(opts, imageOpts(req)...)
+	}
+	if c.store != nil {
+		if v, ok := nextSpeed(c.store.Snapshot().Settings, prev, req); ok {
+			_, _ = cc.call(time.Second, "set_property", "speed", v)
+		}
 	}
 	c.mu.Lock()
 	restarts := c.restarts
@@ -1583,6 +1595,7 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 		go c.refreshSubtitle()
 	case "secondary-sid":
 		s.SecondarySubID = rawTrackID(raw)
+		go c.applySubPos()
 	case "cache-speed":
 		if !c.ioSpeed {
 			s.NetSpeed = rawFloat(raw)
@@ -1753,6 +1766,9 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 			}
 			if c.ownText {
 				go c.drawOwnText(c.ownLine)
+			}
+			if c.subBar > 0 {
+				go c.applySubPos()
 			}
 		}
 		return
@@ -2244,6 +2260,7 @@ func (c *Controller) SetIslandBlur(b IslandBlur) error {
 // page clocks in ms): a page's late request for the old layout's islands
 // left blurred patches on the picture ("residual shadows").
 func (c *Controller) ResetIslandBlur() {
+	c.resetSubBar()
 	c.blurMu.Lock()
 	defer c.blurMu.Unlock()
 	if now := float64(time.Now().UnixMilli()); now > c.blurSeq {

@@ -157,7 +157,8 @@ export async function saveTicket(tk: Ticket, posterSrc = ''): Promise<Ticket> {
   const saved = await call<Ticket>('TicketSave', tk, posterSrc);
   await ensureLoaded();
   const i = list.findIndex((x) => x.id === saved.id);
-  list = i >= 0 ? list.map((x) => (x.id === saved.id ? saved : x)) : [saved, ...list].sort((a, b) => b.endedAt - a.endedAt);
+  // Its end may be another: sorted again.
+  list = (i >= 0 ? list.map((x) => (x.id === saved.id ? saved : x)) : [saved, ...list]).sort((a, b) => b.endedAt - a.endedAt);
   emit();
   announceChange();
   return saved;
@@ -205,10 +206,11 @@ export function nextNo(all: Ticket[]): number {
   return all.reduce((m, x) => Math.max(m, x.no), 0) + 1;
 }
 
-/** A pass of the same sitting already in the wallet. */
+/** A pass of the same sitting already in the wallet (made right after it,
+ * when its times were changed). */
 export function existingFor(tk: Pick<Ticket, 'path' | 'mediaId' | 'title' | 'year' | 'episode' | 'endedAt'>, all: Ticket[] = list): Ticket | undefined {
   const key = filmKey(tk);
-  return all.find((x) => filmKey(x) === key && Math.abs(x.endedAt - tk.endedAt) < 6 * 3600e3);
+  return all.find((x) => filmKey(x) === key && [x.endedAt, x.createdAt].some((at) => Math.abs(at - tk.endedAt) < 6 * 3600e3));
 }
 
 /* ---------- The picture and sound of what played ---------- */
@@ -420,7 +422,7 @@ export async function buildDraft(src: DraftSource, ctx: DraftContext): Promise<D
 }
 
 /** The sitting a history entry records: it ended when it was saved, and
- * began as long before as was played. */
+ * began when the entry says, else as long before as was played. */
 export function sourceFromHistory(h: HistoryEntry, item?: MediaItem): DraftSource {
   const watched = Math.min(h.positionSec || h.durationSec, h.durationSec || h.positionSec) || 0;
   return {
@@ -429,7 +431,7 @@ export function sourceFromHistory(h: HistoryEntry, item?: MediaItem): DraftSourc
     serverId: h.serverId,
     remoteId: h.remoteId,
     title: h.title,
-    startedAt: h.playedAt - watched * 1000,
+    startedAt: h.startedAt || h.playedAt - watched * 1000,
     endedAt: h.playedAt,
     durationSec: h.durationSec,
     hdrFormat: h.hdrFormat,

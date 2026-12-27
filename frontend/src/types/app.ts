@@ -189,6 +189,8 @@ export interface HistoryEntry {
   isRealFile?: boolean;
   /** The Jellyfin/Emby item, for its artwork. */
   remoteId?: string;
+  /** When this round of watching it began, over all its sittings. */
+  startedAt?: number;
 }
 
 export type HttpScheme = 'http' | 'https';
@@ -969,6 +971,8 @@ export interface SoftwareSettings {
   subChoiceOff?: boolean;
   hwdecMode: 'd3d11va' | 'auto-copy' | 'd3d11va-copy' | 'videotoolbox' | 'auto' | 'software';
   rememberProgress: boolean;
+  /** Films start at the speed the player was left at (this PC's). */
+  rememberSpeed?: boolean;
   fallbackFont: string;
   cacheSizeMb: number;
   prefetchThreads: number;

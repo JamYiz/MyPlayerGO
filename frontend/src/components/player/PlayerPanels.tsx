@@ -10,6 +10,7 @@ import { ANALYSIS_RATES, analysisOn, anyOverlay, NO_OVERLAYS, saveRate, savedRat
 import { ExtDownload, extState, HDR_ID, presetName, useExtensions, useHdrPresets } from './playerExt';
 import { desktopBridge, isMacOS, type FileRates } from '../../lib/bridge';
 import { useScreenLight } from './screenLight';
+import { useSubStyling } from './subBar';
 import { fmtBits } from './StatsOverlay';
 import { interpolatedFps, sourceFps } from './frameRates';
 import { Select } from '../ui/Select';
@@ -164,6 +165,7 @@ const FontPicker: React.FC<{ value: string; onChange: (family: string) => void }
 
 export const SubtitleStylePanel: React.FC<{ ctl: PlayerController; onBack: () => void; maxH: number }> = ({ ctl, onBack, maxH }) => {
   const tr = useT();
+  useSubStyling();
   const subs = ctl.snap.tracks.filter((t) => t.type === 'sub');
   const s = ctl.subStyle;
   const second = subs.filter((t) => t.id !== ctl.snap.subId);

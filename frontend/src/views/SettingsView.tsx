@@ -2302,6 +2302,12 @@ export const SettingsView: React.FC = () => {
                 }
               />
               <SettingRow icon="history" label={tr('settings.playback.rememberProgressLabel')} description={tr('settings.playback.rememberProgressDesc')} control={<Switch checked={settings.rememberProgress} onChange={(rememberProgress) => updateSettings({ rememberProgress })} ariaLabel={tr('settings.playback.rememberProgressLabel')} />} />
+              <SettingRow
+                icon="gauge"
+                label={tr('settings.playback.rememberSpeedLabel')}
+                description={tr('settings.playback.rememberSpeedDesc')}
+                control={<Switch checked={Boolean(settings.rememberSpeed)} onChange={(rememberSpeed) => updateSettings({ rememberSpeed })} ariaLabel={tr('settings.playback.rememberSpeedLabel')} />}
+              />
               {!noHdrOutput() && (
                 <SettingRow
                   icon="sun"

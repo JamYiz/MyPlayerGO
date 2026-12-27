@@ -40,6 +40,7 @@ var enUS = map[string]string{
 	"dialog.saveTicket.title":  "Export Cinema Pass",
 	"dialog.saveTicket.filter": "PNG Image",
 	"ticket.err.save":          "Couldn't save the pass (%s)",
+	"ticket.err.times":         "The end can't be before the start",
 	"ticket.err.image":         "The pass image is invalid",
 	"ticket.err.clipboard":     "Couldn't copy to the clipboard",
 	"dialog.pickImage.title":   "Select Image",
