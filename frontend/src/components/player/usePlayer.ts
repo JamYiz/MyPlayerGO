@@ -280,6 +280,9 @@ const EMPTY_WIN: PlayerWindowState = { fullscreen: false, maximized: false, onTo
 
 export const DEFAULT_PREFS: PlayerPrefs = { showNetSpeed: false, screenshotButton: false, seekForwardSec: 10, seekBackSec: 10, keyframeSeek: false, hdrSplash: true, language: 'zh-CN', hideChrome: '3', lyrics: true };
 
+/** Browser preview: ?hide=edge. */
+const PREVIEW_PREFS: PlayerPrefs = typeof window === 'undefined' ? DEFAULT_PREFS : { ...DEFAULT_PREFS, hideChrome: (new URLSearchParams(window.location.search).get('hide') as PlayerPrefs['hideChrome']) ?? '3' };
+
 /** The playhead now, interpolated between mpv's updates while playing. */
 export function currentTime(ctl: Pick<PlayerController, 'clock'>): number {
   return ctl.clock.now();
@@ -704,7 +707,7 @@ export function useSimPlayer(d: SimDeps): PlayerController {
     setNetSpeedPinned: setNetPinned,
     setLyrics: () => {},
     setMusicStyle: () => {},
-    prefs: DEFAULT_PREFS,
+    prefs: PREVIEW_PREFS,
     setAspect,
     setAudioOptions: (device, passthrough, delayMs) => d.updatePlayer({ audioDevice: device, audioPassthrough: passthrough, audioDelayMs: delayMs }),
     toggleStats: () => setStatsOpen(!statsOpen()),
