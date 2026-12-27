@@ -1406,6 +1406,10 @@ func (a *AppAPI) MpvSetIslandBlur(b mpv.IslandBlur) error {
 	return a.mpv.SetIslandBlur(b)
 }
 
+// MpvSetSubBar moves the subtitles up while the full-screen bars, which reach
+// up to bar (0..1 of the window), would cover them; 0 puts them back.
+func (a *AppAPI) MpvSetSubBar(bar, seq float64) { a.mpv.SetSubBar(bar, seq) }
+
 // MpvSetAspect sets how the picture fills the window (fit, fill, stretch,
 // original, or a ratio such as "16:9").
 func (a *AppAPI) MpvSetAspect(mode string) error { return a.mpv.SetAspect(mode) }

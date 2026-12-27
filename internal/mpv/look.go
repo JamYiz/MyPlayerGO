@@ -352,14 +352,7 @@ func (c *Controller) refreshSubtitle() {
 	if !same {
 		_ = c.send("set_property", "sub-ass-style-overrides", want)
 	}
-	// 仅对白: picture subtitles (PGS: signs, forced lines placed by the disc)
-	// keep their place; the position moves dialogue (text and ASS, whose
-	// positioned signs libass leaves alone).
-	pos := style.VerticalPos
-	if ok && t.Image && style.PosDialogueOnly {
-		pos = 100
-	}
-	_ = c.send("set_property", "sub-pos", pos)
+	c.applySubPos()
 	if ok && t.External && isTextCodec(t.Codec) && stretched(style) {
 		c.convertTextSub(t, style)
 	}
@@ -377,6 +370,7 @@ func (c *Controller) drawOwnText(text string) {
 	on := c.ownText
 	st := c.subStyle
 	osd := c.osd
+	lift := float64(c.subLiftLocked())
 	c.ownLine = text
 	c.mu.Unlock()
 	if !on || strings.TrimSpace(text) == "" {
@@ -391,7 +385,7 @@ func (c *Controller) drawOwnText(text string) {
 	if pos <= 0 {
 		pos = 100
 	}
-	y := (resY - 34) * pos / 100
+	y := (resY-34)*pos/100 - resY*lift/100
 	bgr := func(hex, fallback string) string {
 		h := subColor(hex, fallback)[1:]
 		return strings.ToUpper(h[4:6] + h[2:4] + h[0:2])
@@ -447,6 +441,9 @@ func (c *Controller) ApplySubtitleStyle(style store.SubtitleStyleSettings) error
 	peak := c.targetPeak
 	c.mu.Unlock()
 	for _, kv := range textStyleOpts(style, peak) {
+		if kv[0] == "sub-pos" || kv[0] == "secondary-sub-pos" {
+			continue // refreshSubtitle: they may be moved up now
+		}
 		_ = c.send("set_property", kv[0], kv[1])
 	}
 	// Converted files carry the style inside: rewrite and reload them.

@@ -386,6 +386,12 @@ type Controller struct {
 	// the ASS file's path), so they can be stretched; mpv's own text
 	// subtitles ignore ScaleX/ScaleY.
 	converted map[string]string
+	// subBar is how far up the full-screen bars reach (SetSubBar), subLifted
+	// how far the subtitles were moved for them; posMu orders the moves.
+	subBar    float64
+	subBarSeq float64
+	subLifted int
+	posMu     sync.Mutex
 	// ownText: the stretched embedded text track is drawn by the controller
 	// (ownLine: the line on screen), see drawOwnText.
 	ownText  bool
@@ -1589,6 +1595,7 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 		go c.refreshSubtitle()
 	case "secondary-sid":
 		s.SecondarySubID = rawTrackID(raw)
+		go c.applySubPos()
 	case "cache-speed":
 		if !c.ioSpeed {
 			s.NetSpeed = rawFloat(raw)
@@ -1759,6 +1766,9 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 			}
 			if c.ownText {
 				go c.drawOwnText(c.ownLine)
+			}
+			if c.subBar > 0 {
+				go c.applySubPos()
 			}
 		}
 		return
@@ -2250,6 +2260,7 @@ func (c *Controller) SetIslandBlur(b IslandBlur) error {
 // page clocks in ms): a page's late request for the old layout's islands
 // left blurred patches on the picture ("residual shadows").
 func (c *Controller) ResetIslandBlur() {
+	c.resetSubBar()
 	c.blurMu.Lock()
 	defer c.blurMu.Unlock()
 	if now := float64(time.Now().UnixMilli()); now > c.blurSeq {
