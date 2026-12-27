@@ -260,7 +260,7 @@ The library, network shares, media servers, scraping, subtitles, danmaku, downlo
 
 Download `MyPlayerGO-<version>-windows-x64-setup.exe` from the [website](https://myplayergo.whitebr1ck.com/en/#download) or [Releases](https://github.com/WhiteBr1ck/MyPlayerGO/releases) and finish the three-step installer (Options, Installing, Done). It installs per-user by default with no admin prompt, offers optional video/audio file associations, and launches a short first-run setup guide for appearance, account, and media servers.
 
-Prefer not to install? Get the portable `MyPlayerGO-<version>-windows-x64-portable.zip`: extract it to any writable folder (not Program Files) and open `MyPlayerGO.exe`. Settings and history stay in the `data` folder beside it. The portable version announces new versions but doesn't update itself: quit it and extract the new archive over the old folder, and `data` is left alone. It can't run at the same time as an installed copy. It adds an icon to the Start menu so that the system's media controls know its name; delete it if you don't want it.
+Prefer not to install? Get the portable `MyPlayerGO-<version>-windows-x64-portable.zip`: extract it to any writable folder (not Program Files) and open `MyPlayerGO.exe`. Settings and history stay in the `data` folder beside it. The portable version announces new versions but doesn't update itself: quit it and extract the new archive over the old folder, and `data` is left alone. It can't run at the same time as an installed copy. It makes no desktop or Start menu shortcuts; make your own if you like.
 
 ### macOS
 

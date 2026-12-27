@@ -260,7 +260,7 @@
 
 从[官网](https://myplayergo.whitebr1ck.com/#download)或 [Releases](https://github.com/WhiteBr1ck/MyPlayerGO/releases) 下载 `MyPlayerGO-<版本>-windows-x64-setup.exe` 运行，三步即可完成安装（选项、安装、完成），默认安装到当前用户目录，无需管理员权限。安装时可选关联视频与音频文件，首次启动会有引导帮你配好外观、账户与媒体服务器。
 
-不想安装可以下载便携版 `MyPlayerGO-<版本>-windows-x64-portable.zip`：解压到任意可写入的文件夹（不要放在 Program Files 里），打开 `MyPlayerGO.exe` 即可使用，设置与记录都保存在同一文件夹的 `data` 里。便携版只提示新版本，不会自动更新；更新时退出软件，把新的压缩包解压覆盖到原来的位置，`data` 不受影响。便携版不能与安装版同时运行。它会在开始菜单加一个图标，让系统的媒体控制认出软件名，不需要可以删除。
+不想安装可以下载便携版 `MyPlayerGO-<版本>-windows-x64-portable.zip`：解压到任意可写入的文件夹（不要放在 Program Files 里），打开 `MyPlayerGO.exe` 即可使用，设置与记录都保存在同一文件夹的 `data` 里。便携版只提示新版本，不会自动更新；更新时退出软件，把新的压缩包解压覆盖到原来的位置，`data` 不受影响。便携版不能与安装版同时运行。它不会创建桌面或开始菜单快捷方式，需要时可以自己建。
 
 ### macOS 安装
 
