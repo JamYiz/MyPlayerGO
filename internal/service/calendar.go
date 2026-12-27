@@ -10,6 +10,7 @@ import (
 	"io"
 	"log"
 	"maps"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -90,11 +91,18 @@ const (
 	calArtMost  = 8
 	calArtWait  = 5 * time.Second
 	calTextFor  = 7 * 24 * time.Hour
+
+	calEpsFor   = 3 * 24 * time.Hour // how many episodes the shows have
+	calEpsWait  = 10 * time.Second
+	calDatesFor = 5 * 24 * time.Hour // the days of a show's episodes
+	calDates    = 60                 // shows asked for them at a time
+	calLongAgo  = 400 * 24 * time.Hour
 )
 
 type calWeek struct {
 	At    int64          `json:"at"` // unix ms
 	Shows []bangumi.Show `json:"shows"`
+	EpsAt int64          `json:"epsAt,omitempty"` // when the numbers of episodes were read
 }
 
 // calText is what Bangumi says of a show, kept.
@@ -116,6 +124,7 @@ type calendar struct {
 	opened  bool // in this run
 	week    *calWeek
 	reading bool
+	dating  bool // reading the days of episodes
 	tried   time.Time
 	fail    string
 	last    []byte      // the state the pages have
@@ -230,12 +239,16 @@ func (c *calendar) read() {
 		shows, err = cl.Calendar(ctx)
 		return err
 	})
+	epsAt := int64(0)
+	if err == nil {
+		epsAt = c.countEps(ctx, shows)
+	}
 	c.mu.Lock()
 	c.reading, c.fail = false, ""
 	if err != nil {
 		c.fail = i18n.T("svc.err.bangumiReach")
 	} else {
-		c.week = &calWeek{At: c.ms(), Shows: shows}
+		c.week = &calWeek{At: c.ms(), Shows: shows, EpsAt: epsAt}
 	}
 	w := c.week
 	c.mu.Unlock()
@@ -256,6 +269,121 @@ func (c *calendar) read() {
 	}
 	if tb.Get() != was {
 		c.checkServers()
+		c.tell()
+	}
+	c.readDates(long)
+}
+
+// countEps fills in how many episodes the shows have, by the lists of the
+// months they began in: without that nobody can tell which are over. It says
+// when they were read.
+func (c *calendar) countEps(ctx context.Context, shows []bangumi.Show) int64 {
+	old := c.kept()
+	had := map[int]int{}
+	for _, s := range old.Shows {
+		had[s.ID] = s.Eps
+	}
+	months, fresh := map[string]int{}, true
+	for i, s := range shows {
+		n, known := had[s.ID]
+		if shows[i].Eps == 0 {
+			shows[i].Eps = n
+		}
+		d, err := time.Parse(time.DateOnly, s.Date)
+		if err != nil || c.now().Sub(d) > calLongAgo {
+			continue
+		}
+		fresh = fresh && known
+		months[s.Date[:7]]++
+	}
+	if fresh && c.ms()-old.EpsAt < calEpsFor.Milliseconds() {
+		return old.EpsAt
+	}
+	ctx, cancel := context.WithTimeout(ctx, calEpsWait)
+	defer cancel()
+	eps, all := map[int]int{}, true
+	for m, n := range months {
+		d, err := time.Parse("2006-01", m)
+		if err != nil || n < 3 { // a season is one month's; others can do without
+			continue
+		}
+		err = c.ask(func(cl *bangumi.Client) error {
+			l, err := cl.SeasonEps(ctx, d.Format(time.DateOnly), d.AddDate(0, 1, 0).Format(time.DateOnly))
+			maps.Copy(eps, l)
+			return err
+		})
+		if err != nil {
+			log.Printf("calendar: numbers of episodes: %v", err)
+			all = false
+		}
+	}
+	for i, s := range shows {
+		if n := eps[s.ID]; n > 0 {
+			shows[i].Eps = n
+		}
+	}
+	if !all {
+		return 0
+	}
+	return c.ms()
+}
+
+// readDates asks for the days of the episodes where the calendar can't tell
+// whether one is on: Bangumi doesn't say how many there are, no time is known,
+// or by the count the show should be over but a week may have been left out.
+func (c *calendar) readDates(ctx context.Context) {
+	c.mu.Lock()
+	busy := c.dating
+	c.dating = true
+	c.mu.Unlock()
+	if busy {
+		return
+	}
+	defer func() {
+		c.mu.Lock()
+		c.dating = false
+		c.mu.Unlock()
+	}()
+	now := c.now().In(c.loc())
+	from, _ := weekOf(now)
+	tb := c.a.bgm().tables.Get()
+	var first, then []int
+	for _, s := range c.kept().Shows {
+		d, err := time.ParseInLocation(time.DateOnly, s.Date, now.Location())
+		t := c.text(s.ID)
+		if err != nil || now.Sub(d) > calLongAgo || t.EpsAt > 0 && (c.ms()-t.EpsAt < calDatesFor.Milliseconds() || endedBefore(t.Eps, from)) {
+			continue
+		}
+		air, known := tb.Air(s.ID)
+		_, n, ok := air.From(from)
+		switch counted := known && ok && air.Counted(); {
+		case known && !air.End.IsZero():
+		case s.Eps == 0 || !counted:
+			first = append(first, s.ID)
+		case n > s.Eps && n <= s.Eps+3:
+			then = append(then, s.ID)
+		}
+	}
+	ids := append(first, then...)
+	next := make(chan int)
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Go(func() {
+			for id := range next {
+				c.readList(ctx, id)
+				time.Sleep(bangumi.Pace)
+			}
+		})
+	}
+	for _, id := range ids[:min(len(ids), calDates)] {
+		if ctx.Err() != nil || c.quiet.Load() {
+			break
+		}
+		next <- id
+	}
+	close(next)
+	wg.Wait()
+	if len(ids) > 0 {
 		c.tell()
 	}
 }
@@ -352,21 +480,7 @@ func placeOf(s bangumi.Show, air bangumi.Air, known bool, list []bangumi.Episode
 		return p, false
 	}
 	if !known || air.Every == bangumi.NoRule {
-		if d, err := time.ParseInLocation(time.DateOnly, s.Date, now.Location()); err == nil && !d.Before(to) {
-			return p, false
-		}
-		// The only one of the week, if the days are known.
-		n := 0
-		for i, e := range list {
-			if d, err := time.ParseInLocation(time.DateOnly, e.Air, now.Location()); err == nil && !d.Before(from) && d.Before(to) {
-				p.ep = epNumber(e, i)
-				n++
-			}
-		}
-		if n != 1 {
-			p.ep = 0
-		}
-		return p.within(eps), true
+		return p.byDay(s, list, eps, from, to)
 	}
 	since := from
 	if air.Every == 1 { // every day: today's
@@ -381,21 +495,67 @@ func placeOf(s bangumi.Show, air bangumi.Air, known bool, list []bangumi.Episode
 	}
 	p.at = at
 	p.day = (int(at.In(now.Location()).Weekday())+6)%7 + 1
-	if ep, sure := epOn(list, at); sure {
+	ep, sure := epOn(list, at)
+	switch {
+	case sure:
 		p.ep = ep
-	} else if air.Counted() {
-		p.ep = n
+		return p, ep > 0
+	case !air.End.IsZero(): // it is known when it ends
+		if air.Counted() && (eps == 0 || n <= eps) {
+			p.ep = n
+		}
+		return p, true
+	case endedBefore(list, from) && len(list) > 1:
+		return p, false
+	case !air.Counted():
+		return p, true
 	}
-	return p.within(eps), true
+	p.ep = n
+	return p, eps == 0 || n <= eps
 }
 
-// within drops a number beyond the last episode: there was a week without
-// one, or the show is over. Which of them nobody can tell.
-func (p calPlace) within(eps int) calPlace {
-	if eps > 0 && p.ep > eps {
-		p.ep = 0
+// byDay is placeOf for a show of which no time is known.
+func (p calPlace) byDay(s bangumi.Show, list []bangumi.EpisodeText, eps int, from, to time.Time) (calPlace, bool) {
+	began, err := time.ParseInLocation(time.DateOnly, s.Date, from.Location())
+	if err == nil && !began.Before(to) {
+		return p, false
 	}
-	return p
+	n, later := 0, false
+	for i, e := range list {
+		d, err := time.ParseInLocation(time.DateOnly, e.Air, from.Location())
+		switch {
+		case err != nil:
+		case !d.Before(to):
+			later = true
+		case !d.Before(from):
+			p.ep, p.day = epNumber(e, i), (int(d.Weekday())+6)%7+1
+			n++
+		}
+	}
+	switch {
+	case n == 1:
+		return p, true
+	case n > 1: // several at once, or one a day
+		p.ep, p.day = 0, s.Weekday
+		return p, true
+	case later || endedBefore(list, from):
+		return p, false
+	}
+	// One a week, as far as anybody knows.
+	if eps == 0 {
+		eps = len(list)
+	}
+	return p, eps == 0 || err != nil || int(from.Sub(began).Hours()/24+6)/7 < eps
+}
+
+// endedBefore: the days of all episodes are known, and the last was before t.
+func endedBefore(list []bangumi.EpisodeText, t time.Time) bool {
+	for _, e := range list {
+		if d, err := time.ParseInLocation(time.DateOnly, e.Air, t.Location()); err != nil || !d.Before(t) {
+			return false
+		}
+	}
+	return len(list) > 0
 }
 
 // epNumber is an episode's number in its subject; i is its place.
@@ -415,16 +575,22 @@ func epOn(list []bangumi.EpisodeText, at time.Time) (ep int, sure bool) {
 	if t.Hour() < 6 {
 		eve = t.AddDate(0, 0, -1).Format(time.DateOnly)
 	}
-	later := false
+	later, off := false, 4
 	for i, e := range list {
 		if e.Air == day {
 			return epNumber(e, i), true
 		}
-		if len(e.Air) == len(day) {
-			later = later || e.Air > day
-			if e.Air == eve {
-				ep = epNumber(e, i)
-			}
+		d, err := time.ParseInLocation(time.DateOnly, e.Air, japan)
+		if err != nil {
+			continue
+		}
+		later = later || e.Air > day
+		far := int(math.Abs(math.Round(d.Sub(t.Truncate(24*time.Hour)).Hours() / 24)))
+		if e.Air == eve {
+			far = 0
+		}
+		if far < off {
+			ep, off = epNumber(e, i), far
 		}
 	}
 	return ep, ep > 0 || later
@@ -509,6 +675,9 @@ func (c *calendar) item(s bangumi.Show, k calKnown) (CalendarItem, bool) {
 		}
 	}
 	p, ok := placeOf(s, air, known, text.Eps, eps, c.now().In(c.loc()))
+	if n := len(text.Eps); eps == 0 && n > 1 && n >= p.ep { // as many as are listed
+		eps = n
+	}
 	it := CalendarItem{ID: s.ID, Title: c.title(s.Name, s.NameCN), Weekday: p.day, Ep: p.ep, Eps: eps, Score: s.Score, Doing: s.Doing,
 		CoverURL: c.coverURL(s.ID, s.Cover), Watching: col.Kind == bangumi.Doing, Have: k.have[s.ID] || len(k.files[s.ID]) > 0}
 	if s.Name != it.Title {

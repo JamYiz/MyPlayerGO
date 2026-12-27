@@ -412,7 +412,8 @@ func plainText(s string) string {
 	return strings.TrimSpace(s)
 }
 
-// zhGenres translates the English genre names of TVmaze and iTunes.
+// zhGenres translates the English genre names of TVmaze and iTunes, and those
+// TMDB has not translated.
 var zhGenres = map[string]string{
 	"drama": "剧情", "comedy": "喜剧", "crime": "犯罪", "thriller": "惊悚", "action": "动作",
 	"adventure": "冒险", "action & adventure": "动作冒险", "science-fiction": "科幻", "sci-fi": "科幻",
@@ -424,7 +425,8 @@ var zhGenres = map[string]string{
 	"espionage": "谍战", "food": "美食", "travel": "旅行", "nature": "自然", "reality": "真人秀",
 	"reality tv": "真人秀", "independent": "独立", "classics": "经典", "foreign": "外语",
 	"special interest": "专题", "stand-up comedy": "脱口秀", "teens": "青春", "nonfiction": "纪实",
-	"holiday": "节日", "short films": "短片",
+	"holiday": "节日", "short films": "短片", "war & politics": "战争政治", "soap": "肥皂剧",
+	"talk": "脱口秀", "news": "新闻",
 }
 
 func zhGenre(g string) string {

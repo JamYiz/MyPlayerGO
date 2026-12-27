@@ -415,6 +415,9 @@ func (c *tmdb) details(ctx context.Context, kind string, id int) (Meta, error) {
 		m.Title, m.OriginalTitle, m.Year = d.Title, d.OriginalTitle, yearOf(d.ReleaseDate)
 	}
 	for _, g := range d.Genres {
+		if lang := c.lang(); lang == "zh" { // some are in English all the same
+			g.Name = zhGenre(g.Name)
+		}
 		m.Genres = append(m.Genres, g.Name)
 	}
 

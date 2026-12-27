@@ -3,11 +3,14 @@ package bangumi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"html"
+	"maps"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -170,6 +173,53 @@ func (c *Client) Calendar(ctx context.Context) ([]Show, error) {
 		return nil, errors.New("bangumi: an empty calendar")
 	}
 	return out, nil
+}
+
+// SeasonEps are how many episodes the anime that began from one day on and
+// before another have, which the calendar doesn't tell; 0 while Bangumi
+// doesn't know. Its search answers in a quarter of the time its lists take.
+func (c *Client) SeasonEps(ctx context.Context, from, before string) (map[int]int, error) {
+	const size, most, atOnce = 20, 25, 4 // the size is Bangumi's
+	out := map[int]int{}
+	page := func(off int) (map[int]int, int, error) {
+		var got struct {
+			Data []struct {
+				ID  int `json:"id"`
+				Eps int `json:"eps"`
+			} `json:"data"`
+			Total int `json:"total"`
+		}
+		ask := map[string]any{"keyword": "", "sort": "heat", "filter": map[string]any{"type": []int{2}, "air_date": []string{">=" + from, "<" + before}}}
+		err := c.do(ctx, http.MethodPost, fmt.Sprintf("/v0/search/subjects?limit=%d&offset=%d", size, off), "", ask, &got)
+		m := make(map[int]int, len(got.Data))
+		for _, s := range got.Data {
+			m[s.ID] = s.Eps
+		}
+		return m, got.Total, err
+	}
+	first, total, err := page(0)
+	if err != nil {
+		return out, err
+	}
+	maps.Copy(out, first)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	slots := make(chan struct{}, atOnce)
+	for n := 1; n < most && n*size < total; n++ {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			m, _, e := page(n * size)
+			mu.Lock()
+			defer mu.Unlock()
+			maps.Copy(out, m)
+			if e != nil {
+				err = e
+			}
+		})
+	}
+	wg.Wait()
+	return out, err
 }
 
 // plain undoes the escaping of the older answers ("&amp;").

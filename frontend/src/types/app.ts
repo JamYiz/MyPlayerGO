@@ -598,12 +598,13 @@ export interface CalendarSource {
 export interface CalendarShow extends CalendarItem {
   art: CalendarArt;
   posterUrl?: string;
+  /** The day it began, "2026-10-05". */
   airs?: string;
   cast: MetaPerson[];
   episodes: CalendarEpisode[];
   /** The one to use first comes first. */
   sources: CalendarSource[];
-  /** Sources are still being looked for (myplayergo:calendar-show follows). */
+  /** Texts or sources are still to come (myplayergo:calendar-show follows). */
   looking: boolean;
   bangumiUrl: string;
   tmdbUrl?: string;

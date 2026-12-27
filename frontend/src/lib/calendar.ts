@@ -53,25 +53,38 @@ export function refreshCalendar() {
   desktopBridge.calendarRefresh().then(put).catch((e) => put({ ...state, loading: false, error: errorMessage(e) }));
 }
 
-/** The big pictures of a few shows, as they come. */
+const ART_AGAIN = 4000;
+
+/** The big pictures of a few shows, as they come: one that is slow is left out
+ * of the answer and asked for again. */
 export function useCalendarArt(ids: number[]): Map<number, CalendarArt | null> {
   const [, tick] = useState(0);
+  const [round, setRound] = useState(0);
   const key = ids.join(',');
+  useEffect(() => setRound(0), [key]);
   useEffect(() => {
     const want = ids.filter((id) => !arts.has(id));
     if (!want.length) return;
     want.forEach((id) => arts.set(id, null));
     let here = true;
+    let again = 0;
     const got = isMyGoDesktop() ? desktopBridge.calendarArt(want) : preview<CalendarArt[]>('art', []).then((l) => l.filter((a) => want.includes(a.id)));
     got
       .then((l) => l.forEach((a) => arts.set(a.id, a)))
-      .catch(() => want.forEach((id) => arts.delete(id)))
-      .finally(() => here && tick((n) => n + 1));
+      .catch(() => {})
+      .finally(() => {
+        const late = want.filter((id) => !arts.get(id));
+        late.forEach((id) => arts.delete(id));
+        if (!here) return;
+        tick((n) => n + 1);
+        if (late.length && round < 5) again = window.setTimeout(() => setRound((n) => n + 1), ART_AGAIN);
+      });
     return () => {
       here = false;
+      window.clearTimeout(again);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, round]);
   return arts;
 }
 

@@ -76,7 +76,7 @@ func TestCalendarPlace(t *testing.T) {
 		{"there", tk, bangumi.Show{Weekday: 3}, half, true, nil, 0, now, "3 2026-12-30 00:30 13"},
 		{"in New York", ny, bangumi.Show{Weekday: 3}, half, true, nil, 0, now, "2 2026-12-29 10:30 13"},
 		{"one o'clock here", sh, bangumi.Show{Weekday: 1}, one, true, nil, 0, now, "2 2026-12-29 01:00 13"},
-		{"no more than there are", sh, bangumi.Show{Weekday: 1}, one, true, nil, 12, now, "2 2026-12-29 01:00 0"},
+		{"no more than there are", sh, bangumi.Show{Weekday: 1}, one, true, nil, 12, now, ""},
 		{"its last", sh, bangumi.Show{Weekday: 1}, one, true, nil, 13, now, "2 2026-12-29 01:00 13"},
 		{"the first week", sh, bangumi.Show{}, half, true, nil, 12, at("2026-10-05 00:00"), "2 2026-10-06 23:30 1"},
 		{"not begun", sh, bangumi.Show{}, half, true, nil, 12, at("2026-10-04 15:59"), ""},
@@ -87,9 +87,17 @@ func TestCalendarPlace(t *testing.T) {
 		{"counted from later", sh, bangumi.Show{}, moved, true, nil, 0, now, "7 2027-01-03 18:00 0"},
 		{"the list knows", sh, bangumi.Show{}, half, true, list("2026-12-16", "2026-12-23", "2026-12-30"), 0, now, "2 2026-12-29 23:30 3"},
 		{"by the evening before", sh, bangumi.Show{}, one, true, list("2026-12-21", "2026-12-28", "2027-01-04"), 0, now, "2 2026-12-29 01:00 2"},
-		{"a week without one", sh, bangumi.Show{}, half, true, list("2026-12-16", "2026-12-23", "2027-01-06"), 0, now, "2 2026-12-29 23:30 0"},
+		{"a week without one", sh, bangumi.Show{}, half, true, list("2026-12-16", "2026-12-23", "2027-01-06"), 0, now, ""},
+		{"a week later than counted", sh, bangumi.Show{}, half, true, list("2026-12-16", "2026-12-30"), 2, now, "2 2026-12-29 23:30 2"},
+		{"the list a day off", sh, bangumi.Show{}, half, true, list("2026-12-24", "2026-12-31"), 0, now, "2 2026-12-29 23:30 2"},
+		{"all of the list is over", sh, bangumi.Show{}, half, true, list("2026-12-16", "2026-12-23"), 0, now, ""},
+		{"days not known yet", sh, bangumi.Show{}, half, true, list("2026-12-23", "2099"), 0, now, "2 2026-12-29 23:30 13"},
 		{"the list ends", sh, bangumi.Show{}, half, true, list("2026-10-07"), 0, now, "2 2026-12-29 23:30 13"},
-		{"only the day", sh, bangumi.Show{Weekday: 5, Date: "2026-10-09"}, bangumi.Air{}, false, nil, 12, now, "5 - 0"},
+		{"only the day", sh, bangumi.Show{Weekday: 5, Date: "2026-10-09"}, bangumi.Air{}, false, nil, 13, now, "5 - 0"},
+		{"only the day, over", sh, bangumi.Show{Weekday: 5, Date: "2026-10-09"}, bangumi.Air{}, false, nil, 12, now, ""},
+		{"only the day, nothing known", sh, bangumi.Show{Weekday: 5, Date: "2026-10-09"}, bangumi.Air{}, false, nil, 0, now, "5 - 0"},
+		{"a single one, long ago", sh, bangumi.Show{Weekday: 1, Date: "2026-10-05"}, bangumi.Air{}, false, list("2026-10-05"), 0, now, ""},
+		{"next one in January", sh, bangumi.Show{Weekday: 1, Date: "2026-10-05"}, bangumi.Air{}, false, list("2026-12-21", "2027-01-11"), 0, now, ""},
 		{"the day and the list", sh, bangumi.Show{Weekday: 5, Date: "2026-10-09"}, bangumi.Air{}, false, list("2026-12-25", "2027-01-01"), 12, now, "5 - 2"},
 		{"the day, next season", sh, bangumi.Show{Weekday: 5, Date: "2027-01-08"}, bangumi.Air{}, false, nil, 12, now, ""},
 		{"all at once, long ago", sh, bangumi.Show{Weekday: 2}, bangumi.Air{Begin: at("2026-10-19 16:00"), End: at("2026-10-19 16:00")}, true, nil, 10, now, ""},
@@ -187,6 +195,8 @@ func (w *calWorld) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 			return fmt.Sprintf(`{"id":%d,"name":%q,"name_cn":%q,"air_date":%q,"air_weekday":%d,"rating":{"score":7.5},"collection":{"doing":%d},`+img+`}`, id, name, cn, date, day, id, id)
 		}
 		fmt.Fprintf(rw, `[{"items":[%s,%s]},{"items":[%s]}]`, item(900, "ショー2", "节目&amp;二 第二季", "2026-10-14", 3), item(901, "別の", "别的", "2026-10-09", 5), item(902, "遅い", "慢", "2026-10-09", 5))
+	case p == "/v0/search/subjects":
+		fmt.Fprint(rw, `{"data":[{"id":900,"eps":12},{"id":901,"eps":24},{"id":902,"eps":0}],"total":3}`)
 	case p == "/v0/episodes" && r.URL.Query().Get("subject_id") == "900":
 		fmt.Fprint(rw, eps(false))
 	case p == "/v0/users/-/collections/900/episodes":
@@ -423,7 +433,7 @@ func TestCalendar(t *testing.T) {
 			t.Fatal("a cover nobody knows: " + got)
 		}
 		a.CalendarState()
-		if w.called("/calendar") != 1 || w.called("/v0/") != 0 || w.called("/tmdb/") != 0 {
+		if w.called("/calendar") != 1 || w.called("/v0/search/subjects?") != 1 || w.called("/v0/subjects/") != 0 || w.called("subject_id=900") != 0 || w.called("/tmdb/") != 0 {
 			t.Fatalf("asked for: %q", w.calls)
 		}
 

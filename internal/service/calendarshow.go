@@ -561,9 +561,18 @@ func (c *calendar) episodeList(ctx context.Context, id int) {
 			return
 		}
 	}
-	if fresh {
-		return
+	if !fresh {
+		c.askList(ctx, id)
 	}
+}
+
+// readList reads the days of a show's episodes for the week.
+func (c *calendar) readList(ctx context.Context, id int) {
+	defer c.one(id)()
+	c.askList(ctx, id)
+}
+
+func (c *calendar) askList(ctx context.Context, id int) {
 	var list []bangumi.EpisodeText
 	err := c.ask(func(cl *bangumi.Client) (err error) {
 		list, err = cl.EpisodeTexts(ctx, "", id, false)
