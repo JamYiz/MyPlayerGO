@@ -1,8 +1,9 @@
 import { chapterMarks, followsDrag } from '../../components/player/scrubMath';
 import type { PluginInfo } from '../../types/app';
 import { accentInUse, LOOK_VARS, lookVars, pluginText, themeInUse } from '../pluginLook';
-import type { MediaItem } from '../../types/app';
+import type { MediaItem, MetaView } from '../../types/app';
 import { dateText, monthDays, moveTime, timeText, withDate, withTime } from '../../components/ticket/timeEdit';
+import { shouldAsk } from '../metaMiss';
 import { shelfUnits } from '../shelf';
 import { closePage, dropPages, firstPage, forgetAccount, KEEP_PAGES, onForget, openPage, type Page } from '../pages';
 
@@ -41,6 +42,14 @@ export function run(): number {
   eq('an end in the first minute fits', moveTime({ start: when, end: when + 90 * min }, 'end', when - 20_000).end, when);
   const dec = monthDays(2026, 11, 1);
   eq('a month in whole weeks', [dec.length, dateText(dec[0].getTime()), dateText(dec[34].getTime())], [35, '2026-11-30', '2027-01-03']);
+
+  // Files without a match
+  const found = { source: 'tmdb' } as MetaView;
+  const own = { source: 'local' } as MetaView;
+  const later = 16 * min;
+  eq('asked once', [shouldAsk(undefined, undefined, 0), shouldAsk(null, 0, min), shouldAsk(own, 0, min), shouldAsk(found, 0, later)], [true, false, false, false]);
+  eq('a miss again later', [shouldAsk(null, 0, later), shouldAsk(own, 0, later)], [true, true]);
+  eq('a match taken away stays away', shouldAsk(null, undefined, later), false);
 
   // Opening and going back
   const home = firstPage('home');

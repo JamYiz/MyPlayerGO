@@ -490,6 +490,50 @@ func TestNoKey(t *testing.T) {
 	}
 }
 
+// A source that goes away half way through a show's folder leaves the rest
+// without a match; shown again later, they get theirs.
+func TestOutageInFolder(t *testing.T) {
+	f := newFake(t, keyV3)
+	f.search["tv|藏海传"] = []tmdbResult{show(230311, "藏海传", "藏海传", "2025-05-18", 90)}
+	f.objects["/tv/230311"] = detail("tv", 230311, "藏海传", "藏海传", "2025-05-18")
+	sc := newTestScraper(f, t.TempDir(), keyV3)
+	var ahead atomic.Int64
+	sc.now = func() time.Time { return time.Now().Add(time.Duration(ahead.Load())) }
+	name := func(i int) string { return fmt.Sprintf("第%d集 4K.mkv", i) }
+	key := func(i int) string { return "dav|https://drive/影库/剧集/国产剧集/藏海传（2025）/" + name(i) }
+	show := func(from, to int) (matched int) {
+		for i := from; i <= to; i++ {
+			sc.Enqueue(key(i), name(i))
+		}
+		for end := time.Now().Add(20 * time.Second); sc.Status().Running && time.Now().Before(end); {
+			time.Sleep(10 * time.Millisecond)
+		}
+		for i := 1; i <= 40; i++ {
+			if m, ok := sc.store.Get(key(i)); ok && m.ID == 230311 && m.Episode == i {
+				matched++
+			}
+		}
+		return matched
+	}
+	away := func(status int) {
+		f.mu.Lock()
+		f.status = status
+		f.mu.Unlock()
+	}
+	if n := show(1, 17); n != 17 {
+		t.Fatalf("%d of 17 matched", n)
+	}
+	away(http.StatusServiceUnavailable)
+	if n := show(1, 40); n != 17 {
+		t.Fatalf("%d matched without the source", n)
+	}
+	away(0)
+	ahead.Store(int64(transientTTL + time.Minute))
+	if n := show(1, 40); n != 40 {
+		t.Errorf("%d of 40 matched once it was back", n)
+	}
+}
+
 func TestEnqueue(t *testing.T) {
 	f := newFake(t, keyV3)
 	sc := newTestScraper(f, t.TempDir(), keyV3)
