@@ -56,7 +56,7 @@ struct DataSettings: View {
     /// No passwords, keys and tokens. The playlists of 电视直播 go too: their
     /// addresses often hold the login.
     static func withoutSecrets(_ config: Any) throws -> Data {
-        let secret: Set<String> = ["password", "privateKey", "keyPassphrase", "syncPassword", "tmdbKey", "subTransKey", "assrtKey", "openSubKey", "danmakuServer", "iptv"]
+        let secret: Set<String> = ["password", "privateKey", "keyPassphrase", "syncPassword", "tmdbKey", "subTransKey", "assrtKey", "openSubKey", "danmakuServer", "scrapeTokens", "iptv"]
         func clean(_ v: Any) -> Any {
             if let l = v as? [Any] { return l.map(clean) }
             guard let d = v as? [String: Any] else { return v }

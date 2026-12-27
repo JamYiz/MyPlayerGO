@@ -84,13 +84,13 @@ type MetaSuggestion struct {
 // MetaSuggest searches every enabled source for a file the way automatic
 // matching sees it (both titles, year, kind, folder names).
 func (a *AppAPI) MetaSuggest(key, name string) (MetaSuggestion, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), a.searchTime())
 	defer cancel()
 	g, cs, err := a.meta().sc.Suggest(ctx, key, name)
 	if cs == nil {
 		cs = []scrape.Candidate{}
 	}
-	return MetaSuggestion{Guess: g, Candidates: cs}, err
+	return MetaSuggestion{Guess: g, Candidates: a.ownPosters(cs)}, err
 }
 
 // MetaPreview loads a candidate's details (artwork, genres, cast) for the

@@ -35,6 +35,7 @@ type cand struct {
 	popularity float64
 	firstFor   map[string]bool // normalized queries this result came first for
 	aliases    []string        // other known names (Bangumi's 别名)
+	number     string          // "ABC-123" (the user's own sources)
 	sim        float64
 }
 

@@ -31,12 +31,13 @@ type Config struct {
 	ITunesBase       string       // default "https://itunes.apple.com"
 	Client           *http.Client // nil = a client with 15s timeout
 	NFOOnline        bool         // fill what an NFO lacks from the network (off: an NFO is used as it is)
+	Own              []OwnSource  // the user's own sources switched on, in order (own.go); after Providers
 }
 
 type Person struct{ Name, Role, Profile string } // Profile: cached image file name or ""
 
 type Meta struct {
-	Source                               string // "tmdb" | "bangumi" | "tvmaze" | "itunes" | "nfo" | "custom" | "local" (only artwork next to the file)
+	Source                               string // "tmdb" | "bangumi" | "tvmaze" | "itunes" | "nfo" | "custom" | "local" (only artwork next to the file) | an OwnSource's ID
 	ID                                   int    // the source's own id ("nfo": TMDB's, 0 if the NFO has none)
 	Kind                                 string // "movie" | "tv"
 	Title, OriginalTitle                 string
@@ -55,10 +56,12 @@ type Meta struct {
 	OfficialRating                       string // MPAA / age rating
 	Local                                bool   // an NFO or artwork next to the file was used
 	Custom                               bool   // edited by the user: only 修正匹配 or 恢复自动匹配 replace it
+	Ref                                  string `json:",omitempty"` // an OwnSource's own ID for the entry (ID is made of it)
 }
 
 type Candidate struct {
 	Source        string  `json:"source"`
+	SourceName    string  `json:"sourceName,omitempty"` // the user's own source: what they call it
 	ID            int     `json:"id"`
 	Kind          string  `json:"kind"`
 	Title         string  `json:"title"`
@@ -94,8 +97,11 @@ type Scraper struct {
 	store *Store
 	cfg   func() Config
 	hc    *http.Client
+	ownHC *http.Client // for the user's own sources
 	now   func() time.Time
 	memo  sync.Map // small per-process lookups (iTunes stores and seasons)
+
+	ownMem ownMemory
 
 	mu        sync.Mutex
 	transient map[string]transientFail
@@ -128,6 +134,7 @@ func New(store *Store, cfg func() Config) *Scraper {
 		store:     store,
 		cfg:       cfg,
 		hc:        withFallback(&http.Client{Timeout: 15 * time.Second}),
+		ownHC:     ownClient(nil),
 		now:       time.Now,
 		transient: map[string]transientFail{},
 		flight:    map[string]*flightCall{},
@@ -170,15 +177,17 @@ func (sc *Scraper) config() Config {
 // Usable reports whether automatic matching can run: some enabled source
 // works without a key, or a TMDB key is available.
 func (sc *Scraper) Usable() bool {
-	_, err := sc.sources(sc.config())
-	return err == nil
+	c := sc.config()
+	_, err := sc.sources(c)
+	return err == nil || len(c.Own) > 0
 }
 
 func (sc *Scraper) nowMs() int64 { return sc.now().UnixMilli() }
 
 // Search lists candidates for query; kind "" searches both movies and
-// series, source "" every enabled source (concurrently). Results are
-// sorted by Score, best first; a source that fails is left out unless
+// series, source "" every enabled source (concurrently), AllSources the
+// user's own too: for a number, or when the others know nothing. Results
+// are sorted by Score, best first; a source that fails is left out unless
 // all fail.
 func (sc *Scraper) Search(ctx context.Context, query string, year int, kind, source string) ([]Candidate, error) {
 	if kind != "" && kind != "movie" && kind != "tv" {
@@ -186,7 +195,10 @@ func (sc *Scraper) Search(ctx context.Context, query string, year int, kind, sou
 	}
 	c := sc.config()
 	var ps []provider
-	if source == "" {
+	if source == AllSources && len(c.Own) > 0 {
+		return sc.searchAll(ctx, c, query, year, kind)
+	}
+	if source == "" || source == AllSources {
 		var err error
 		if ps, err = sc.sources(c); err != nil {
 			return nil, err
@@ -198,6 +210,10 @@ func (sc *Scraper) Search(ctx context.Context, query string, year int, kind, sou
 		}
 		ps = []provider{p}
 	}
+	return searchIn(ctx, ps, query, year, kind)
+}
+
+func searchIn(ctx context.Context, ps []provider, query string, year int, kind string) ([]Candidate, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return nil, nil
@@ -239,6 +255,24 @@ func (sc *Scraper) Search(ctx context.Context, query string, year int, kind, sou
 		out[i] = cd.Candidate
 	}
 	return out, nil
+}
+
+// searchAll is Search with the user's own sources: they are asked for a
+// number with the usual ones, and for a title after them.
+func (sc *Scraper) searchAll(ctx context.Context, c Config, query string, year int, kind string) ([]Candidate, error) {
+	ps, err := sc.sources(c)
+	var owns []provider
+	for _, o := range sc.ownSources(c) {
+		owns = append(owns, o)
+	}
+	if _, number := numberOf(query); number || err != nil {
+		return searchIn(ctx, append(ps, owns...), query, year, kind)
+	}
+	out, err := searchIn(ctx, ps, query, year, kind)
+	if err != nil || len(out) > 0 {
+		return out, err
+	}
+	return searchIn(ctx, owns, query, year, kind)
 }
 
 // Fetch loads details, cast and artwork of an item of source ("" = TMDB);
@@ -393,6 +427,12 @@ func (sc *Scraper) auto(ctx context.Context, job Job) (Meta, error) {
 		return m, nil
 	}
 
+	if had && old.Locked && ValidOwnID(old.Source) {
+		if !sc.HasOwn(old.Source) {
+			return old, nil // its source is gone or switched off
+		}
+		sc.ownMem.remember(old.Source, old.ID, old.Ref)
+	}
 	if had && old.Locked && old.Source != "nfo" && old.ID > 0 {
 		m, err := sc.Fetch(ctx, old.Source, old.Kind, old.ID, old.Season, old.Episode)
 		if err != nil {
@@ -437,19 +477,54 @@ func (sc *Scraper) auto(ctx context.Context, job Job) (Meta, error) {
 		}
 		// The id leads nowhere: the title decides, as without one.
 	}
+	owns := sc.ownSources(c)
+	number, sure := "", false
+	if len(owns) > 0 {
+		if number, sure = fileNumber(key, fileName); job.UseName {
+			number, sure = numberOf(fileName)
+		}
+	}
 	guesses = slices.DeleteFunc(guesses, func(g Guess) bool { return !g.Matchable() })
-	if len(guesses) == 0 {
+	if len(guesses) == 0 && !sure {
 		return Meta{}, sc.noMatch(key, had && force)
 	}
 	ps, err := sc.sources(c)
-	if err != nil {
+	if err != nil && len(owns) == 0 {
 		return Meta{}, err
 	}
 
 	var firstErr error
+	// tryOwn asks the user's own sources in their order.
+	tryOwn := func(ask func(o *own) (Meta, error)) (Meta, bool) {
+		for _, o := range owns {
+			m, err := ask(o)
+			if err == nil {
+				li.applyArt(&m)
+				return m, true
+			}
+			if ctx.Err() != nil {
+				return Meta{}, false
+			}
+			if !errors.Is(err, ErrNoMatch) && !errors.Is(err, errNotFound) && firstErr == nil {
+				firstErr = err
+			}
+		}
+		return Meta{}, false
+	}
+	if sure {
+		if m, ok := tryOwn(func(o *own) (Meta, error) { return sc.byNumber(ctx, o, number) }); ok {
+			return put(m)
+		}
+		if ctx.Err() != nil {
+			return Meta{}, ctx.Err()
+		}
+	}
 	for _, g := range guesses {
 		for _, p := range sortSources(ps, g, fileName) {
 			m, err := sc.autoWith(ctx, p, g)
+			if err == nil && sure && !holdsNumber(number, m.Title, m.OriginalTitle) {
+				err = ErrNoMatch // "ABCDEF-123" isn't the film "Abcdef"
+			}
 			if err == nil {
 				li.overlayEpisode(&m)
 				li.applyArt(&m)
@@ -460,6 +535,19 @@ func (sc *Scraper) auto(ctx context.Context, job Job) (Meta, error) {
 			}
 			if !errors.Is(err, ErrNoMatch) && firstErr == nil {
 				firstErr = err // a source failing doesn't stop the others
+			}
+		}
+	}
+	// The usual sources all answered, and none knows it.
+	if firstErr == nil && !sure {
+		for _, g := range guesses {
+			m, ok := tryOwn(func(o *own) (Meta, error) { return sc.lastResort(ctx, o, g, number) })
+			if ok {
+				li.overlayEpisode(&m)
+				return put(m)
+			}
+			if ctx.Err() != nil {
+				return Meta{}, ctx.Err()
 			}
 		}
 	}

@@ -994,6 +994,7 @@ export const zhTW = {
   },
 
   match: {
+    ownSource: '自訂刮削來源',
     sourceLocalNfo: '本機 NFO',
     titleConfirm: '確認比對',
     titleCustom: '自訂資訊',
@@ -2094,6 +2095,21 @@ export const zhTW = {
       mockDirMac: '~/Pictures/MyPlayerGO',
       mockPickDir: 'D:\\截圖',
       mockPickDirMac: '~/Pictures/Screenshots',
+    },
+    sources: {
+      add: '新增刮削來源',
+      edit: '編輯刮削來源',
+      subtitle: '自己的伺服器，支援 MetaTube 和 MyPlayerGO 介面',
+      address: '網址',
+      token: '權杖（選填）',
+      tokenHint: '只儲存在這台電腦上，不會同步',
+      name: '名稱（選填）',
+      test: '檢測',
+      works: '連線正常：{name}',
+      open: 'MyPlayerGO 介面',
+      added: '刮削來源已新增',
+      saved: '刮削來源已儲存',
+      rule: '帶編號的檔案（如 ABC-123）最先查，其他影片最後查',
     },
     mirrors: {
       title: '自訂資料來源',

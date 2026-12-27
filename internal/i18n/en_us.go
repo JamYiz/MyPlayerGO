@@ -354,6 +354,14 @@ var enUS = map[string]string{
 	"scrape.err.imgNotFound":       "Image not found",
 	"scrape.err.imgTooLarge":       "Image is too large",
 	"scrape.err.imgRead":           "Unable to read this image",
+	"scrape.err.ownToken":          "Wrong token: the server refused the request",
+	"scrape.err.ownUnknown":        "No supported metadata source at this address",
+	"scrape.err.ownRedirect":       "The server redirected to another address",
+	"scrape.err.ownTooLarge":       "%s returned too much data",
+	"svc.err.sourceAddress":        "Enter an http or https address",
+	"svc.err.sourceTwice":          "This address is already added",
+	"svc.err.sourceMany":           "At most %d sources can be added",
+	"svc.err.sourceGone":           "Source not found",
 
 	// VFS & connection errors / probe messages
 	"vfs.err.badCredentials":     "Incorrect username or password",

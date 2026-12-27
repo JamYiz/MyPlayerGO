@@ -993,6 +993,7 @@ export const enUS = {
   },
 
   match: {
+    ownSource: 'Your own source',
     sourceLocalNfo: 'Local NFO',
     titleConfirm: 'Confirm Match',
     titleCustom: 'Custom Metadata',
@@ -2093,6 +2094,21 @@ export const enUS = {
       mockDirMac: '~/Pictures/MyPlayerGO',
       mockPickDir: 'D:\\Screenshots',
       mockPickDirMac: '~/Pictures/Screenshots',
+    },
+    sources: {
+      add: 'Add Source',
+      edit: 'Edit Source',
+      subtitle: 'A server of your own: MetaTube or the MyPlayerGO interface',
+      address: 'Address',
+      token: 'Token (optional)',
+      tokenHint: 'Kept on this computer only, never synced',
+      name: 'Name (optional)',
+      test: 'Test',
+      works: 'Connected: {name}',
+      open: 'MyPlayerGO interface',
+      added: 'Source added',
+      saved: 'Source saved',
+      rule: 'First for numbered files (ABC-123), last for other films',
     },
     mirrors: {
       title: 'Custom Sources',

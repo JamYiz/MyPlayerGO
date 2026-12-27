@@ -35,10 +35,10 @@ var resetScopes = map[string][]string{
 }
 
 // ResetKept are settings no reset touches: the TMDB key (a secret the user
-// pasted), the file association (registered with Windows), the account
+// pasted), the user's own scraping sources, the file association (registered with Windows), the account
 // switch, the Java folder the user picked, dismissed hints, and whether
 // this PC has been through the first-launch 引导.
-var ResetKept = []string{"tmdbKey", "danmakuServer", "assrtKey", "openSubKey", "proxyUrl", "playerKeys", "subTransBaseUrl", "subTransModel", "subTransKey", "fileAssociation", "accountEnabled", "javaHomePath", "hiddenTips", "onboarding"}
+var ResetKept = []string{"tmdbKey", "danmakuServer", "scrapeSources", "scrapeTokens", "assrtKey", "openSubKey", "proxyUrl", "playerKeys", "subTransBaseUrl", "subTransModel", "subTransKey", "fileAssociation", "accountEnabled", "javaHomePath", "hiddenTips", "onboarding"}
 
 // ResetScopes lists the scopes ResetSettings takes, "subtitle" and "hdr"
 // (the player's subtitle style and HDR mapping) and "all" included.

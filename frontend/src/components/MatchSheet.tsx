@@ -16,6 +16,7 @@ import {
   useMatchPicker,
   useMeta,
 } from '../lib/meta';
+import { sourceTitle } from './SourceSheet';
 import type { MediaItem, MetaCandidate, MetaCustom, MetaGuess, MetaView } from '../types/app';
 
 type Kind = '' | 'movie' | 'tv';
@@ -30,6 +31,9 @@ export const SOURCE_NAMES: Record<string, string> = {
   get nfo() { return t('match.sourceLocalNfo'); },
   get custom() { return t('common.custom'); },
 };
+
+/** A candidate's source: the user's own by the name they gave it. */
+const candSource = (c: MetaCandidate) => c.sourceName || SOURCE_NAMES[c.source] || t('match.ownSource');
 
 const CARD_H = 132;
 const num = (s: string, max: number) => s.replace(/\D/g, '').slice(0, max);
@@ -63,7 +67,10 @@ export const MatchSheet: React.FC = () => {
   const [picked, setPicked] = useState<MetaCandidate | null>(null);
   const seq = useRef(0);
 
-  const sources = (settings.scrapeProviders ?? []).filter((s) => SOURCE_NAMES[s] && s !== 'nfo' && s !== 'custom');
+  const sources = [
+    ...(settings.scrapeProviders ?? []).filter((s) => SOURCE_NAMES[s] && s !== 'nfo' && s !== 'custom').map((s) => ({ value: s, label: SOURCE_NAMES[s] })),
+    ...(settings.scrapeSources ?? []).filter((s) => !s.off).map((s) => ({ value: s.id, label: sourceTitle(s) })),
+  ];
   const name = item ? fileName(item.path) || item.title : '';
 
   // The setting 显示刮削后的片名 reaches every card through lib/meta (this sheet is always mounted).
@@ -75,7 +82,7 @@ export const MatchSheet: React.FC = () => {
     setBusy(true);
     setError('');
     desktopBridge
-      .metaSearch(q, Number(y) || 0, k, src)
+      .metaSearch(q, Number(y) || 0, k, src || 'all')
       .then((r) => my === seq.current && setResults(r))
       .catch((e) => my === seq.current && setError(errorMessage(e)))
       .finally(() => {
@@ -205,7 +212,7 @@ const SearchStep: React.FC<{
   year: string;
   kind: Kind;
   source: string;
-  sources: string[];
+  sources: { value: string; label: string }[];
   results: MetaCandidate[];
   busy: boolean;
   searched: boolean;
@@ -283,7 +290,7 @@ const SearchStep: React.FC<{
           size="sm"
           value={source}
           onChange={onSource}
-          options={[{ value: '', label: t('match.allSources') }, ...sources.map((s) => ({ value: s, label: SOURCE_NAMES[s] }))]}
+          options={[{ value: '', label: t('match.allSources') }, ...sources]}
         />
       )}
       {error && (
@@ -320,7 +327,7 @@ const ResultCard: React.FC<{ c: MetaCandidate; onClick: () => void }> = ({ c, on
       <span className="flex min-w-0 flex-1 flex-col py-1">
         <span className="t-base block truncate font-semibold">{c.title}</span>
         <span className="t-xs mt-1 flex min-w-0 items-center gap-2 whitespace-nowrap" style={{ color: 'var(--ink-3)' }}>
-          <span className="lang-tag shrink-0">{SOURCE_NAMES[c.source] ?? c.source}</span>
+          <span className="lang-tag max-w-[45%] shrink-0 truncate">{candSource(c)}</span>
           <span className="shrink-0">{kindLabel(c.kind)}</span>
           {c.year > 0 && <span className="t-num shrink-0">{c.year}</span>}
           {c.originalTitle && c.originalTitle !== c.title && <span className="min-w-0 truncate">{c.originalTitle}</span>}
@@ -411,7 +418,7 @@ const ConfirmStep: React.FC<{
             </div>
           )}
           <div className="t-xs mt-2 flex flex-wrap items-center gap-2" style={{ color: 'var(--ink-2)' }}>
-            <span className="lang-tag">{SOURCE_NAMES[cand.source] ?? cand.source}</span>
+            <span className="lang-tag">{candSource(cand)}</span>
             {meta.map((m) => (
               <span key={m} className="t-num">
                 {m}

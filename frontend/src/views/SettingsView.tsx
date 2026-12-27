@@ -18,6 +18,8 @@ import { ThemePicker } from '../components/ThemePicker';
 import { SkipSettings } from '../components/player/SkipSettings';
 import { extSize, useExtensions } from '../components/player/playerExt';
 import { MirrorSheet } from '../components/MirrorSheet';
+import { SmoothHeight } from '../components/ui/SmoothHeight';
+import { friendlyScrapeError, SourceSheet, sourceTitle } from '../components/SourceSheet';
 import { ShortcutSettings } from '../components/ShortcutSettings';
 import { SearchExcludeList } from '../components/SearchExcludeList';
 import { Select } from '../components/ui/Select';
@@ -25,7 +27,7 @@ import { AccountSettings } from '../components/AccountSettings';
 import { findSettings, jumpToSetting, settingsQuery, SettingsFindResults, useCjkVersion, useHarvest, type FindEntry, type FindSection } from '../components/SettingsFind';
 import { HOME_STYLES } from './HomeView';
 import { SidebarSettings } from '../components/SidebarSettings';
-import type { AudioOutput, BDJStatus, EndAction, EnhanceFeatureKey, EnhanceFeatures, ExtensionCatalog, ExtensionCategory, ExtensionItem, ExtensionProgress, FullscreenHide, HomeStyle, NvidiaInterpStatus, ThemePreference } from '../types/app';
+import type { AudioOutput, BDJStatus, EndAction, EnhanceFeatureKey, EnhanceFeatures, ExtensionCatalog, ExtensionCategory, ExtensionItem, ExtensionProgress, FullscreenHide, HomeStyle, NvidiaInterpStatus, ThemePreference, ScrapeSource } from '../types/app';
 import { AboutSection } from '../components/AboutSection';
 import { appApi, vLabel } from '../lib/appUpdate';
 import { downloadsApi, useDownloads } from '../lib/downloads';
@@ -297,6 +299,11 @@ const ScrapeSettings: React.FC = () => {
   const [info, setInfo] = useState<{ bytes: number; files: number } | null>(null);
   const [remoteProviders, setRemoteProviders] = useState<MetaProvider[] | null>(null);
   const [mirrors, setMirrors] = useState(false);
+  // 自定义刮削源: the one being edited (null: a new one), while the sheet is open.
+  const [own, setOwn] = useState<{ source: ScrapeSource | null } | null>(null);
+  const shownOwn = React.useRef<ScrapeSource | null>(null);
+  if (own) shownOwn.current = own.source;
+  const owns = settings.scrapeSources ?? [];
   const mirrored = [(settings.tmdbApiUrl || settings.tmdbImageUrl) && 'TMDB', (settings.bangumiApiUrl || settings.bangumiImageUrl) && 'Bangumi'].filter(Boolean).join(tr('common.listSep'));
   const providers = remoteProviders ?? buildProviderFallback(tr);
   const refresh = () => {
@@ -321,6 +328,16 @@ const ScrapeSettings: React.FC = () => {
     const next = [...enabled];
     [next[i - 1], next[i]] = [next[i], next[i - 1]];
     setEnabled(next);
+  };
+  const saveOwns = (list: ScrapeSource[], desktop: () => Promise<void>) => {
+    if (isDesktop) desktop().then(() => resetMetaMisses()).catch((e) => showToast(errorMessage(e)));
+    else updateSettings({ scrapeSources: list });
+  };
+  const switchOwn = (id: string, on: boolean) => saveOwns(owns.map((s) => (s.id === id ? { ...s, off: !on } : s)), () => desktopBridge.metaSourceSwitch(id, on));
+  const ownUp = (i: number) => {
+    const next = [...owns];
+    [next[i - 1], next[i]] = [next[i], next[i - 1]];
+    saveOwns(next, () => desktopBridge.metaSourceUp(owns[i].id));
   };
   const tmdb = providers.find((p) => p.id === 'tmdb');
   const dirty = key.trim() !== settings.tmdbKey;
@@ -408,7 +425,31 @@ const ScrapeSettings: React.FC = () => {
             );
           })}
         </div>
+        <SmoothHeight>
+          {owns.length > 0 && (
+            <div className="space-y-1 pt-1">
+              {owns.map((s, i) => (
+                <div key={s.id} className="provider-row anim-fade" data-off={s.off || undefined}>
+                  <span className="provider-num t-num">{s.off ? '' : enabled.length + owns.slice(0, i + 1).filter((x) => !x.off).length}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="t-base block truncate font-medium">{sourceTitle(s)}</span>
+                    <span className="t-xs block truncate" style={{ color: 'var(--ink-3)' }}>
+                      {tr('settings.sources.rule')}
+                    </span>
+                  </span>
+                  <IconButton icon="pencil" label={tr('settings.sources.edit')} size="xs" onClick={() => setOwn({ source: s })} />
+                  <IconButton glyph="arrow-up" label={tr('settings.scrape.moveForward')} size="xs" disabled={Boolean(s.off) || i === 0} onClick={() => ownUp(i)} />
+                  <Switch checked={!s.off} onChange={(v) => switchOwn(s.id, v)} ariaLabel={tr('settings.scrape.useSourceAria', { name: sourceTitle(s) })} />
+                </div>
+              ))}
+            </div>
+          )}
+        </SmoothHeight>
+        <Button size="sm" glyph="plus" className="mt-2" onClick={() => setOwn({ source: null })}>
+          {tr('settings.sources.add')}
+        </Button>
       </div>
+      <SourceSheet open={Boolean(own)} source={shownOwn.current} onClose={() => setOwn(null)} />
       <SettingRow
         icon="languages"
         label={tr('settings.scrape.langLabel')}
@@ -549,22 +590,6 @@ const ScrapeSettings: React.FC = () => {
     </SettingGroup>
   );
 };
-
-/** A source error in words: "无法连接 Bangumi：连接超时" instead of Go's text. */
-function friendlyScrapeError(e: string): string {
-  const src = /(TMDB|Bangumi|TVmaze|iTunes|Apple TV)/i.exec(e)?.[1];
-  const what = /deadline exceeded|timeout/i.test(e)
-    ? t('settings.scrape.errTimeout')
-    : /no such host|dial tcp|connection refused|unreachable|reset/i.test(e)
-      ? t('settings.scrape.errConnect')
-      : /429|too many/i.test(e)
-        ? t('settings.scrape.errRateLimit')
-        : /401|403|invalid api key/i.test(e)
-          ? t('settings.scrape.errBadKey')
-          : '';
-  if (!what) return e;
-  return src ? `${src} ${what}` : what;
-}
 
 /** 刮削进度: how far the queue got, the file being matched, and a stop button. */
 const ScrapeProgressRow: React.FC<{ onIdle: () => void }> = ({ onIdle }) => {

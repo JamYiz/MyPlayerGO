@@ -992,6 +992,7 @@ export const zhCN = {
   },
 
   match: {
+    ownSource: '自定义刮削源',
     sourceLocalNfo: '本地 NFO',
     titleConfirm: '确认匹配',
     titleCustom: '自定义信息',
@@ -2092,6 +2093,21 @@ export const zhCN = {
       mockDirMac: '~/Pictures/MyPlayerGO',
       mockPickDir: 'D:\\截图',
       mockPickDirMac: '~/Pictures/Screenshots',
+    },
+    sources: {
+      add: '添加刮削源',
+      edit: '编辑刮削源',
+      subtitle: '自己的服务器，支持 MetaTube 和 MyPlayerGO 接口',
+      address: '地址',
+      token: '令牌（选填）',
+      tokenHint: '只保存在这台电脑上，不会同步',
+      name: '名称（选填）',
+      test: '检测',
+      works: '连接正常：{name}',
+      open: 'MyPlayerGO 接口',
+      added: '刮削源已添加',
+      saved: '刮削源已保存',
+      rule: '带编号的文件（如 ABC-123）最先查，其他影片最后查',
     },
     mirrors: {
       title: '自定义数据源',
