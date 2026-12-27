@@ -1,8 +1,9 @@
 import { chapterMarks, followsDrag } from '../../components/player/scrubMath';
 import type { PluginInfo } from '../../types/app';
 import { accentInUse, LOOK_VARS, lookVars, pluginText, themeInUse } from '../pluginLook';
-import type { MediaItem, MetaView } from '../../types/app';
+import type { HistoryEntry, MediaItem, MetaView } from '../../types/app';
 import { dateText, monthDays, moveTime, timeText, withDate, withTime } from '../../components/ticket/timeEdit';
+import { heroFiles, notFirst, pickHero, playedTimes, shuffled, stillThere } from '../heroPicks';
 import { shouldAsk } from '../metaMiss';
 import { shelfUnits } from '../shelf';
 import { closePage, dropPages, firstPage, forgetAccount, KEEP_PAGES, onForget, openPage, type Page } from '../pages';
@@ -27,6 +28,24 @@ export function run(): number {
   const file = (path: string, more: Partial<MediaItem> = {}) => ({ id: path, path, serverId: 'nas', ...more }) as MediaItem;
   const units = shelfUnits([file('/a/2.mp4', { showPath: '/a' }), file('/f/film.mkv'), file('/f/film-trailer.mp4', { extra: true }), file('/a/1.mp4', { showPath: '/a' })]);
   eq('a show is one card, a trailer none', units.map((u) => u.show?.episodes.map((e) => e.path) ?? u.item!.path), [['/a/1.mp4', '/a/2.mp4'], '/f/film.mkv']);
+
+  // The home's big picture
+  const paths = (l: MediaItem[]) => l.map((m) => m.path);
+  const show = shelfUnits([file('/s/1.mkv', { showPath: '/s', modTime: 5 }), file('/s/2.mkv', { showPath: '/s', modTime: 9 }), file('/s/3.mkv', { showPath: '/s', modTime: 1 })])[0];
+  eq('an unseen show: the first, the newest', paths(heroFiles(show, new Map())), ['/s/1.mkv', '/s/2.mkv']);
+  eq('a show being watched: where one is', paths(heroFiles(show, playedTimes([{ path: '/s/3.mkv', playedAt: 7 }, { path: '/s/1.mkv', playedAt: 3 }] as HistoryEntry[])))[0], '/s/3.mkv');
+  const works: Record<string, string> = { '/1': 'a', '/2': 'a', '/3': '', '/4': 'b', '/5': 'c' };
+  const work = (m: MediaItem) => works[m.path] ?? '';
+  const picks = pickHero([[file('/3')], [file('/1')], [file('/2')], [file('/3'), file('/4')], [file('/5')]], work, 3);
+  eq('one per work, with a backdrop', paths(picks), ['/1', '/4', '/5']);
+  eq('no more than wanted', pickHero(picks.map((m) => [m]), work, 2).length, 2);
+  eq('kept in their order, without those gone', paths(stillThere(['/5', '/9', '/1'], [file('/1'), file('/4'), file('/5')])), ['/5', '/1']);
+  eq('not the same first', paths(notFirst(picks, work, 'a')), ['/4', '/5', '/1']);
+  eq('another first anyway', paths(notFirst(picks, work, 'b')), ['/1', '/4', '/5']);
+  eq('the only one', paths(notFirst(picks.slice(0, 1), work, 'a')), ['/1']);
+  eq('shuffles all', [...shuffled([1, 2, 3, 4, 5], () => 0.4)].sort(), [1, 2, 3, 4, 5]);
+  const firsts = new Set(Array.from({ length: 200 }, () => shuffled([1, 2, 3, 4])[0]));
+  eq('any can be first', firsts.size, 4);
 
   // The times of a cinema ticket
   const when = new Date(2026, 11, 14, 21, 37, 20).getTime();

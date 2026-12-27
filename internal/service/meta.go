@@ -228,6 +228,20 @@ func (a *AppAPI) MetaLookup(reqs []MetaReq) map[string]MetaView {
 	return out
 }
 
+// MetaBackdrops goes through the files in order and returns the matches of the
+// first max different works cached with a backdrop (the home's big picture).
+// Unlike MetaLookup it queues nothing.
+func (a *AppAPI) MetaBackdrops(keys []string, max int) map[string]MetaView {
+	ms := a.meta()
+	out := map[string]MetaView{}
+	for _, k := range ms.store.WithBackdrop(keys, max) {
+		if m, ok := ms.store.Get(k); ok {
+			out[k] = ms.view(a, k, m)
+		}
+	}
+	return out
+}
+
 // MetaSearch searches for the match picker. kind: "", "movie" or "tv";
 // source: "" (every usual source that is on, merged by score), "all" (the
 // user's own too, where they are asked: scrape.AllSources) or one source id.

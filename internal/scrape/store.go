@@ -397,6 +397,46 @@ func (s *Store) Keys() []string {
 	return out
 }
 
+// backdropReads bounds the item files WithBackdrop opens in one call (a big
+// library matched from a source without backdrops).
+const backdropReads = 400
+
+// WithBackdrop goes through keys in order and returns the first max of
+// different works that are cached with a backdrop. Nothing is matched for it.
+func (s *Store) WithBackdrop(keys []string, max int) []string {
+	out := []string{}
+	works := map[string]bool{}
+	for reads := 0; len(keys) > 0 && len(out) < max && reads < backdropReads; keys = keys[1:] {
+		m, ok := s.Get(keys[0])
+		if !ok {
+			continue
+		}
+		reads++
+		w := workOf(keys[0], m)
+		if m.Backdrop == "" || works[w] {
+			continue
+		}
+		works[w] = true
+		out = append(out, keys[0])
+	}
+	return out
+}
+
+// workOf tells the film or show a match is of (frontend: lib/workKey.ts).
+func workOf(key string, m Meta) string {
+	src := m.Source
+	if src == "nfo" {
+		src = "tmdb"
+	}
+	switch {
+	case m.ID != 0:
+		return src + "|" + strconv.Itoa(m.ID)
+	case m.Source == "nfo" && m.Title != "":
+		return "nfo|" + m.Title + "|" + strconv.Itoa(m.Year)
+	}
+	return key
+}
+
 // Failures lists the keys of files that found no match (and none since).
 func (s *Store) Failures() []string {
 	s.mu.Lock()

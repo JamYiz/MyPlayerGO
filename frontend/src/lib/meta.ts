@@ -132,6 +132,17 @@ export function useMetaList(items: MediaItem[]): (MetaView | null)[] {
   return items.map((it) => (desk && scrapable(it) ? known.get(metaKey(it)) ?? null : null));
 }
 
+/** Finds up to max files with a cached backdrop, of different works, among
+ * items (in order); their matches are then known. Nothing is scraped. */
+export async function findBackdrops(items: MediaItem[], max: number): Promise<void> {
+  if (!isMyGoDesktop()) return;
+  subscribe();
+  const keys = items.filter(scrapable).map(metaKey);
+  if (!keys.length) return;
+  for (const [k, m] of Object.entries((await desktopBridge.metaBackdrops(keys, max)) ?? {})) known.set(k, m);
+  emit();
+}
+
 /** A file with its match laid over it: artwork, title, year. The file's own
  * artwork (a poster next to it, a server's) stays first. With 显示刮削后的片名
  * off the file keeps its own title. */
