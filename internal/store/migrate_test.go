@@ -1,7 +1,9 @@
 package store
 
 import (
+	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -240,5 +242,51 @@ func TestRetiredOLEDPresetDropped(t *testing.T) {
 	normalizeState(&st)
 	if st.DefaultHdrMap.TargetPeak != 600 {
 		t.Error("a peak set by hand was dropped")
+	}
+}
+
+// A state from before 自定义刮削源 has none and keeps its usual sources; what
+// is added is read back, the tokens from this PC's part, not the account's.
+func TestOldStateHasNoScrapeSources(t *testing.T) {
+	dir := t.TempDir()
+	m := NewManagerAt(dir, dir)
+	if err := m.Update(func(st *State) { st.Settings.ScrapeProviders = []string{"bangumi", "tmdb"} }); err != nil {
+		t.Fatal(err)
+	}
+	// As v0.2.2 wrote it.
+	for _, p := range []string{filepath.Join(dir, "state.json"), filepath.Join(m.AccountDir(), "state.json")} {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var part map[string]json.RawMessage
+		var set map[string]json.RawMessage
+		if json.Unmarshal(raw, &part) != nil || json.Unmarshal(part["settings"], &set) != nil {
+			t.Fatal(p)
+		}
+		delete(set, "scrapeSources")
+		delete(set, "scrapeTokens")
+		part["settings"], _ = json.Marshal(set)
+		raw, _ = json.Marshal(part)
+		if err := os.WriteFile(p, raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m = NewManagerAt(dir, dir)
+	s := m.Snapshot().Settings
+	if len(s.ScrapeSources) != 0 || len(s.ScrapeTokens) != 0 || len(s.ScrapeProviders) != 2 || s.ScrapeProviders[0] != "bangumi" {
+		t.Fatalf("read back: %+v %v", s.ScrapeSources, s.ScrapeProviders)
+	}
+	_ = m.Update(func(st *State) {
+		st.Settings.ScrapeSources = []ScrapeSource{{ID: "x0123456789", Name: "Mine", Kind: "json", URL: "http://nas:8080"}}
+		st.Settings.ScrapeTokens = map[string]string{"http://nas:8080": "secret-token"}
+	})
+	raw, _ := os.ReadFile(filepath.Join(m.AccountDir(), "state.json"))
+	if strings.Contains(string(raw), "secret-token") || !strings.Contains(string(raw), "http://nas:8080") {
+		t.Error("the account's part must have the address and not the token")
+	}
+	s = NewManagerAt(dir, dir).Snapshot().Settings
+	if len(s.ScrapeSources) != 1 || s.ScrapeSources[0].Name != "Mine" || s.ScrapeTokens["http://nas:8080"] != "secret-token" {
+		t.Errorf("read back: %+v", s.ScrapeSources)
 	}
 }

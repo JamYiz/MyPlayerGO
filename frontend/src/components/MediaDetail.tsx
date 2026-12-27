@@ -71,7 +71,7 @@ function probeToSources(item: MediaItem, p: ProbeResult): MSSource[] {
   return [{ id: item.id, name: item.title, path: item.path, container: p.format, size: p.sizeBytes || item.sizeBytes, bitrate: p.bitrateMbps ? p.bitrateMbps * 1_000_000 : undefined, streams }];
 }
 
-const sourceName = (s: string) => ({ tmdb: 'TMDB', bangumi: 'Bangumi', tvmaze: 'TVmaze', itunes: 'Apple TV', nfo: 'NFO', local: t('detail.sourceLocal'), custom: t('common.custom') }[s] ?? s);
+const sourceName = (s: string) => ({ tmdb: 'TMDB', bangumi: 'Bangumi', tvmaze: 'TVmaze', itunes: 'Apple TV', nfo: 'NFO', local: t('detail.sourceLocal'), custom: t('common.custom') }[s] ?? (/^x[0-9a-f]{10}$/.test(s) ? t('match.ownSource') : s));
 
 /** The page's side padding (the same as a media server's detail pages). */
 const PAD = 40;
@@ -173,7 +173,7 @@ export const MediaDetail: React.FC<{ item: MediaItem; onBack: () => void }> = ({
       : null,
   );
   const inside = probe ? probe.tracks.filter((x) => x.type === 'sub').length : serverDetail?.sources?.[0]?.streams.filter((x) => x.type === 'Subtitle').length;
-  if (scraped?.source) facts.push([t('detail.source'), sourceName(scraped.source)]);
+  if (scraped?.source) facts.push([t('detail.source'), scraped.sourceName || sourceName(scraped.source)]);
   const size = item.sizeBytes ? formatBytes(item.sizeBytes) : item.fileSize && item.fileSize !== '-' ? item.fileSize : '';
 
   return (

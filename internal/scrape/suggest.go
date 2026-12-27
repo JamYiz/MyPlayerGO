@@ -2,6 +2,7 @@ package scrape
 
 import (
 	"context"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -9,17 +10,28 @@ import (
 
 // Suggest lists candidates for a file the way automatic matching sees it:
 // both of its titles, its year and kind, every enabled source; best
-// first. It is the match picker's first search.
+// first. It is the match picker's first search. The user's own sources are
+// asked as in automatic matching: for a number, or when nothing was found.
 func (sc *Scraper) Suggest(ctx context.Context, key, fileName string) (Guess, []Candidate, error) {
 	g := guessFor(key, fileName)
 	if g.Title == "" && g.AltTitle == "" {
 		return g, nil, nil
 	}
-	ps, err := sc.sources(sc.config())
-	if err != nil {
+	c := sc.config()
+	ps, err := sc.sources(c)
+	if err != nil && len(c.Own) == 0 {
 		return g, nil, err
 	}
 	ps = sortSources(ps, g, fileName)
+	number, asked := "", len(c.Own) == 0
+	if !asked {
+		if n, sure := fileNumber(key, fileName); sure || len(ps) == 0 {
+			number, asked = n, true
+			for _, o := range sc.ownSources(c) {
+				ps = append(ps, o)
+			}
+		}
+	}
 	var queries []string
 	for _, t := range []string{g.Title, g.AltTitle} {
 		if t = strings.TrimSpace(t); t != "" && !containsFold(queries, t) {
@@ -46,7 +58,16 @@ func (sc *Scraper) Suggest(ctx context.Context, key, fileName string) (Guess, []
 				if qi > 0 && p.id() == "itunes" {
 					break
 				}
-				cs, err := p.search(ctx, kind, q, year)
+				var cs []*cand
+				var err error
+				if o, ok := p.(*own); ok && number != "" {
+					if qi > 0 {
+						break
+					}
+					cs, err = o.find(ctx, "", number, number)
+				} else {
+					cs, err = p.search(ctx, kind, q, year)
+				}
 				if err != nil {
 					if len(byID) == 0 {
 						errs[i] = err
@@ -82,9 +103,24 @@ func (sc *Scraper) Suggest(ctx context.Context, key, fileName string) (Guess, []
 		all = append(all, res[i]...)
 	}
 	if len(all) == 0 {
+		if firstErr == nil && !asked {
+			var owns []provider
+			for _, o := range sc.ownSources(c) {
+				owns = append(owns, o)
+			}
+			kind := ""
+			if g.KindSure {
+				kind = g.Kind
+			}
+			cs, err := searchIn(ctx, owns, firstNonEmpty(g.Title, g.AltTitle), g.Year, kind)
+			return g, cs, err
+		}
 		return g, nil, firstErr
 	}
 	scoreAll(g, all)
+	if number != "" { // the entry with that number, whatever its title
+		sort.SliceStable(all, func(i, j int) bool { return sameNumber(all[i].number, number) && !sameNumber(all[j].number, number) })
+	}
 	out := make([]Candidate, len(all))
 	for i, c := range all {
 		out[i] = c.Candidate

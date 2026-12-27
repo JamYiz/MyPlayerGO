@@ -46,7 +46,7 @@
   - **音频格式**：支持 FLAC、ALAC、WAV、AIFF、APE、WavPack、DSD（DSF / DFF）等无损与 Hi-Res 音频，以及 MP3、AAC、Opus、Ogg、WMA。
 - **网络协议**：支持本地文件夹、SMB、WebDAV、NFS（内置 NFSv3 客户端，Windows 家庭版免配置）、SFTP（支持密钥登录）、FTP / FTPS，以及 Jellyfin、Emby 与 Plex 媒体服务器（支持多版本切换与记录进度）。
 - **网盘**：安装网盘扩展后，可直接登录夸克、115、百度、阿里云盘、天翼、123 与 UC 网盘，像网络共享一样浏览、刮削和播放；「更多网盘」还支持 OneDrive、移动云盘、迅雷等。登录信息只保存在本机，不参与云同步。
-- **海报墙媒体库与刮削**：支持 TMDB、Bangumi、TVmaze、iTunes 与本地 NFO 自动刮削海报与简介（罗马音番剧也可直匹 TMDB），可手动修正、锁定或取消匹配，TMDB 与 Bangumi 支持镜像地址；全局搜索支持拼音、繁简、错字容错、年份、`SxxExx` 与 TMDB 在线检索。
+- **海报墙媒体库与刮削**：支持 TMDB、Bangumi、TVmaze、iTunes 与本地 NFO 自动刮削海报与简介（罗马音番剧也可直匹 TMDB），可手动修正、锁定或取消匹配，TMDB 与 Bangumi 支持镜像地址，也可添加[自己的刮削源](docs/scrape-source.md)（MetaTube 或开放接口）；全局搜索支持拼音、繁简、错字容错、年份、`SxxExx` 与 TMDB 在线检索。
 - **增强功能**：专业的 HDR 色调映射；支持实时查看 HDR 画面亮度统计（最亮 / 最暗点直接标注尼特值）、CIE 1976 色域分布、亮度示波器、亮度伪色图与色域伪色图；按需开启 Anime4K、SDR 转 HDR、NVIDIA RTX 超分 / RTX HDR、NVIDIA AI 插帧、XeSS 插帧。
 - **字幕支持**：支持 ASS、SSA、SRT、VTT、PGS（SUP）、SUB+IDX 内封与外挂字幕，SMB / WebDAV / NFS / SFTP / FTP 共享上的同名字幕也会自动加载；支持双字幕、样式调节、水平垂直缩放、图形字幕位置保护及 HDR 字幕压暗；可加载本地字体文件夹 `.ttf / .otf / .ttc / .otc` 匹配 ASS 字体，无需安装到系统；可在详情页或播放器里在线查找字幕（迅雷字幕、射手网(伪)、OpenSubtitles）；字幕时间不准时可一键自动对轴，没有字幕时可以听对白实时生成（需安装扩展）。
 - **图片**：文件夹里的图片直接在播放器里打开，支持 JPEG、PNG、WebP、HEIC、AVIF 等格式与 HDR 图片，可缩放、旋转、前后翻看。

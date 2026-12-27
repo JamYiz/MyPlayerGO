@@ -43,6 +43,7 @@ type MetaPerson struct {
 type MetaView struct {
 	Key             string       `json:"key"`
 	Source          string       `json:"source"`
+	SourceName      string       `json:"sourceName,omitempty"` // the user's own source: what they call it
 	ID              int          `json:"id"`
 	Kind            string       `json:"kind"`
 	Title           string       `json:"title"`
@@ -107,7 +108,7 @@ func (a *AppAPI) meta() *metaService {
 		sc := scrape.New(st, func() scrape.Config {
 			s := a.store.Snapshot().Settings
 			return scrape.Config{TMDBKey: s.TmdbKey, Language: metaLanguage(s), Region: s.ScrapeRegion, Providers: s.ScrapeProviders, NFOOnline: s.ScrapeNFOOnline,
-				TMDBBase: s.TMDBAPIURL, ImageBase: s.TMDBImageURL, BangumiBase: s.BangumiAPIURL, BangumiImageBase: s.BangumiImageURL}
+				TMDBBase: s.TMDBAPIURL, ImageBase: s.TMDBImageURL, BangumiBase: s.BangumiAPIURL, BangumiImageBase: s.BangumiImageURL, Own: ownSources(s)}
 		})
 		sc.UseClient(onlineClient(15 * time.Second))
 		ms := &metaService{store: st, sc: sc}
@@ -129,6 +130,7 @@ func (a *AppAPI) meta() *metaService {
 			http.ServeFile(w, r, p)
 		})
 		a.gateway.HandleFunc("/meta/still/", a.handleStill)
+		a.gateway.HandleFunc("/meta/thumb/", a.handleOwnThumb)
 		metaSvc = ms
 		// The corrections in the cache are the active account's.
 		a.claimCorrections(ms)
@@ -145,7 +147,7 @@ func (ms *metaService) img(a *AppAPI, name string) string {
 
 func (ms *metaService) view(a *AppAPI, key string, m scrape.Meta) MetaView {
 	v := MetaView{
-		Key: key, Source: m.Source, ID: m.ID, Kind: m.Kind, Title: m.Title, OriginalTitle: m.OriginalTitle,
+		Key: key, Source: m.Source, SourceName: a.sourceName(m.Source), ID: m.ID, Kind: m.Kind, Title: m.Title, OriginalTitle: m.OriginalTitle,
 		Year: m.Year, Overview: m.Overview, Tagline: m.Tagline, Genres: m.Genres, Rating: m.Rating,
 		RuntimeMin: m.RuntimeMin, PosterURL: ms.img(a, m.Poster), BackdropURL: ms.img(a, m.Backdrop),
 		LogoURL: ms.img(a, m.Logo), Season: m.Season, Episode: m.Episode, EpisodeTitle: m.EpisodeTitle,
@@ -204,15 +206,25 @@ func (a *AppAPI) MetaLookup(reqs []MetaReq) map[string]MetaView {
 }
 
 // MetaSearch searches for the match picker. kind: "", "movie" or "tv";
-// source: "" (every enabled source, merged by score) or one source id.
+// source: "" (every usual source that is on, merged by score), "all" (the
+// user's own too, where they are asked: scrape.AllSources) or one source id.
 func (a *AppAPI) MetaSearch(query string, year int, kind string, source string) ([]scrape.Candidate, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), a.searchTime())
 	defer cancel()
 	c, err := a.meta().sc.Search(ctx, strings.TrimSpace(query), year, kind, source)
 	if c == nil {
 		c = []scrape.Candidate{}
 	}
-	return c, err
+	return a.ownPosters(c), err
+}
+
+// searchTime is how long the match picker's search may take: the user's own
+// server may ask many sites in turn.
+func (a *AppAPI) searchTime() time.Duration {
+	if len(ownSources(a.store.Snapshot().Settings)) > 0 {
+		return time.Minute
+	}
+	return 25 * time.Second
 }
 
 // MetaBackdrop is the address of a match's backdrop at its original size

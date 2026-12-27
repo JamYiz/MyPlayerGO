@@ -494,6 +494,13 @@ type SoftwareSettings struct {
 	TMDBImageURL    string `json:"tmdbImageUrl,omitempty"`
 	BangumiAPIURL   string `json:"bangumiApiUrl,omitempty"`
 	BangumiImageURL string `json:"bangumiImageUrl,omitempty"`
+	// ScrapeSources are the user's own sources (scrape/own.go), in order,
+	// after ScrapeProviders; not in that list, as older versions write it
+	// again without what they don't know. ScrapeTokens has their tokens by
+	// address, so that a token goes only where it was entered for; they
+	// stay on this PC. Both change only through service.MetaSource….
+	ScrapeSources []ScrapeSource    `json:"scrapeSources"`
+	ScrapeTokens  map[string]string `json:"scrapeTokens"`
 	// MusicStyle is the music screen's look: "" the record player, "cover"
 	// the album's cover.
 	MusicStyle string `json:"musicStyle,omitempty"`
@@ -547,12 +554,23 @@ type SoftwareSettings struct {
 	DownloadDeleteWatched    bool   `json:"downloadDeleteWatched,omitempty"`
 }
 
-// KeepPlayerOwn keeps what only the player changes as it is in cur: the
-// pages save all settings at once, and theirs may be from before.
+// KeepPlayerOwn keeps what only the player changes, and the user's own
+// scraping sources, as they are in cur: the pages save all settings at once,
+// and theirs may be from before.
 func (s *SoftwareSettings) KeepPlayerOwn(cur SoftwareSettings) {
 	s.PlayerVolume, s.AudioLeveling = cur.PlayerVolume, cur.AudioLeveling
 	s.AudioDevice, s.AudioDeviceName, s.AudioPassthrough = cur.AudioDevice, cur.AudioDeviceName, cur.AudioPassthrough
 	s.AudioChannels = cur.AudioChannels
+	s.ScrapeSources, s.ScrapeTokens = cur.ScrapeSources, cur.ScrapeTokens
+}
+
+// ScrapeSource is a scraping source of the user's own.
+type ScrapeSource struct {
+	ID   string `json:"id"` // scrape.OwnID
+	Name string `json:"name"`
+	Kind string `json:"kind"` // scrape.OwnMetaTube or scrape.OwnJSON
+	URL  string `json:"url"`
+	Off  bool   `json:"off,omitempty"`
 }
 
 // DanmakuStyle is how 弹幕 look. 0 is the default everywhere.

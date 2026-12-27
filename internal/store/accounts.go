@@ -74,6 +74,8 @@ var settingScopes = map[string]Scope{
 	"tmdbApiUrl": ScopeMachine, "tmdbImageUrl": ScopeMachine, "bangumiApiUrl": ScopeMachine, "bangumiImageUrl": ScopeMachine, // this PC's network
 	"proxyMode": ScopeMachine, "proxyUrl": ScopeMachine,
 	"danmakuServer":  ScopeMachine, // its address holds a token
+	"scrapeSources":  ScopeAccount, // synced on its own (service: collectScrapeSources)
+	"scrapeTokens":   ScopeMachine,
 	"subTransEngine": ScopeMachine, "subTransProtocol": ScopeMachine, "subTransBaseUrl": ScopeMachine, "subTransModel": ScopeMachine, "subTransKey": ScopeMachine,
 	"updateCheckOff": ScopeMachine, "updateCheckDays": ScopeMachine, "updateDownloadOff": ScopeMachine, "extAutoUpdateOff": ScopeMachine,
 	"downloadDir": ScopeMachine, "downloadConcurrency": ScopeMachine, "downloadLimitMBps": ScopeMachine,

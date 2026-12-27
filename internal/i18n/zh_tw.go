@@ -354,6 +354,14 @@ var zhTW = map[string]string{
 	"scrape.err.imgNotFound":       "找不到這張圖片",
 	"scrape.err.imgTooLarge":       "圖片太大了",
 	"scrape.err.imgRead":           "無法讀取這張圖片",
+	"scrape.err.ownToken":          "權杖不正確，伺服器拒絕了請求",
+	"scrape.err.ownUnknown":        "這個網址不是支援的刮削來源",
+	"scrape.err.ownRedirect":       "伺服器把請求轉到了別的網址",
+	"scrape.err.ownTooLarge":       "%s 回傳的資料太大",
+	"svc.err.sourceAddress":        "請填寫 http 或 https 網址",
+	"svc.err.sourceTwice":          "這個網址已經新增過了",
+	"svc.err.sourceMany":           "最多新增 %d 個刮削來源",
+	"svc.err.sourceGone":           "找不到這個刮削來源",
 
 	// VFS & connection errors / probe messages
 	"vfs.err.badCredentials":     "使用者名稱或密碼不正確",

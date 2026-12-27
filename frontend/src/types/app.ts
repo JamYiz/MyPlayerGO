@@ -1060,6 +1060,9 @@ export interface SoftwareSettings {
   tmdbImageUrl?: string;
   bangumiApiUrl?: string;
   bangumiImageUrl?: string;
+  /** The user's own scraping sources, in order, after scrapeProviders; tokens by address. */
+  scrapeSources?: ScrapeSource[] | null;
+  scrapeTokens?: Record<string, string> | null;
   /** The music screen: '' the record player, 'cover' the album's cover. */
   musicStyle?: '' | 'cover';
   /** 歌词: hidden on the music screen; not looked for online. */
@@ -1282,6 +1285,15 @@ export interface PlayerWindowState {
 }
 /* ---------- Scraping ---------- */
 
+/** A scraping source of the user's own (自定义刮削源). */
+export interface ScrapeSource {
+  id: string;
+  name: string;
+  kind: 'metatube' | 'json';
+  url: string;
+  off?: boolean;
+}
+
 export interface MetaPerson {
   name: string;
   role: string;
@@ -1292,6 +1304,8 @@ export interface MetaPerson {
 export interface MetaView {
   key: string;
   source: string;
+  /** The user's own source: what they call it. */
+  sourceName?: string;
   id: number;
   kind: 'movie' | 'tv' | string;
   title: string;
@@ -1323,6 +1337,7 @@ export interface MetaView {
 
 export interface MetaCandidate {
   source: string;
+  sourceName?: string;
   id: number;
   kind: string;
   title: string;

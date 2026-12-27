@@ -354,6 +354,14 @@ var zhCN = map[string]string{
 	"scrape.err.imgNotFound":       "找不到这张图片",
 	"scrape.err.imgTooLarge":       "图片太大了",
 	"scrape.err.imgRead":           "无法读取这张图片",
+	"scrape.err.ownToken":          "令牌不对，服务器拒绝了请求",
+	"scrape.err.ownUnknown":        "这个地址不是支持的刮削源",
+	"scrape.err.ownRedirect":       "服务器把请求转到了别的地址",
+	"scrape.err.ownTooLarge":       "%s 返回的数据太大",
+	"svc.err.sourceAddress":        "请填写 http 或 https 地址",
+	"svc.err.sourceTwice":          "这个地址已经添加过了",
+	"svc.err.sourceMany":           "最多添加 %d 个刮削源",
+	"svc.err.sourceGone":           "找不到这个刮削源",
 
 	// VFS & connection errors / probe messages
 	"vfs.err.badCredentials":     "用户名或密码不正确",

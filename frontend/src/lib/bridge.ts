@@ -481,6 +481,12 @@ export const desktopBridge = {
   /** Keeps 网络代理; the text says why a custom one wasn't kept ('' = kept). */
   proxySet: (mode: '' | 'off' | 'custom', address: string) => rpc<string>('ProxySet', mode, address),
   metaSetMirrors: (m: MetaMirrors) => rpc<Partial<MetaMirrors>>('MetaSetMirrors', m),
+  /** 自定义刮削源. Changes arrive with the settings. */
+  metaSourceTest: (address: string, token: string) => rpc<{ url: string; kind: 'metatube' | 'json'; name: string }>('MetaSourceTest', address, token),
+  metaSourceSave: (id: string, name: string, address: string, token: string) => rpc<void>('MetaSourceSave', id, name, address, token),
+  metaSourceRemove: (id: string) => rpc<void>('MetaSourceRemove', id),
+  metaSourceSwitch: (id: string, on: boolean) => rpc<void>('MetaSourceSwitch', id, on),
+  metaSourceUp: (id: string) => rpc<void>('MetaSourceUp', id),
   mpvSetLeveling: (mode: string) => rpc<void>('MpvSetLeveling', mode),
   mpvSetChannels: (mode: string) => rpc<void>('MpvSetChannels', mode),
   audioOutputs: () => rpc<AudioOutput>('AudioOutputs'),

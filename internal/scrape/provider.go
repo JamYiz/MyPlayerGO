@@ -115,6 +115,9 @@ func (sc *Scraper) provider(c Config, id string) (provider, error) {
 	case "itunes":
 		return &itunes{base: c.ITunesBase, hc: hc, st: sc.store, lim: sc.limiter(id), memo: &sc.memo}, nil
 	}
+	if s, ok := c.ownByID(id); ok {
+		return sc.ownSource(c, s), nil
+	}
 	return nil, errors.New(i18n.T("scrape.err.unknownSource", id))
 }
 
@@ -236,12 +239,14 @@ func (l *limiter) wait(ctx context.Context) error {
 	}
 }
 
-func (sc *Scraper) limiter(id string) *limiter {
+func (sc *Scraper) limiter(id string) *limiter { return sc.limiterOf(id, providerGaps[id]) }
+
+func (sc *Scraper) limiterOf(id string, gap time.Duration) *limiter {
 	sc.mu.Lock()
 	defer sc.mu.Unlock()
 	l, ok := sc.limits[id]
 	if !ok {
-		l = &limiter{gap: providerGaps[id]}
+		l = &limiter{gap: gap}
 		sc.limits[id] = l
 	}
 	return l

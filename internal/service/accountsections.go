@@ -51,6 +51,7 @@ var syncSections = []syncSectionDef{
 	{name: "watched", collect: collectWatched, apply: applyWatched},
 	{name: "pins", collect: collectPins, apply: applyPins},
 	{name: "settings", collect: collectSettings, apply: applySettings},
+	{name: "scrapeSources", collect: collectScrapeSources, apply: applyScrapeSources},
 	{name: "tickets", collect: collectTickets, apply: applyTickets},
 	{name: "iptv", collect: collectIptv, apply: applyIptv},
 	{name: "corrections", collect: collectCorrections, vanishOK: correctionsVanishOK, apply: applyCorrections},
@@ -767,8 +768,9 @@ func applyShortcuts(c *syncCtx, ch syncChanges) map[string]bool {
 // account: the ones kept per account (store.SettingScope). Everything else
 // stays on this PC: secrets (tmdbKey), what belongs to this PC (file
 // association, hardware decoding, cache, fonts, folders, tray, window
-// material, players, updates, the account switch).
-var syncedAppSettings = store.AccountSettingKeys()
+// material, players, updates, the account switch). 自定义刮削源 have a section
+// of their own (collectScrapeSources).
+var syncedAppSettings = slices.DeleteFunc(store.AccountSettingKeys(), func(k string) bool { return k == "scrapeSources" })
 
 // syncedHdrSettings: the HDR look, not the display's own peak or the
 // comparison tool.
@@ -835,6 +837,61 @@ func applySettings(c *syncCtx, ch syncChanges) map[string]bool {
 		_ = c.a.applySettingsPatch("", p)
 		c.refresh()
 	}
+	return nil
+}
+
+/* ---------- 自定义刮削源: names and addresses, never the tokens ---------- */
+
+// syncSourceRec is a source by its ID. They aren't among the settings:
+// v0.2.2 and older note a setting they don't know as theirs and, as it isn't
+// there at their next look, remove it on every device. Sections they don't
+// know they leave alone.
+type syncSourceRec struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	URL  string `json:"url"`
+	Off  bool   `json:"off,omitempty"`
+	Pos  int    `json:"pos"`
+}
+
+func collectScrapeSources(c *syncCtx) (map[string]localItem, bool) {
+	out := map[string]localItem{}
+	for i, s := range c.st.Settings.ScrapeSources {
+		if scrape.ValidOwnID(s.ID) {
+			out[s.ID] = localItem{V: mustJSON(syncSourceRec{Name: s.Name, Kind: s.Kind, URL: s.URL, Off: s.Off, Pos: i})}
+		}
+	}
+	return out, true
+}
+
+func applyScrapeSources(c *syncCtx, ch syncChanges) map[string]bool {
+	_ = c.a.changeSources(len(ch.Set) > 0, func(s *store.SoftwareSettings) error {
+		pos := map[string]int{}
+		var out []store.ScrapeSource
+		for i, x := range s.ScrapeSources {
+			if _, set := ch.Set[x.ID]; !set && !slices.Contains(ch.Del, x.ID) {
+				pos[x.ID] = i
+				out = append(out, x)
+			}
+		}
+		for id, raw := range ch.Set {
+			var r syncSourceRec
+			if !scrape.ValidOwnID(id) || json.Unmarshal(raw, &r) != nil || scrape.CleanOwnURL(r.URL) != r.URL {
+				continue
+			}
+			pos[id] = r.Pos
+			out = append(out, store.ScrapeSource{ID: id, Name: r.Name, Kind: r.Kind, URL: r.URL, Off: r.Off})
+		}
+		sort.Slice(out, func(i, j int) bool {
+			if pi, pj := pos[out[i].ID], pos[out[j].ID]; pi != pj {
+				return pi < pj
+			}
+			return out[i].ID < out[j].ID
+		})
+		s.ScrapeSources = out
+		return nil
+	})
+	c.refresh()
 	return nil
 }
 
@@ -1033,6 +1090,7 @@ type syncCorrectionRec struct {
 	ID      int                   `json:"id,omitempty"`
 	Season  int                   `json:"season,omitempty"`
 	Episode int                   `json:"episode,omitempty"`
+	Ref     string                `json:"ref,omitempty"` // an entry of the user's own source (scrape.Meta.Ref)
 	Custom  *syncCorrectionCustom `json:"custom,omitempty"`
 }
 
@@ -1057,7 +1115,7 @@ func correctionRec(m scrape.Meta) (syncCorrectionRec, bool) {
 	if !m.Locked || m.ID <= 0 || m.Source == "nfo" {
 		return syncCorrectionRec{}, false
 	}
-	r := syncCorrectionRec{Source: m.Source, Kind: m.Kind, ID: m.ID, Season: m.Season, Episode: m.Episode}
+	r := syncCorrectionRec{Source: m.Source, Kind: m.Kind, ID: m.ID, Season: m.Season, Episode: m.Episode, Ref: m.Ref}
 	if r.Kind != "tv" {
 		r.Season, r.Episode = 0, 0
 	}
@@ -1118,17 +1176,32 @@ func applyCorrections(c *syncCtx, ch syncChanges) map[string]bool {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	keys := make([]string, 0, len(ch.Set))
+	recs := map[string]syncCorrectionRec{}
 	for k := range ch.Set {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
 		var r syncCorrectionRec
-		if json.Unmarshal(ch.Set[k], &r) != nil {
+		if json.Unmarshal(ch.Set[k], &r) == nil {
+			recs[k] = r
+			keys = append(keys, k)
+		}
+	}
+	// The user's own sources come last: their server may be off, and must
+	// not use up the others' time.
+	sort.Slice(keys, func(i, j int) bool {
+		if oi, oj := scrape.ValidOwnID(recs[keys[i]].Source), scrape.ValidOwnID(recs[keys[j]].Source); oi != oj {
+			return oj
+		}
+		return keys[i] < keys[j]
+	})
+	down := map[string]bool{} // own sources that aren't here, or don't answer
+	for _, k := range keys {
+		r := recs[k]
+		key, ok := localKey(k)
+		if !ok || ctx.Err() != nil || down[r.Source] {
+			failed[k] = true
 			continue
 		}
-		key, ok := localKey(k)
-		if !ok || ctx.Err() != nil {
+		own := r.Custom == nil && scrape.ValidOwnID(r.Source)
+		if own && (!ms.sc.HasOwn(r.Source) || ms.sc.Remember(r.Source, r.ID, r.Ref) != nil) {
 			failed[k] = true
 			continue
 		}
@@ -1144,6 +1217,9 @@ func applyCorrections(c *syncCtx, ch syncChanges) map[string]bool {
 		}
 		if err != nil {
 			failed[k] = true
+			if own {
+				down[r.Source] = true
+			}
 			continue
 		}
 		v := ms.view(c.a, key, m)
