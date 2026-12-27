@@ -362,6 +362,9 @@ type Controller struct {
 	leveled      string // the 音量均衡 mpv has
 	levelMode    string // and the one set
 	channelMode  string // 声道 as set
+	spdif        spdifWatch
+	spdifBusy    atomic.Bool
+	restarts     int // playback-restart events so far
 	sleepAt      int64
 	sleepEnd     bool
 	aspectMode   string
@@ -953,6 +956,7 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 	c.passthrough, c.wantDevice = st.Settings.AudioPassthrough, st.Settings.AudioDevice
 	c.leveled, c.levelMode = leveled, st.Settings.AudioLeveling
 	c.channelMode = st.Settings.AudioChannels
+	c.spdif = spdifWatch{}
 	c.aspectMode = "fit"
 	c.islandBlur = false
 	c.subStyle = st.DefaultSubtitleStyle
@@ -1248,6 +1252,9 @@ func (c *Controller) loadInto(req PlayRequest) error {
 		opts = append(opts, subFileOpts(req)...)
 		opts = append(opts, imageOpts(req)...)
 	}
+	c.mu.Lock()
+	restarts := c.restarts
+	c.mu.Unlock()
 	if _, err := cc.call(3*time.Second, "loadfile", target, "replace", -1, strings.Join(opts, ",")); err != nil {
 		return err
 	}
@@ -1256,7 +1263,9 @@ func (c *Controller) loadInto(req PlayRequest) error {
 	_, _ = cc.call(time.Second, "set_property", "pause", false)
 	c.mu.Lock()
 	c.currentReq = req
-	c.snap.Loading = true
+	if c.restarts == restarts { // its first frame may be there already
+		c.snap.Loading = true
+	}
 	c.snap.Title = req.Title
 	c.snap.Path = req.Path
 	c.snap.MediaID = req.MediaID
@@ -1309,6 +1318,7 @@ func (c *Controller) startFlusher() {
 				n++
 				if n%12 == 0 {
 					go c.pollPausedCache()
+					go c.watchSpdif()
 				}
 			}
 		}
@@ -1478,6 +1488,7 @@ func (c *Controller) onEvent(m ipcLine) {
 		// The first frame is ready (file-loaded comes before it, and on a
 		// slow source the picture would stay black without the spinner).
 		c.mu.Lock()
+		c.restarts++
 		c.snap.Loading = false
 		c.dirty = true
 		menu := c.currentReq.BlurayMenu
@@ -2170,6 +2181,10 @@ func (c *Controller) selectedSubIsASS() bool {
 
 func (c *Controller) SetAudioOptions(device string, passthrough bool, delayMs int) error {
 	c.mu.Lock()
+	if passthrough != c.passthrough || device != "" && device != c.snap.AudioDevice {
+		c.spdif = spdifWatch{} // chosen anew: every format is tried again
+	}
+	codecs := spdifWithout(c.spdif.refused)
 	c.passthrough = passthrough
 	c.dirty = true
 	c.mu.Unlock()
@@ -2179,7 +2194,7 @@ func (c *Controller) SetAudioOptions(device string, passthrough bool, delayMs in
 	if passthrough {
 		c.setLevelFilter(false)
 		c.ApplyLeveling()
-		_ = c.send("set_property", "audio-spdif", spdifCodecs())
+		_ = c.send("set_property", "audio-spdif", codecs)
 	} else {
 		_ = c.send("set_property", "audio-spdif", "")
 		c.setLevelFilter(true)
