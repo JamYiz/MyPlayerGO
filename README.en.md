@@ -329,6 +329,7 @@ The full guides are in the **[documentation](https://myplayergo.whitebr1ck.com/e
 
 **Improvements & Fixes**
 - **Frozen window** Fixed the player now and then freezing with docks and other tools that show window previews (Windows)
+- **Playing over the network** Films with many embedded fonts, mostly anime, no longer take long to start
 - **Playback** Fixed films staying at Loading when audio passthrough is on and the device doesn't take the format
 - **Cloud drives / WebDAV** Fixed playback from 115 and other drives dropping to no speed; a failure now shows its reason
 - **Library** Episodes named by number alone form one show; servers with many folders are read in full; missed matches are tried again
