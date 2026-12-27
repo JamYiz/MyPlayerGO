@@ -11,7 +11,8 @@ import (
 // tagShows marks the episodes among a library scan's files with their
 // show's folder (MediaItem.ShowPath), by the rules of showEpisodes: the
 // folder above their season folders, or the one they lie in. The home shows
-// each such folder as one poster.
+// each such folder as one poster. It also marks the trailers and samples
+// kept beside a video (MediaItem.Extra), which the home leaves out.
 func tagShows(items []vfs.MediaItem) {
 	type group struct {
 		items    []int
@@ -43,18 +44,47 @@ func tagShows(items []vfs.MediaItem) {
 			}
 		}
 	}
+	source := func(m *vfs.MediaItem) string {
+		return m.ServerID + "\x00" + m.ShortcutID + "\x00" + m.LibraryPath
+	}
+	folder := func(m *vfs.MediaItem) string { return path.Clean("/" + strings.Trim(m.Dir, "/")) }
+	extra := make([]bool, len(items))
+	videos := map[string][]int{} // by folder
 	for i := range items {
 		m := &items[i]
-		if m.Dir == "" || m.HasBlurayMenu || scrape.IsExtra(path.Base(strings.ReplaceAll(m.Path, "\\", "/"))) {
+		if m.Dir == "" || m.HasBlurayMenu {
 			continue
 		}
-		guess[i] = scrape.ParsePath(m.Path)
-		key := m.ServerID + "\x00" + m.ShortcutID + "\x00" + m.LibraryPath
+		if extra[i] = scrape.IsExtra(path.Base(strings.ReplaceAll(m.Path, "\\", "/"))); !extra[i] {
+			k := source(m) + "\x00" + folder(m)
+			videos[k] = append(videos[k], i)
+		}
+	}
+	for _, is := range videos {
+		paths := make([]string, len(is))
+		for j, i := range is {
+			paths[j] = items[i].Path
+		}
+		for j, g := range scrape.ParseFolder(paths) {
+			guess[is[j]] = g
+		}
+	}
+	for i := range items {
+		m := &items[i]
+		m.Extra = false
+		if m.Dir == "" || m.HasBlurayMenu {
+			continue
+		}
+		key, dir := source(m), folder(m)
+		if extra[i] {
+			m.Extra = len(videos[key+"\x00"+dir]) > 0 ||
+				scrape.SidelineFolder(path.Base(dir)) && len(videos[key+"\x00"+path.Dir(dir)]) > 0
+			continue
+		}
 		root := "/"
 		if m.ShortcutID == "" && m.LibraryPath != "" {
 			root = path.Clean("/" + strings.Trim(m.LibraryPath, "/"))
 		}
-		dir := path.Clean("/" + strings.Trim(m.Dir, "/"))
 		if dir == root {
 			continue // loose files of the library itself
 		}

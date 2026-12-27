@@ -385,6 +385,32 @@ func guessFor(key, fileName string) Guess {
 	return ParseName(fileName)
 }
 
+// guessBeside is guessFor with the names of the other videos in the file's
+// folder, which tell some episodes from films.
+func (sc *Scraper) guessBeside(key, fileName string, since time.Time) Guess {
+	g := guessFor(key, fileName)
+	_, p, ok := strings.Cut(key, "|")
+	if !ok || p == "" || sc.Locate == nil || g.Junk || g.Episode > 0 {
+		return g
+	}
+	file, dirs := splitPath(p)
+	if len(dirs) == 0 {
+		return g
+	}
+	if n := readNumber(file, placeOf(dirs).show); n.form == formNone || n.film {
+		return g
+	}
+	dir, name, ok := sc.Locate(key)
+	if !ok || dir == nil || name == "" {
+		return g
+	}
+	es, err := sc.list(dir, since)
+	if err != nil {
+		return g
+	}
+	return parseBeside(p, indexNames(es).films())
+}
+
 // auto is Auto; force re-matches a cached key (re-scraping). A file the
 // user edited (Custom) is never touched; one matched by hand (Locked) is
 // refreshed from the same entry.
@@ -414,7 +440,7 @@ func (sc *Scraper) auto(ctx context.Context, job Job) (Meta, error) {
 			failed = tf.err
 		}
 	}
-	g := guessFor(key, fileName)
+	g := sc.guessBeside(key, fileName, since)
 	li := sc.local(key, g, since)
 
 	put := func(m Meta) (Meta, error) {

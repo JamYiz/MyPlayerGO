@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Suggest lists candidates for a file the way automatic matching sees it:
@@ -13,7 +14,7 @@ import (
 // first. It is the match picker's first search. The user's own sources are
 // asked as in automatic matching: for a number, or when nothing was found.
 func (sc *Scraper) Suggest(ctx context.Context, key, fileName string) (Guess, []Candidate, error) {
-	g := guessFor(key, fileName)
+	g := sc.guessBeside(key, fileName, time.Time{})
 	if g.Title == "" && g.AltTitle == "" {
 		return g, nil, nil
 	}

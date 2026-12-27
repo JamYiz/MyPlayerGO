@@ -455,7 +455,7 @@ func (n names) films() []string {
 	return out
 }
 
-var reExtra = regexp.MustCompile(`(?i)(?:^|[-._ ])(?:trailer|sample|teaser)\d?$|-(?:behindthescenes|deleted|deletedscene|featurette|interview|scene|short|clip|extra|other)\d?$`)
+var reExtra = regexp.MustCompile(`(?i)(?:^|[-._ ])(?:trailer|sample|teaser)\d?$|-(?:behindthescenes|deleted|deletedscene|featurette|interview|scene|short|clip|extra|other)\d?$|(?:^|[-._ (\[【（])(?:先导|正式|终极|定档)?预告片?\d{0,2}[)\]】）]?$|预告片\d{0,2}$`)
 
 // isExtra reports whether a video is named as a film's trailer, sample or
 // other extra, the way Kodi and tinyMediaManager do.

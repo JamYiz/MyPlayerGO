@@ -51,15 +51,20 @@ func showEpisodes(list lister, path string) ([]FolderEpisode, error) {
 	numbered := 0
 	// season < 0: whatever the names say.
 	add := func(l vfs.Listing, season int) {
+		var videos []vfs.Entry
+		var paths []string
 		for _, e := range l.Entries {
-			if e.Media == nil || e.Kind != "video" || scrape.IsExtra(e.Name) {
-				continue
+			if e.Media != nil && e.Kind == "video" && !scrape.IsExtra(e.Name) {
+				videos = append(videos, e)
+				paths = append(paths, e.Media.Path)
 			}
+		}
+		for i, g := range scrape.ParseFolder(paths) {
+			e := videos[i]
 			m := *e.Media
 			if m.ModTime == 0 {
 				m.ModTime = e.ModTime
 			}
-			g := scrape.ParsePath(m.Path)
 			ep := FolderEpisode{Item: m, Season: g.Season, Episode: g.Episode}
 			if season >= 0 {
 				ep.Season = season

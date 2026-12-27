@@ -73,6 +73,9 @@ type MediaItem struct {
 	Dir        string `json:"dir,omitempty"`
 	ShowPath   string `json:"showPath,omitempty"`
 	ShowSeason bool   `json:"showSeason,omitempty"`
+	// Extra: a trailer or sample kept beside a video (a library scan only);
+	// the home leaves it out.
+	Extra bool `json:"extra,omitempty"`
 	// BackdropURL is a wide image (Jellyfin/Emby backdrop) when known.
 	BackdropURL string `json:"backdropUrl,omitempty"`
 	ModTime     int64  `json:"modTime,omitempty"`
