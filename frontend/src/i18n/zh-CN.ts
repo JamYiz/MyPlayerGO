@@ -2243,7 +2243,7 @@ export const zhCN = {
       nfoOnlineLabel: '本地资料不全时联网补充',
       nfoOnlineDesc: '影片旁边有 NFO 时直接用它，不联网；打开后，缺的海报、简介和演员从网上补，已刮削过的影片重新刮削后生效',
       blurAdultLabel: '模糊成人海报',
-      blurAdultDesc: '番号影片和 JP-18+、XXX 分级的海报与剧照',
+      blurAdultDesc: '番号影片和 JP-18+、XXX 分级的影片，详情页不模糊',
       showTitleLabel: '显示刮削后的片名',
       showTitleDesc: '关闭后影片显示文件本来的名字，海报和简介照旧',
       sourcesHint: '资料来源，按顺序查找',

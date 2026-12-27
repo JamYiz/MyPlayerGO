@@ -1173,7 +1173,7 @@ export const MSPersonPage: React.FC<{ serverId: string; id: string; name: string
     p?.birthplace ?? '',
   ].filter(Boolean);
   return (
-    <div className="ms-detail relative min-h-full pb-14" style={{ padding: `8px ${PAD}px 56px` }}>
+    <div className="ms-detail ms-person-page relative min-h-full pb-14" style={{ padding: `8px ${PAD}px 56px` }}>
       <BackButton pad={0} />
       <div className="h-10" />
       <div className="mt-2 flex gap-8">
