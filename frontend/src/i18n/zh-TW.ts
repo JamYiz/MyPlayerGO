@@ -1653,6 +1653,7 @@ export const zhTW = {
       stretchHint: '填滿視窗，畫面會變形',
       original: '原始大小',
       originalHint: '一個像素對應一個像素',
+      windowSize: '視窗大小',
       forceRatio: '強制比例',
     },
     chapters: {

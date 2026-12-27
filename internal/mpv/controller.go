@@ -1807,6 +1807,23 @@ func hdrFormatOf(dovi int, transfer string, hdr10Plus bool) string {
 	}
 }
 
+// FilmSize is the film's picture in pixels as it is meant to be seen (square
+// pixels, upright), before any filter; 0 without one.
+func (c *Controller) FilmSize() (int, int) {
+	raw, err := c.conn().call(time.Second, "get_property", "video-dec-params")
+	if err != nil {
+		return 0, 0
+	}
+	var p struct{ DW, DH, Rotate int }
+	if json.Unmarshal(raw, &p) != nil {
+		return 0, 0
+	}
+	if p.Rotate%180 != 0 {
+		return p.DH, p.DW
+	}
+	return p.DW, p.DH
+}
+
 func (c *Controller) conn() *cmdConn {
 	c.mu.Lock()
 	defer c.mu.Unlock()

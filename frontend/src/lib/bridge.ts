@@ -643,6 +643,9 @@ export const desktopBridge = {
   playerPopupLayer: (mode: 'off' | 'passive' | 'interactive') => rpc<void>('PlayerPopupSet', mode, nextBlurSeq()),
   playerPopupHot: (rects: { x: number; y: number; width: number; height: number }[]) => rpc<void>('PlayerPopupHot', rects, nextBlurSeq()),
   playerGetWindowState: () => rpc<PlayerWindowState>('PlayerGetWindowState'),
+  /** 窗口大小: the percentages of the film's size that fit the screen, and the one in use (0: none). */
+  playerSizes: () => rpc<{ fit: number[]; now: number }>('PlayerSizes'),
+  playerSetSize: (percent: number) => rpc<{ fit: number[]; now: number }>('PlayerSetSize', percent),
   playerScreenshot: () => rpc<ScreenshotResult>('PlayerScreenshot'),
   playerScreenshotDir: () => rpc<string>('PlayerScreenshotDir'),
   subtitleFonts: () => rpc<{ family: string; label: string }[]>('SubtitleFonts'),

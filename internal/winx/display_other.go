@@ -13,3 +13,6 @@ func OnNetwork(string) bool { return false }
 
 // NameMediaControls is Windows-only.
 func NameMediaControls() {}
+
+// GrowWindow is Windows-only: elsewhere bounds are whole pixels.
+func GrowWindow(uintptr, int, int) {}

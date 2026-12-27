@@ -1652,6 +1652,7 @@ export const enUS = {
       stretchHint: 'Fill window without keeping aspect ratio',
       original: 'Original Size',
       originalHint: '1:1 pixel mapping',
+      windowSize: 'Window Size',
       forceRatio: 'Force Aspect Ratio',
     },
     chapters: {

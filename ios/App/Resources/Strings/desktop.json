@@ -1503,6 +1503,7 @@
 "player.aspect.stretchHint":["填满窗口，画面会变形","Fill window without keeping aspect ratio","填滿視窗，畫面會變形"],
 "player.aspect.original":["原始大小","Original Size","原始大小"],
 "player.aspect.originalHint":["一个像素对一个像素","1:1 pixel mapping","一個像素對應一個像素"],
+"player.aspect.windowSize":["窗口大小","Window Size","視窗大小"],
 "player.aspect.forceRatio":["强制比例","Force Aspect Ratio","強制比例"],
 "player.chapters.discTitle":["蓝光标题与章节","Blu-ray Titles & Chapters","藍光標題與章節"],
 "player.chapters.chaptersCount":["章节 {count}","Chapters {count}","章節 {count}"],

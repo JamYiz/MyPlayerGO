@@ -1651,6 +1651,7 @@ export const zhCN = {
       stretchHint: '填满窗口，画面会变形',
       original: '原始大小',
       originalHint: '一个像素对一个像素',
+      windowSize: '窗口大小',
       forceRatio: '强制比例',
     },
     chapters: {

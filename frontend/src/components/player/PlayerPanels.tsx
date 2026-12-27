@@ -730,6 +730,19 @@ const RATIOS = ['16:9', '4:3', '21:9', '2.39:1', '1.85:1'];
 export const AspectPanel: React.FC<{ ctl: PlayerController; maxH: number }> = ({ ctl, maxH }) => {
   const tr = useT();
   const mode = ctl.snap.aspectMode || 'fit';
+  const [sizes, setSizes] = useState<{ fit: number[]; now: number }>({ fit: [], now: 0 });
+  const sizable = ctl.kind === 'mpv' && !ctl.win.fullscreen && !ctl.snap.audio && !ctl.snap.image;
+  useEffect(() => {
+    if (!sizable) return;
+    let gone = false;
+    const ask = () => void desktopBridge.playerSizes().then((v) => !gone && setSizes(v)).catch(() => {});
+    ask();
+    window.addEventListener('resize', ask);
+    return () => {
+      gone = true;
+      window.removeEventListener('resize', ask);
+    };
+  }, [sizable, ctl.snap.path]);
   return (
     <div className="flex flex-col" style={{ maxHeight: maxH }}>
       <PanelHead title={tr('player.cards.aspect')} />
@@ -739,6 +752,19 @@ export const AspectPanel: React.FC<{ ctl: PlayerController; maxH: number }> = ({
             <ChoiceRow key={m.id} on={mode === m.id} title={m.label} meta={m.hint ? [m.hint] : undefined} onClick={() => ctl.setAspect(m.id)} />
           ))}
         </div>
+        {sizable && sizes.fit.length > 0 && (
+          <div className="px-2">
+            <div className="t-xs mb-2 font-semibold tracking-[0.03em] text-white/45">{tr('player.aspect.windowSize')}</div>
+            <Segmented<string>
+              darkSurface
+              stretch
+              size="sm"
+              value={String(sizes.now)}
+              onChange={(v) => void desktopBridge.playerSetSize(Number(v)).then(setSizes).catch(() => {})}
+              options={sizes.fit.map((p) => ({ value: String(p), label: `${p}%` }))}
+            />
+          </div>
+        )}
         <div className="px-2">
           <div className="t-xs mb-2 font-semibold tracking-[0.03em] text-white/45">{tr('player.aspect.forceRatio')}</div>
           <div className="grid grid-cols-5 gap-1">

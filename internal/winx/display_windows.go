@@ -252,3 +252,13 @@ func OnNetwork(p string) bool {
 	r, _, _ := procGetDriveTypeW.Call(uintptr(unsafe.Pointer(root)))
 	return r == 4 // DRIVE_REMOTE
 }
+
+// GrowWindow makes a window larger by so many pixels, where it is.
+func GrowWindow(hwnd uintptr, dx, dy int) {
+	var r [4]int32
+	if ok, _, _ := user32.NewProc("GetWindowRect").Call(hwnd, uintptr(unsafe.Pointer(&r[0]))); ok == 0 {
+		return
+	}
+	const noMove, noZOrder, noActivate = 0x2, 0x4, 0x10
+	procSetWindowPos.Call(hwnd, 0, 0, 0, uintptr(int(r[2]-r[0])+dx), uintptr(int(r[3]-r[1])+dy), noMove|noZOrder|noActivate)
+}

@@ -81,6 +81,7 @@ type playerShell struct {
 	// picture squashed, then snapped back. The picture is hidden over that
 	// moment instead (curtainW/H: the size mpv must report).
 	lastFS, lastMax    bool
+	sizing             bool // PlayerSetSize is at it
 	curtainOn          bool
 	curtainGen         int
 	curtainW, curtainH int32
@@ -92,7 +93,7 @@ type playerShell struct {
 func (a *AppAPI) curtainIfReshaped(host *winx.VideoHost, ow, oh int32, fs, mx bool) {
 	ps := a.playerShell()
 	ps.mu.Lock()
-	changed := fs != ps.lastFS || mx != ps.lastMax
+	changed := fs != ps.lastFS || mx != ps.lastMax || ps.sizing
 	ps.lastFS, ps.lastMax = fs, mx
 	show := ps.showVideo
 	ps.mu.Unlock()
@@ -197,8 +198,8 @@ func (a *AppAPI) ensurePlayerWindow(title string) (*mygo.Window, *winx.VideoHost
 		URL:             playerPageURL,
 		Width:           1280,
 		Height:          780,
-		MinWidth:        760,
-		MinHeight:       460,
+		MinWidth:        playerMinW,
+		MinHeight:       playerMinH,
 		TitleBarStyle:   mygo.TitleBarHidden,
 		TitleBarHeight:  playerTitleBarHeight,
 		BackgroundColor: "#0b0b0d",
