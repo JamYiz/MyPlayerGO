@@ -2,6 +2,7 @@ package vfs
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -167,9 +168,11 @@ func davStorePut(srv store.MountServer, p string, data []byte) error {
 		return davWriteStatus(code)
 	}
 	beside := code < 400
-	if beside {
-		defer func() { _, _ = davSend(srv, http.MethodDelete, tmp, nil) }() // gone already, once it was moved
-	}
+	defer func() {
+		if beside {
+			_, _ = davSend(srv, http.MethodDelete, tmp, nil) // gone already, once it was moved
+		}
+	}()
 	move := func() (int, error) {
 		return davSend(srv, "MOVE", tmp, nil, "Destination", target, "Overwrite", "T")
 	}
@@ -184,7 +187,7 @@ func davStorePut(srv store.MountServer, p string, data []byte) error {
 			return davWriteStatus(code)
 		}
 	}
-	if code, err = davSend(srv, http.MethodPut, target, data); err != nil {
+	if code, err = davPutWhole(srv, p, data); err != nil {
 		return err
 	}
 	if code < 400 {
@@ -204,13 +207,32 @@ func davStorePut(srv store.MountServer, p string, data []byte) error {
 	if code, err = move(); err == nil && code < 400 {
 		return nil
 	}
-	if code, err = davSend(srv, http.MethodPut, target, data); err != nil {
+	if code, err = davPutWhole(srv, p, data); err != nil {
 		return err
 	}
 	if code >= 400 {
 		return davWriteStatus(code)
 	}
 	return nil
+}
+
+// davPutWhole writes a file in place and reads it back: a lost connection
+// leaves a part of it there, which is written once more.
+func davPutWhole(srv store.MountServer, p string, data []byte) (code int, err error) {
+	for range 2 {
+		if code, err = davSend(srv, http.MethodPut, davItemURL(srv, p), data); err == nil && code >= 400 {
+			return code, nil
+		}
+		if got, gerr := davStoreGet(srv, p); gerr == nil && bytes.Equal(got, data) {
+			return http.StatusOK, nil
+		} else if err == nil && gerr != nil {
+			return code, nil // taken, but not to be read yet: some drives need a moment
+		}
+	}
+	if err == nil {
+		err = userErr(i18n.T("vfs.err.internalError"), errors.New("the file was not stored whole"))
+	}
+	return code, err
 }
 
 func davStoreDelete(srv store.MountServer, p string) error {

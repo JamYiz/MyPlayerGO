@@ -1,9 +1,11 @@
 package service
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"log"
 	"maps"
 	"net/http"
 	"os"
@@ -306,14 +308,24 @@ func (a *AppAPI) syncAccountLocked(s *accountSync, prof store.LocalProfile) (res
 	joined := file != "" && (linked || !syncedBefore(prof))
 
 	var remote accountDoc
-	var legacyRaw []byte
+	var legacyRaw, written []byte
 	if file != "" {
 		raw, err := fs.Get(file)
 		if err != nil && !errors.Is(err, vfs.ErrFileNotFound) {
 			return res, "", nil, err
 		}
 		if err == nil {
-			if json.Unmarshal(raw, &remote) != nil || remote.Format != accountFormat {
+			if json.Unmarshal(raw, &remote) != nil {
+				remote = accountDoc{}
+				if raw, err = s.mended(fs, file); err != nil {
+					return res, "", nil, err
+				}
+				_ = json.Unmarshal(raw, &remote)
+				written = nil // it has to be written again
+			} else {
+				written = raw
+			}
+			if remote.Format != accountFormat {
 				return res, "", nil, errors.New(i18n.T("svc.err.syncFileBad", file))
 			}
 			if remote.Version > accountVersion {
@@ -426,7 +438,7 @@ func (a *AppAPI) syncAccountLocked(s *accountSync, prof store.LocalProfile) (res
 	}
 	doc := accountDoc{Format: accountFormat, Version: accountVersion, ID: id, Username: username, UpdatedAt: now, Profile: mp, Sections: merged, Logins: plan.header}
 	newFile := accountFileName(username, id)
-	if file != newFile || remote.Username != username || !sameSections(doc, remote) {
+	if file != newFile || written == nil || remote.Username != username || !sameSections(doc, remote) {
 		out, err := json.Marshal(doc)
 		if err != nil {
 			return res, id, prec, err
@@ -434,10 +446,12 @@ func (a *AppAPI) syncAccountLocked(s *accountSync, prof store.LocalProfile) (res
 		if err := fs.Put(newFile, out); err != nil {
 			return res, id, prec, err
 		}
+		written = out
 		if file != "" && file != newFile {
 			_ = fs.Delete(file)
 		}
 	}
+	s.keepLast(written)
 	if legacyRaw != nil {
 		if err := fs.Put(legacyMigratedFile, legacyRaw); err == nil {
 			_ = fs.Delete(legacySyncFile)
@@ -457,6 +471,47 @@ func (a *AppAPI) syncAccountLocked(s *accountSync, prof store.LocalProfile) (res
 	res.loginSync, res.loginRemote = plan.keys != nil, plan.header != nil
 	res.username = username
 	return res, id, prec, nil
+}
+
+// lastFile is this PC's copy of the account's file as it was last seen whole.
+func (s *accountSync) lastFile() string { return filepath.Join(filepath.Dir(s.path), "last.json") }
+
+func (s *accountSync) keepLast(raw []byte) {
+	if len(raw) == 0 {
+		return
+	}
+	if old, err := os.ReadFile(s.lastFile()); err == nil && bytes.Equal(old, raw) {
+		return
+	}
+	tmp := s.lastFile() + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err == nil {
+		_ = os.Rename(tmp, s.lastFile())
+	}
+}
+
+// brokenAgain is how long a file that can't be read gets: another device may
+// be writing it right now.
+var brokenAgain = 4 * time.Second
+
+// mended is the account's file when what lies there is only a part of it, as
+// after a connection lost while it was written in place: read once more, else
+// the copy kept here. What other devices changed since then they bring back
+// themselves, from their own records.
+func (s *accountSync) mended(fs vfs.FileStore, file string) ([]byte, error) {
+	time.Sleep(brokenAgain)
+	var d accountDoc
+	if raw, err := fs.Get(file); err != nil && !errors.Is(err, vfs.ErrFileNotFound) {
+		return nil, err
+	} else if err == nil && json.Unmarshal(raw, &d) == nil {
+		return raw, nil
+	}
+	raw, err := os.ReadFile(s.lastFile())
+	d = accountDoc{}
+	if err != nil || json.Unmarshal(raw, &d) != nil || accountFileName(d.Username, d.ID) != file {
+		return nil, errors.New(i18n.T("svc.err.syncFileBad", file))
+	}
+	log.Printf("account sync: %s is damaged, written again from the last good copy", file)
+	return raw, nil
 }
 
 // scanLocked notes this PC's changes in the ledger and returns its items

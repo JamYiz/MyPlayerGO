@@ -26,15 +26,19 @@ func TestDavStorePutRefusals(t *testing.T) {
 		"500 for any move":           {func(m, _ string, _ bool) int { return map[bool]int{true: 500}[m == "MOVE"] }, false},
 		"no move":                    {func(m, _ string, _ bool) int { return map[bool]int{true: 405}[m == "MOVE"] }, false},
 		"no names with a dot":        {func(m, p string, _ bool) int { return map[bool]int{true: 500}[m == "PUT" && dot(p)] }, false},
-		"nothing onto a file":        {func(m, p string, there bool) int { return map[bool]int{true: 500}[m != "DELETE" && !dot(p) && there] }, false},
+		"nothing onto a file": {func(m, p string, there bool) int {
+			return map[bool]int{true: 500}[(m == "PUT" || m == "MOVE") && !dot(p) && there]
+		}, false},
 		"no moves, nothing onto a file": {func(m, p string, there bool) int {
 			return map[bool]int{true: 500}[m == "MOVE" || m == "PUT" && !dot(p) && there]
 		}, false},
-		"read only": {func(m, _ string, _ bool) int { return 403 }, true},
-		"full":      {func(m, _ string, _ bool) int { return map[bool]int{true: 507}[m == "PUT"] }, true},
+		"half of it the first time": {func(m, _ string, _ bool) int { return map[bool]int{true: 500}[m == "MOVE"] }, false},
+		"read only":                 {func(m, _ string, _ bool) int { return map[bool]int{true: 403}[m != "GET"] }, true},
+		"full":                      {func(m, _ string, _ bool) int { return map[bool]int{true: 507}[m == "PUT"] }, true},
 	} {
 		var mu sync.Mutex
 		files := map[string]string{"/dav/sync/a.json": "old"}
+		half := strings.HasPrefix(name, "half")
 		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			mu.Lock()
 			defer mu.Unlock()
@@ -49,8 +53,18 @@ func TestDavStorePutRefusals(t *testing.T) {
 				return
 			}
 			switch r.Method {
+			case "GET":
+				if !there {
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				_, _ = io.WriteString(w, files[to])
+				return
 			case "PUT":
 				b, _ := io.ReadAll(r.Body)
+				if half && !dot(to) {
+					half, b = false, b[:1]
+				}
 				files[to] = string(b)
 			case "MOVE":
 				files[to] = files[r.URL.Path]
