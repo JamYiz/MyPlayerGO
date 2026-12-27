@@ -27,10 +27,8 @@ func ipcAddress(kind string, id int64) (string, func()) {
 	return p, func() { _ = os.Remove(p) }
 }
 
-// lendVulkan and exitCode are Windows-only.
+// lendVulkan is Windows-only.
 func lendVulkan(string) {}
-
-func exitCode(*os.Process) (uint32, bool) { return 0, false }
 
 func dialIPC(path string, timeout time.Duration) (io.ReadWriteCloser, error) {
 	deadline := time.Now().Add(timeout)
