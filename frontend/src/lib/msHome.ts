@@ -113,6 +113,21 @@ async function refreshContinue(id: string): Promise<void> {
   if (h && loads.get(id) === was) put(id, { ...h, ...rows });
 }
 
+const marking = new Map<string, number>();
+
+/** An item is being marked as watched or not: watched, it leaves the rows that
+ * go on with it at once; the server's own rows (a next episode) follow. */
+export function continueMarked(id: string, item: string, played: boolean, sent: Promise<unknown>) {
+  const h = homes.get(id);
+  if (h && played) put(id, { ...h, resume: h.resume.filter((it) => it.id !== item), nextUp: h.nextUp.filter((it) => it.id !== item) });
+  // Several marked together ask once.
+  const again = () => {
+    window.clearTimeout(marking.get(id));
+    marking.set(id, window.setTimeout(() => void refreshContinue(id).catch(() => {}), 400));
+  };
+  sent.then(again, again);
+}
+
 /** How long the server gets to take in the report of what was played. */
 export const REPORT_MS = 1200;
 

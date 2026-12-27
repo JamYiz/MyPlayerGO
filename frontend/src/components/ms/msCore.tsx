@@ -1,6 +1,7 @@
 import { playerRunning, toPlaylistItem } from '../../lib/playlist';
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useApp } from '../../context/AppStore';
+import { continueMarked } from '../../lib/msHome';
 import { desktopBridge, errorMessage } from '../../lib/bridge';
 import { useBack } from '../../lib/back';
 import { mainScroll, onForget, takePlace, toPlace, useChanged, type Place } from '../../lib/pages';
@@ -313,7 +314,9 @@ export function useMSActions() {
   const setPlayed = useCallback(
     (item: MSItem, played: boolean) => {
       setMSOverride(item.serverId, item.id, { played, ...(played ? { positionSec: 0 } : {}) });
-      desktopBridge.msSetPlayed(item.serverId, item.id, played).catch((e) => {
+      const sent = desktopBridge.msSetPlayed(item.serverId, item.id, played);
+      continueMarked(item.serverId, item.id, played, sent);
+      sent.catch((e) => {
         setMSOverride(item.serverId, item.id, { played: !played });
         showToast(errorMessage(e));
       });

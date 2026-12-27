@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useApp } from '../context/AppStore';
 import { desktopBridge, errorMessage } from '../lib/bridge';
+import { continueMarked } from '../lib/msHome';
 import type { MediaItem } from '../types/app';
 import { msOverride, setMSOverride, useMSOverridesVersion } from './ms/msCore';
 
@@ -33,7 +34,9 @@ export function useWatchedMarks() {
       if (!it.remoteId) continue;
       const { serverId, remoteId } = it;
       setMSOverride(serverId, remoteId, { played: on, ...(on ? { positionSec: 0 } : {}) });
-      desktopBridge.msSetPlayed(serverId, remoteId, on).catch((e) => {
+      const sent = desktopBridge.msSetPlayed(serverId, remoteId, on);
+      continueMarked(serverId, remoteId, on, sent);
+      sent.catch((e) => {
         setMSOverride(serverId, remoteId, { played: !on });
         showToast(errorMessage(e));
       });
