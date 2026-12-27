@@ -115,6 +115,7 @@ func (a *AppAPI) meta() *metaService {
 		sc.OnUpdate = func(key string, m scrape.Meta) {
 			v := ms.view(a, key, m)
 			MetaEvent.Broadcast(MetaChange{Key: key, Meta: &v})
+			a.traktMatched(key, m)
 		}
 		sc.OnStatus = func(s scrape.Status) { ScrapeEvent.Broadcast(s) }
 		sc.OnDrop = func(key string) { MetaEvent.Broadcast(MetaChange{Key: key}) }

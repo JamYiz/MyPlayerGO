@@ -180,7 +180,11 @@ func (a *AppAPI) MSSetPlayed(serverID, id string, played bool) error {
 	if err != nil {
 		return err
 	}
-	return vfs.MediaServerSetPlayed(srv, id, played)
+	if err := vfs.MediaServerSetPlayed(srv, id, played); err != nil {
+		return err
+	}
+	go a.traktMarkServer(srv, id, played)
+	return nil
 }
 
 // MSSetFavorite adds an item to the server's favourites or removes it.

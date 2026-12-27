@@ -43,7 +43,7 @@ import type {
   MSUser, MSViewCount,
   PlexAccount,
   PlexPin,
-  PlexServer,
+  TraktState, PlexServer,
   PluginInfo,
   PluginPick,
   ProbeResult,
@@ -468,6 +468,12 @@ export const desktopBridge = {
   plexSignInStart: () => rpc<PlexPin>('PlexSignInStart'),
   plexSignInCheck: (id: number) => rpc<PlexAccount>('PlexSignInCheck', id),
   plexServers: (token: string) => rpc<PlexServer[]>('PlexServers', token),
+  // Trakt
+  traktState: () => rpc<TraktState>('TraktState'),
+  traktSignIn: () => rpc<TraktState>('TraktSignIn'),
+  traktSignInCancel: () => rpc<void>('TraktSignInCancel'),
+  traktSignOut: () => rpc<void>('TraktSignOut'),
+  traktSyncNow: () => rpc<TraktState>('TraktSyncNow'),
   openExternal: (url: string) => rpc<void>('OpenExternal', url),
   // Scraping
   metaLookup: (reqs: { key: string; name: string }[]) => rpc<Record<string, MetaView>>('MetaLookup', reqs),

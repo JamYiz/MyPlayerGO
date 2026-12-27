@@ -517,6 +517,21 @@ export interface DriveFormInfo {
   tokenUrl?: string;
 }
 
+/** The Trakt sign-in, and how syncing with it goes. */
+export interface TraktState {
+  /** '' while nobody is signed in. */
+  user: string;
+  /** The sign-in no longer holds. */
+  lost?: boolean;
+  syncing?: boolean;
+  /** Unix ms. */
+  synced?: number;
+  error?: string;
+  /** While signing in: the code to confirm on url. */
+  code?: string;
+  url?: string;
+}
+
 /** A Plex sign-in in progress: the user confirms the code on authUrl. */
 export interface PlexPin {
   id: number;

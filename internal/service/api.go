@@ -98,14 +98,17 @@ func NewAppAPI(st *store.Manager, fi *fonts.Indexer, gw *vfs.Gateway, mc *mpv.Co
 		api.dropTempSubs()
 		go dropServerSubs()
 		api.dropExtLeftovers()
+		api.startTrakt()
 	}
 	mc.OnState = api.onMpvState
 	mc.OnExit = func(lastTime, dur float64, req mpv.PlayRequest) {
 		api.recordHistory(req, lastTime, dur, true)
+		api.traktEnded(req, lastTime, dur)
 		api.downloadsObserve(mpv.LiveSnapshot{}) // playback over: downloads carry on
 	}
 	mc.OnFileEnded = func(lastTime, dur float64, req mpv.PlayRequest, _ string) {
 		api.recordHistory(req, lastTime, dur, true)
+		api.traktEnded(req, lastTime, dur)
 	}
 	vfs.HostKeyLearned = api.rememberHostKey
 	mc.OnOSD = api.onMpvOSD
@@ -886,6 +889,7 @@ func (a *AppAPI) SaveHistory(entries []store.HistoryEntry) error {
 func (a *AppAPI) SetWatched(items []store.WatchedItem, on bool) error {
 	err := a.store.Update(func(st *store.State) { st.SetWatched(items, on) })
 	broadcastHistory(a, a.store.Snapshot().History)
+	go a.traktMarkFiles(items, on)
 	return err
 }
 
