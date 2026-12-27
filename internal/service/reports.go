@@ -36,17 +36,25 @@ func (a *AppAPI) reportPosition(srv store.MountServer, item string, pos float64,
 	if stopped {
 		ps.told.stopAgain()
 	}
-	state := vfs.PlayProgress
-	if ps.told.paused {
-		state = vfs.PlayPaused
-	}
+	path := ps.told.path
 	ps.mu.Unlock()
-	if stopped {
-		state = vfs.PlayStopped
-	}
 	go func() {
 		ps.told.sending.Lock()
 		defer ps.told.sending.Unlock()
+		// What holds now, not when it began to wait: a pause, the end or
+		// another film may have been told since.
+		ps.mu.Lock()
+		paused, late := ps.told.paused, ps.told.over || ps.told.path != path
+		ps.mu.Unlock()
+		state := vfs.PlayProgress
+		switch {
+		case stopped:
+			state = vfs.PlayStopped
+		case late:
+			return
+		case paused:
+			state = vfs.PlayPaused
+		}
 		logReport(vfs.ReportPlayback(srv, item, pos, state))
 	}()
 }
