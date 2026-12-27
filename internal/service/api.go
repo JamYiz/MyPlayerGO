@@ -517,7 +517,7 @@ func (a *AppAPI) BrowseServer(serverID, _ string) ([]vfs.MediaItem, error) {
 	if items == nil {
 		items = []vfs.MediaItem{}
 	}
-	tagShows(items)
+	a.tagScan(items)
 	if len(gaps) == 0 && srv.Protocol == "WebDAV" {
 		a.keepScan(srv, items)
 	}
@@ -631,7 +631,7 @@ func (a *AppAPI) ScanFolder(folderPath, shortcutID string) ([]vfs.MediaItem, err
 	if err != nil {
 		return []vfs.MediaItem{}, err
 	}
-	tagShows(items)
+	a.tagScan(items)
 	return items, nil
 }
 
@@ -680,7 +680,7 @@ func (a *AppAPI) scanSources(byUser bool) []vfs.MediaItem {
 	for _, r := range results {
 		all = append(all, r...)
 	}
-	tagShows(all)
+	a.tagScan(all)
 	if all == nil {
 		all = []vfs.MediaItem{}
 	}

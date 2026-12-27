@@ -12,8 +12,9 @@ import (
 // show's folder (MediaItem.ShowPath), by the rules of showEpisodes: the
 // folder above their season folders, or the one they lie in. The home shows
 // each such folder as one poster. It also marks the trailers and samples
-// kept beside a video (MediaItem.Extra), which the home leaves out.
-func tagShows(items []vfs.MediaItem) {
+// kept beside a video (MediaItem.Extra), which the home leaves out. It returns
+// the places of the files that are episodes by their names.
+func tagShows(items []vfs.MediaItem) (episodes []int) {
 	type group struct {
 		items    []int
 		numbered int
@@ -107,6 +108,36 @@ func tagShows(items []vfs.MediaItem) {
 		dir := k[strings.LastIndex(k, "\x00")+1:]
 		for _, i := range g.items {
 			items[i].ShowPath, items[i].ShowSeason = dir, g.season
+			if guess[i].Kind == "tv" && guess[i].Episode > 0 {
+				episodes = append(episodes, i)
+			}
 		}
 	}
+	return episodes
+}
+
+// tagScan is tagShows for a scan's files. Episodes that were matched as films,
+// when their names said less to us, are matched again.
+func (a *AppAPI) tagScan(items []vfs.MediaItem) {
+	eps := tagShows(items)
+	if len(eps) == 0 || !a.scrapeOn() || !a.store.Snapshot().Settings.ScrapeAuto {
+		return
+	}
+	ms := a.meta()
+	var jobs []scrape.Job
+	for _, i := range eps {
+		key := items[i].ServerID + "|" + items[i].Path
+		if m, ok := ms.store.Get(key); ok && wasFilm(m) {
+			jobs = append(jobs, scrape.Job{Key: key, Name: path.Base(strings.ReplaceAll(items[i].Path, "\\", "/")), Force: true})
+		}
+	}
+	if len(jobs) > 0 {
+		ms.sc.Add(jobs)
+	}
+}
+
+// wasFilm: a match made by itself, as a film. What the user chose, wrote or
+// has next to the file stays.
+func wasFilm(m scrape.Meta) bool {
+	return m.Kind == "movie" && !m.Locked && !m.Custom && m.Source != "nfo" && m.Source != "local" && m.Source != "custom"
 }
