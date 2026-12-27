@@ -334,7 +334,7 @@ The full guides are in the **[documentation](https://myplayergo.whitebr1ck.com/e
 - **Cloud drives / WebDAV** Fixed playback from 115 and other drives dropping to no speed; a failure now shows its reason
 - **Library** Episodes named by number alone form one show; servers with many folders are read in full; missed matches are tried again
 - **Player settings** Fixed settings changed in the player, such as the danmaku server, being lost
-- **Cloud sync** Works with more WebDAV servers; a damaged sync file is repaired; older versions no longer clear newer settings
+- **Cloud sync** Works with more WebDAV servers; a damaged sync file is repaired
 - **Show at the edges only** Seeking and pausing no longer bring up the controls
 - **Continue watching** A title marked as watched leaves at once
 - **Linux** Fixed misshapen title bar buttons with some themes
