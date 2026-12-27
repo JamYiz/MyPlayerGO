@@ -1451,6 +1451,8 @@ export const zhTW = {
     titlesAndChapters: '標題與章節',
     screenshot: '截圖',
     exitFullscreen: '結束全螢幕',
+    windowMinimize: '最小化',
+    windowClose: '關閉',
     fullscreen: '全螢幕',
     cannotPlay: '無法播放',
     discHandoffLoading: '正在切換到完整畫質播放，杜比視界與字幕由播放器處理',

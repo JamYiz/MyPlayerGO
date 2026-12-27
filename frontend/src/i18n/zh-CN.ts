@@ -1449,6 +1449,8 @@ export const zhCN = {
     titlesAndChapters: '标题与章节',
     screenshot: '截图',
     exitFullscreen: '退出全屏',
+    windowMinimize: '最小化',
+    windowClose: '关闭',
     fullscreen: '全屏',
     cannotPlay: '无法播放',
     discHandoffLoading: '正在切换到完整画质播放，杜比视界与字幕交给播放器',

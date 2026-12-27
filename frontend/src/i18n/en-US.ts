@@ -1450,6 +1450,8 @@ export const enUS = {
     titlesAndChapters: 'Titles & Chapters',
     screenshot: 'Screenshot',
     exitFullscreen: 'Exit Full Screen',
+    windowMinimize: 'Minimize',
+    windowClose: 'Close',
     fullscreen: 'Full Screen',
     cannotPlay: 'Unable to Play',
     discHandoffLoading: 'Switching to direct playback with Dolby Vision & player subtitles',

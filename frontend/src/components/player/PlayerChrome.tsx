@@ -1280,6 +1280,14 @@ export const PlayerChrome: React.FC<{
           {titleBlock}
         </div>
       )}
+      {/* The window's buttons, as its bar has them. A Mac shows its own. */}
+      {!isMacOS() && (
+        <div className={`pod glass ml-auto shrink-0 ${chromeShown && !transitioning ? 'pointer-events-auto' : ''}`} {...hover}>
+          <IconButton icon="minus" label={tr('player.windowMinimize')} tipSide="bottom" onClick={() => ctl.windowAction('minimize')} />
+          <IconButton icon="minimize" label={tr('player.exitFullscreen')} tipSide="bottom" onClick={() => ctl.windowAction('exit-fullscreen')} />
+          <IconButton icon="x" label={tr('player.windowClose')} tipSide="bottom" onClick={() => ctl.windowAction('close')} />
+        </div>
+      )}
     </div>
   ) : (
     <div

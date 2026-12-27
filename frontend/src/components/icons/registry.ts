@@ -385,6 +385,7 @@ import SLogOut from 'kubai-icons-react/icons/log-out';
 import DLogOut from 'kubai-icons-react/duotone/icons/log-out';
 import LLogOut from 'kubai-icons-react/line/icons/log-out';
 import LX from 'kubai-icons-react/line/icons/x';
+import LMinus from 'kubai-icons-react/line/icons/minus';
 import LCheck from 'kubai-icons-react/line/icons/check';
 import DVolumeX from 'kubai-icons-react/duotone/icons/volume-x';
 import LVolumeX from 'kubai-icons-react/line/icons/volume-x';
@@ -537,6 +538,7 @@ export const KUBAI = {
   'inbox': { s: SInbox, d: DInbox, l: LInbox },
   'log-out': { s: SLogOut, d: DLogOut, l: LLogOut },
   'x': { s: null, d: null, l: LX },
+  'minus': { s: null, d: null, l: LMinus },
   'check': { s: null, d: null, l: LCheck },
   'volume-x': { s: null, d: DVolumeX, l: LVolumeX },
   'volume-1': { s: null, d: DVolume1, l: LVolume1 },
