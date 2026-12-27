@@ -21,7 +21,7 @@ var resetScopes = map[string][]string{
 		"seekForwardSec", "seekBackSec", "seekShortSec", "seekLongSec", "keyframeSeek",
 		"skipAutoIntro", "skipAutoOutro", "skipNext",
 		"hwdecMode", "rememberProgress", "hideHdrSplash", "ticketPromptOff", "multiInstance", "endAction", "autoNext", "musicEnd", "musicShuffle", "musicRepeat", "musicStyle", "lyricsOff", "lyricsOnlineOff", "pictureDisplayOff", "scrubPreview", "showNetSpeed", "fullscreenHideChrome",
-		"subFindOff", "danmakuOff", "danmaku", "audioLeveling", "playerVolume", "audioDevice", "audioDeviceName", "audioPassthrough", "audioChannels",
+		"subFindOff", "danmakuOff", "danmaku", "audioLeveling", "playerVolume", "audioDevice", "audioDeviceName", "audioPassthrough", "audioChannels", "rememberSpeed", "playerSpeed",
 		"screenshotButton", "screenshotMode", "screenshotFolder", "screenshotCopy", "screenshotFormat",
 	},
 	"fonts": {"fallbackFont"},

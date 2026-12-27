@@ -2048,6 +2048,8 @@ export const zhCN = {
       hwdecCompat: '兼容',
       rememberProgressLabel: '记住播放进度',
       rememberProgressDesc: '下次从上次停下的位置继续',
+      rememberSpeedLabel: '记住播放速度',
+      rememberSpeedDesc: '下一部影片沿用上次的速度，音乐和直播除外',
       hdrSplashLabel: '显示 HDR 格式标牌',
       hdrSplashDesc: 'HDR 影片开始时在右上角显示杜比视界、HDR10+ 等标志；SDR 输出时不显示',
       multiInstanceLabel: '允许同时打开多个播放器',

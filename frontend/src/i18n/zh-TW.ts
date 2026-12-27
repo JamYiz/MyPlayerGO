@@ -2050,6 +2050,8 @@ export const zhTW = {
       hwdecCompat: '相容',
       rememberProgressLabel: '記住播放進度',
       rememberProgressDesc: '下次從上次停下的位置繼續',
+      rememberSpeedLabel: '記住播放速度',
+      rememberSpeedDesc: '下一部影片沿用上次的速度，音樂和直播除外',
       hdrSplashLabel: '顯示 HDR 格式標誌',
       hdrSplashDesc: 'HDR 影片開始時在右上角顯示杜比視界、HDR10+ 等標誌；SDR 輸出時不顯示',
       multiInstanceLabel: '允許同時開啟多個播放器',

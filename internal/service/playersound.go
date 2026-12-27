@@ -39,6 +39,39 @@ func (a *AppAPI) rememberVolume(vol float64) {
 	})
 }
 
+var speedSaver struct {
+	sync.Mutex
+	t *time.Timer
+}
+
+// rememberSpeed keeps the speed for the next films, as the volume above, while
+// 记住播放速度 is on. That of music and live TV isn't kept.
+func (a *AppAPI) rememberSpeed(speed float64) {
+	speedSaver.Lock()
+	defer speedSaver.Unlock()
+	if speedSaver.t != nil {
+		speedSaver.t.Stop()
+	}
+	if !mpv.SpeedKept(a.mpv.CurrentRequest()) {
+		return
+	}
+	speedSaver.t = time.AfterFunc(volumeSaveAfter, func() {
+		if s := a.store.Snapshot().Settings; s.RememberSpeed && s.PlayerSpeed != speed {
+			_ = a.store.Update(func(st *store.State) { st.Settings.PlayerSpeed = speed })
+			a.playerSetting()
+		}
+	})
+}
+
+// speedNow is the speed of the film playing (0 without one): what 记住播放速度
+// begins with when it is switched on.
+func (a *AppAPI) speedNow() float64 {
+	if !a.mpv.IsRunning() || !mpv.SpeedKept(a.mpv.CurrentRequest()) {
+		return 0
+	}
+	return a.mpv.Snapshot().Speed
+}
+
 // MpvSetLeveling changes 音量均衡: "", "on" or "strong".
 func (a *AppAPI) MpvSetLeveling(mode string) error {
 	if !mpv.IsLeveling(mode) {

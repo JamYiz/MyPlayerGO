@@ -761,6 +761,7 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 		"--cache=yes",
 		"--volume-max=150",
 		fmt.Sprintf("--volume=%d", startVolume(st.Settings)),
+		fmt.Sprintf("--speed=%g", startSpeed(st.Settings, req)),
 		// A music file's cover is drawn by the player page (on the
 		// turntable), not decoded by mpv as a still picture.
 		"--audio-display=no",
@@ -990,7 +991,7 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 		Volume:         float64(startVolume(st.Settings)),
 		LoopA:          -1,
 		LoopB:          -1,
-		Speed:          1,
+		Speed:          startSpeed(st.Settings, req),
 		HasBlurayMenu:  req.HasBlurayMenu,
 		DiscMenuMode:   req.BlurayMenu,
 		DiscMenuActive: false,
@@ -1251,6 +1252,11 @@ func (c *Controller) loadInto(req PlayRequest) error {
 		opts = append(opts, headerOpts(req)...)
 		opts = append(opts, subFileOpts(req)...)
 		opts = append(opts, imageOpts(req)...)
+	}
+	if c.store != nil {
+		if v, ok := nextSpeed(c.store.Snapshot().Settings, prev, req); ok {
+			_, _ = cc.call(time.Second, "set_property", "speed", v)
+		}
 	}
 	c.mu.Lock()
 	restarts := c.restarts

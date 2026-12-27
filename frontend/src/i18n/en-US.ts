@@ -2049,6 +2049,8 @@ export const enUS = {
       hwdecCompat: 'Compatible',
       rememberProgressLabel: 'Remember Progress',
       rememberProgressDesc: 'Resume from where you left off',
+      rememberSpeedLabel: 'Remember Speed',
+      rememberSpeedDesc: 'Play the next films at the last speed, not music or live TV',
       hdrSplashLabel: 'Show HDR Format Badge',
       hdrSplashDesc: 'Briefly displays Dolby Vision, HDR10+, etc. when HDR playback starts (hidden on SDR output)',
       multiInstanceLabel: 'Allow Multiple Players',

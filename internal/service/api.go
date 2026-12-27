@@ -192,6 +192,9 @@ func (a *AppAPI) SaveSettings(s store.SoftwareSettings) error {
 	}
 	err := a.store.Update(func(st *store.State) {
 		s.KeepPlayerOwn(st.Settings)
+		if s.RememberSpeed && !st.Settings.RememberSpeed {
+			s.PlayerSpeed = a.speedNow()
+		}
 		st.Settings = s
 	})
 	useSettings(s)
@@ -1021,8 +1024,11 @@ func (a *AppAPI) MpvSetVolume(vol float64, muted bool) error {
 	a.rememberVolume(vol)
 	return a.mpv.SetVolume(vol, muted)
 }
-func (a *AppAPI) MpvSetSpeed(speed float64) error { return a.mpv.SetSpeed(speed) }
-func (a *AppAPI) MpvFrameStep(back bool) error    { return a.mpv.FrameStep(back) }
+func (a *AppAPI) MpvSetSpeed(speed float64) error {
+	a.rememberSpeed(speed)
+	return a.mpv.SetSpeed(speed)
+}
+func (a *AppAPI) MpvFrameStep(back bool) error { return a.mpv.FrameStep(back) }
 
 // MpvSetTrack is the player's: a subtitle picked there is remembered
 // (subchoice.go).

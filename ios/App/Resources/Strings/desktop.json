@@ -1863,6 +1863,8 @@
 "settings.playback.hwdecCompat":["兼容","Compatible","相容"],
 "settings.playback.rememberProgressLabel":["记住播放进度","Remember Progress","記住播放進度"],
 "settings.playback.rememberProgressDesc":["下次从上次停下的位置继续","Resume from where you left off","下次從上次停下的位置繼續"],
+"settings.playback.rememberSpeedLabel":["记住播放速度","Remember Speed","記住播放速度"],
+"settings.playback.rememberSpeedDesc":["下一部影片沿用上次的速度，音乐和直播除外","Play the next films at the last speed, not music or live TV","下一部影片沿用上次的速度，音樂和直播除外"],
 "settings.playback.hdrSplashLabel":["显示 HDR 格式标牌","Show HDR Format Badge","顯示 HDR 格式標誌"],
 "settings.playback.hdrSplashDesc":["HDR 影片开始时在右上角显示杜比视界、HDR10+ 等标志；SDR 输出时不显示","Briefly displays Dolby Vision, HDR10+, etc. when HDR playback starts (hidden on SDR output)","HDR 影片開始時在右上角顯示杜比視界、HDR10+ 等標誌；SDR 輸出時不顯示"],
 "settings.playback.multiInstanceLabel":["允许同时打开多个播放器","Allow Multiple Players","允許同時開啟多個播放器"],
