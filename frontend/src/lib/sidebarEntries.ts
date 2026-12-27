@@ -9,6 +9,7 @@ export const SIDEBAR_ENTRIES: { id: SidebarEntry; labelKey: MessageKey; icon: Ic
   { id: 'history', labelKey: 'nav.history', icon: 'history' },
   { id: 'favorites', labelKey: 'nav.favorites', icon: 'heart' },
   { id: 'downloads', labelKey: 'nav.downloads', icon: 'download' },
+  { id: 'calendar', labelKey: 'nav.calendar', icon: 'calendar' },
   { id: 'iptv', labelKey: 'iptv.nav', icon: 'tv' },
 ];
 

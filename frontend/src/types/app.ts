@@ -7,6 +7,7 @@ export type MainNavId = 'home'
   | 'favorites'
   | 'downloads'
   | 'iptv'
+  | 'calendar'
   | 'search'
   | 'settings'
   | `server:${string}`
@@ -1232,7 +1233,7 @@ export type FullscreenHide = 'never' | '1' | '2' | '3' | '5' | 'edge';
 /** welcome: a launch page; library: your own shelves; media: media servers first. */
 export type HomeStyle = 'welcome' | 'library' | 'media';
 /** The sidebar's own entries (lib/sidebarEntries.ts). */
-export type SidebarEntry = 'home' | 'servers' | 'history' | 'favorites' | 'downloads' | 'iptv';
+export type SidebarEntry = 'home' | 'servers' | 'history' | 'favorites' | 'downloads' | 'calendar' | 'iptv';
 
 export type DrawerTabId = 'subtitle' | 'audio' | 'hdr-map' | 'hdr-analysis' | 'chapters';
 

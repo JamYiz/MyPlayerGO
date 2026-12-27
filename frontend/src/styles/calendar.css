@@ -1,0 +1,102 @@
+/* 日历: the big picture with the week in it, and the day's posters. */
+
+.cal-hero { height: min(62vh, 600px); min-height: 470px; }
+.cal-hero::after {
+  /* The week lies on the picture: the foot is darker than the home's. */
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 46%;
+  background: linear-gradient(0deg, rgba(8, 9, 11, 0.5), rgba(8, 9, 11, 0));
+  pointer-events: none;
+}
+.cal-cover { transform: scale(1.25); filter: blur(36px) saturate(1.25); opacity: 0.72; }
+.cal-date { animation: hero-copy-in 520ms var(--ease-out) both; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.4); }
+.cal-date b { font-size: 46px; line-height: 1; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+
+/* The week: seven panes of glass, a white one gliding under the chosen day. */
+.cal-week {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding: 5px;
+  border-radius: 18px;
+  background: rgba(12, 13, 16, 0.42);
+  backdrop-filter: blur(22px) saturate(1.3);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.16);
+}
+.cal-glide {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 5px;
+  width: calc((100% - 10px) / 7);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.94);
+  transform: translateX(calc(100% * var(--day)));
+  transition: transform 420ms var(--ease-spring);
+}
+.cal-day {
+  position: relative;
+  display: flex;
+  height: 62px;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px 0 14px;
+  border-radius: 13px;
+  color: rgba(255, 255, 255, 0.92);
+  text-align: left;
+  transition: color 260ms var(--ease-out), background-color var(--dur-2) var(--ease-out);
+}
+.cal-day:not([data-on]):hover { background: rgba(255, 255, 255, 0.1); }
+.cal-day[data-on] { color: #111214; }
+.cal-day small { display: block; font-size: 11.5px; font-weight: 500; opacity: 0.66; }
+.cal-day b { display: block; margin-top: 1px; font-size: 20px; line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.cal-day[data-today]:not([data-on]) small { color: #fff; opacity: 1; }
+.cal-stack { display: flex; }
+.cal-stack img {
+  width: 25px;
+  height: 36px;
+  border-radius: 5px;
+  object-fit: cover;
+  box-shadow: 0 0 0 1.5px rgba(12, 13, 16, 0.55), 0 3px 8px -2px rgba(0, 0, 0, 0.5);
+  transition: transform 420ms var(--ease-spring), box-shadow 260ms var(--ease-out);
+}
+.cal-stack img + img { margin-left: -11px; }
+.cal-day[data-on] .cal-stack img { box-shadow: 0 0 0 1.5px #fff, 0 4px 10px -3px rgba(0, 0, 0, 0.4); }
+.cal-day:hover .cal-stack img:nth-child(2) { transform: translateY(-2px); }
+.cal-day:hover .cal-stack img:nth-child(3) { transform: translate(3px, -1px); }
+.cal-day:hover .cal-stack img:first-child { transform: translate(-3px, -1px); }
+@container (max-width: 1040px) { .cal-stack img:nth-child(3) { display: none; } }
+@container (max-width: 860px) { .cal-stack { display: none; } .cal-day { justify-content: center; text-align: center; padding: 0 4px; } }
+
+.cal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(152px, 1fr)); gap: 26px 18px; }
+.cal-time {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  height: 22px;
+  align-items: center;
+  padding: 0 7px;
+  border-radius: 7px;
+  background: rgba(12, 13, 16, 0.62);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.cal-foot { position: absolute; inset: auto 0 0; padding: 44px 10px 10px; background: linear-gradient(0deg, rgba(8, 9, 11, 0.86), rgba(8, 9, 11, 0.62) 42%, rgba(8, 9, 11, 0)); color: #fff; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55); }
+.cal-bar { height: 3px; margin-top: 6px; overflow: hidden; border-radius: 9999px; background: rgba(255, 255, 255, 0.3); }
+.cal-bar > span { display: block; height: 100%; border-radius: inherit; background: #fff; }
+.cal-card[data-aired] .media-art { filter: saturate(0.75) brightness(0.86); }
+.cal-card[data-aired]:hover .media-art { filter: none; }
+
+/* An episode without anything to play. */
+.cal-ep[data-none] .cal-still { opacity: 0.5; }
+
+[data-blur="off"] .cal-week { background: rgba(12, 13, 16, 0.84); backdrop-filter: none; }
+[data-blur="off"] .cal-cover { filter: none; opacity: 0.3; }
+[data-motion="reduced"] .cal-glide, [data-motion="reduced"] .cal-stack img { transition: none; }

@@ -19,6 +19,7 @@ import { DownloadConfirmHost } from './components/DownloadControls';
 import { LocalSeriesPage, previewSeriesGroup } from './components/LocalSeries';
 import { SearchView } from './views/SearchView';
 import { SearchBar, focusSearch } from './components/search/SearchBar';
+import { CalendarView } from './views/CalendarView';
 import { IptvView } from './views/IptvView';
 import { SettingsView } from './views/SettingsView';
 import { MediaServerView } from './views/MediaServerView';
@@ -119,6 +120,7 @@ const Header: React.FC = () => {
     if (nav === 'history') return t('nav.history');
     if (nav === 'favorites') return t('nav.favorites');
     if (nav === 'downloads') return t('nav.downloads');
+    if (nav === 'calendar') return t('nav.calendar');
     if (nav === 'iptv') return t('iptv.nav');
     if (nav === 'search') return t('nav.search');
     if (nav === 'settings') return t('nav.settings');
@@ -333,6 +335,7 @@ const PageStage: React.FC<{ page: Page; from?: string; shown: boolean; onOpenAdd
   else if (nav === 'favorites') view = <FavoritesView />;
   else if (nav === 'downloads') view = <DownloadsView />;
   if (!isDesktop && new URLSearchParams(window.location.search).has('localseries')) view = <LocalSeriesPage group={previewSeriesGroup()} onBack={() => {}} />;
+  else if (nav === 'calendar') view = <CalendarView />;
   else if (nav === 'iptv') view = <IptvView />;
   else if (nav === 'search') view = <SearchView />;
   else if (nav === 'settings') view = <SettingsView />;

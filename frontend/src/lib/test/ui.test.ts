@@ -1,11 +1,12 @@
 import { chapterMarks, followsDrag } from '../../components/player/scrubMath';
 import type { PluginInfo } from '../../types/app';
 import { accentInUse, LOOK_VARS, lookVars, pluginText, themeInUse } from '../pluginLook';
-import type { HistoryEntry, MediaItem, MetaView } from '../../types/app';
+import type { CalendarEpisode, CalendarItem, CalendarSource, HistoryEntry, MediaItem, MetaView } from '../../types/app';
 import { dateText, monthDays, moveTime, timeText, withDate, withTime } from '../../components/ticket/timeEdit';
 import { heroFiles, notFirst, pickHero, playedTimes, shuffled, stillThere } from '../heroPicks';
 import { shouldAsk } from '../metaMiss';
 import { shelfUnits } from '../shelf';
+import { dayParts, nextEpisode, sourceOf, weekDays } from '../calendarDays';
 import { closePage, dropPages, firstPage, forgetAccount, KEEP_PAGES, onForget, openPage, type Page } from '../pages';
 
 /* The home's cards, the kept pages, the scrubber's sums and the plugins' themes: `node src/lib/test/run.mjs` (frontend/). */
@@ -69,6 +70,24 @@ export function run(): number {
   eq('asked once', [shouldAsk(undefined, undefined, 0), shouldAsk(null, 0, min), shouldAsk(own, 0, min), shouldAsk(found, 0, later)], [true, false, false, false]);
   eq('a miss again later', [shouldAsk(null, 0, later), shouldAsk(own, 0, later)], [true, true]);
   eq('a match taken away stays away', shouldAsk(null, undefined, later), false);
+
+  // The calendar
+  const week = weekDays(new Date(2027, 0, 3, 23, 30)); // a Sunday
+  eq('the week begins on Monday', week.map((d) => `${d.date.getMonth() + 1}-${d.date.getDate()}${d.today ? '*' : ''}`), ['12-28', '12-29', '12-30', '12-31', '1-1', '1-2', '1-3*']);
+  const it = (id: number, at: number, doing = 0) => ({ id, at, doing }) as CalendarItem;
+  const partsOf = (today: boolean) => dayParts([it(1, 0), it(2, 300), it(3, 100), it(4, 200)], today, 200).map((g) => `${g.part} ${g.items.map((x) => x.id)}`);
+  eq('today', partsOf(true), ['next 2', 'aired 3,4', 'unknown 1']);
+  eq('another day', partsOf(false), ['day 3,4,2', 'unknown 1']);
+  const src = (key: string, eps: number[]) => ({ key, episodes: Object.fromEntries(eps.map((n) => [n, file(`/${key}/${n}`)])) }) as unknown as CalendarSource;
+  const both = [src('nas', [1, 2]), src('jf', [1, 2, 3])];
+  eq('the chosen source, else one that has it', [1, 3, 4].map((n) => sourceOf(both, n, 'nas')?.key ?? '-'), ['nas', 'jf', '-']);
+  const ep = (n: number, seen: boolean, progress = 0) => ({ ep: n, seen, progress }) as CalendarEpisode;
+  eq('the next episode', [
+    nextEpisode([ep(1, true), ep(2, false), ep(3, false, 0.4)], both)?.ep,
+    nextEpisode([ep(1, true), ep(2, false), ep(3, false)], both)?.ep,
+    nextEpisode([ep(1, true), ep(2, true), ep(3, true), ep(4, false)], both)?.ep,
+    nextEpisode([ep(1, false)], [])?.ep,
+  ], [3, 2, 3, undefined]);
 
   // Opening and going back
   const home = firstPage('home');
