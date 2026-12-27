@@ -50,6 +50,7 @@ function detectProtocol(raw: string): ServerProtocol | null {
   if (/^https?:\/\//.test(a) || /:\d+/.test(a)) {
     if (a.includes('dav')) return 'WebDAV';
     if (a.includes('plex') || /:32400\b/.test(a)) return 'Plex';
+    if (a.includes('fnos') || a.includes('5ddd.com') || /:566[67]\b/.test(a)) return '飞牛影视';
     if (a.includes('jellyfin')) return 'Jellyfin';
     if (a.includes('emby') || /:(8096|8920)\b/.test(a)) return 'Emby';
     return 'WebDAV';
@@ -550,14 +551,14 @@ export const ServerEditor: React.FC<ServerEditorProps> = ({ open, server, onClos
           <TextField
             label={t('servers.editor.username')}
             value={draft.username ?? ''}
-            placeholder={draft.protocol === 'SMB' ? t('servers.editor.usernameSmbPlaceholder') : t('common.optional')}
+            placeholder={draft.protocol === 'SMB' ? t('servers.editor.usernameSmbPlaceholder') : draft.protocol === '飞牛影视' ? '' : t('common.optional')}
             onChange={(e) => patch({ username: e.target.value })}
             hint={meta.userHint}
           />
           <PasswordField
             label={draft.protocol === 'Emby' || draft.protocol === 'Jellyfin' ? t('servers.editor.passwordOrApiKey') : t('servers.editor.password')}
             value={draft.password ?? ''}
-            placeholder={t('common.optional')}
+            placeholder={draft.protocol === '飞牛影视' ? '' : t('common.optional')}
             onChange={(e) => patch({ password: e.target.value })}
           />
         </div>

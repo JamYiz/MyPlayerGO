@@ -2,7 +2,7 @@ import { useEffect, useReducer } from 'react';
 import { desktopBridge, isMacOS, isMyGoDesktop, onDesktopEvent } from '../../lib/bridge';
 import { featuresFromSnapshot } from '../../lib/features';
 import { fileName, metaKey, scrapable } from '../../lib/meta';
-import { prettyTitle } from '../../lib/servers';
+import { isMediaServerProtocol, prettyTitle } from '../../lib/servers';
 import { idSource } from '../../lib/workKey';
 import { t } from '../../i18n';
 import type { HistoryEntry, ItemDetail, MediaItem, MetaView, MountServer, MpvLiveSnapshot } from '../../types/app';
@@ -285,7 +285,7 @@ export interface Draft {
 }
 
 function isMediaServer(s?: MountServer): boolean {
-  return Boolean(s && (s.protocol === 'Jellyfin' || s.protocol === 'Emby' || s.protocol === 'Plex'));
+  return isMediaServerProtocol(s?.protocol);
 }
 
 function looseItem(src: DraftSource, server?: MountServer): MediaItem {

@@ -372,6 +372,9 @@ func MediaServerHome(srv store.MountServer, gw string) (MSHome, error) {
 	if srv.Protocol == "Plex" {
 		return plexHome(srv, gw)
 	}
+	if srv.Protocol == Feiniu {
+		return fnHome(srv, gw)
+	}
 	home := MSHome{ServerID: srv.ID, ServerName: srv.Name, Product: srv.Protocol}
 	err := mbCall(srv, func(s mbSession) error {
 		base := mbBase(srv)
@@ -451,6 +454,10 @@ func MediaServerContinue(srv store.MountServer, gw string) (MSContinue, error) {
 	if srv.Protocol == "Plex" {
 		resume, next := plexContinue(srv, gw, plexFavSet(srv))
 		return MSContinue{Resume: nonNil(resume), NextUp: nonNil(next)}, nil
+	}
+	if srv.Protocol == Feiniu {
+		resume, next, err := fnContinue(srv, gw)
+		return MSContinue{Resume: nonNil(resume), NextUp: nonNil(next)}, err
 	}
 	var out MSContinue
 	err := mbCall(srv, func(s mbSession) error {
@@ -568,6 +575,9 @@ func MediaServerItems(srv store.MountServer, gw string, mq MSQuery) (MSPage, err
 	if srv.Protocol == "Plex" {
 		return plexQuery(srv, gw, mq)
 	}
+	if srv.Protocol == Feiniu {
+		return fnItems(srv, gw, mq)
+	}
 	var page MSPage
 	err := mbCall(srv, func(s mbSession) error {
 		limit := mq.Limit
@@ -660,6 +670,9 @@ func MediaServerItem(srv store.MountServer, gw, id string) (MSItem, error) {
 	if srv.Protocol == "Plex" {
 		return plexItem(srv, gw, id)
 	}
+	if srv.Protocol == Feiniu {
+		return fnItemPage(srv, gw, id)
+	}
 	var out MSItem
 	err := mbCall(srv, func(s mbSession) error {
 		q := url.Values{}
@@ -680,6 +693,9 @@ func MediaServerSeasons(srv store.MountServer, gw, seriesID string) ([]MSItem, e
 	if srv.Protocol == "Plex" {
 		return plexSeasons(srv, gw, seriesID)
 	}
+	if srv.Protocol == Feiniu {
+		return fnSeasons(srv, gw, seriesID)
+	}
 	var out []MSItem
 	err := mbCall(srv, func(s mbSession) error {
 		q := url.Values{}
@@ -697,6 +713,9 @@ func MediaServerSeasons(srv store.MountServer, gw, seriesID string) ([]MSItem, e
 func MediaServerEpisodes(srv store.MountServer, gw, seriesID, seasonID string) ([]MSItem, error) {
 	if srv.Protocol == "Plex" {
 		return plexEpisodes(srv, gw, seriesID, seasonID)
+	}
+	if srv.Protocol == Feiniu {
+		return fnEpisodes(srv, gw, seriesID, seasonID)
 	}
 	var out []MSItem
 	err := mbCall(srv, func(s mbSession) error {
@@ -717,6 +736,9 @@ func MediaServerEpisodes(srv store.MountServer, gw, seriesID, seasonID string) (
 func MediaServerNextUp(srv store.MountServer, gw, seriesID string) (*MSItem, error) {
 	if srv.Protocol == "Plex" {
 		return plexNextUp(srv, gw, seriesID)
+	}
+	if srv.Protocol == Feiniu {
+		return fnNextUp(srv, gw, seriesID)
 	}
 	var out *MSItem
 	err := mbCall(srv, func(s mbSession) error {
@@ -739,6 +761,9 @@ func MediaServerSimilar(srv store.MountServer, gw, id string) ([]MSItem, error) 
 	if srv.Protocol == "Plex" {
 		return plexSimilar(srv, gw, id)
 	}
+	if srv.Protocol == Feiniu {
+		return []MSItem{}, nil // it has no such list
+	}
 	var out []MSItem
 	err := mbCall(srv, func(s mbSession) error {
 		q := url.Values{}
@@ -756,6 +781,9 @@ func MediaServerSimilar(srv store.MountServer, gw, id string) ([]MSItem, error) 
 func MediaServerGenres(srv store.MountServer, parentID string) ([]string, error) {
 	if srv.Protocol == "Plex" {
 		return plexGenres(srv, parentID)
+	}
+	if srv.Protocol == Feiniu {
+		return fnGenres(srv, parentID)
 	}
 	var out []string
 	err := mbCall(srv, func(s mbSession) error {
@@ -792,6 +820,9 @@ func MediaServerSetPlayed(srv store.MountServer, id string, played bool) error {
 	if srv.Protocol == "Plex" {
 		return plexSetPlayed(srv, id, played)
 	}
+	if srv.Protocol == Feiniu {
+		return fnSetPlayed(srv, id, played)
+	}
 	method := http.MethodDelete
 	if played {
 		method = http.MethodPost
@@ -803,6 +834,9 @@ func MediaServerSetPlayed(srv store.MountServer, id string, played bool) error {
 
 // MediaServerSetFavorite adds an item to the user's favourites or removes it.
 func MediaServerSetFavorite(srv store.MountServer, id string, fav bool) error {
+	if srv.Protocol == Feiniu {
+		return fnSetFavorite(srv, id, fav)
+	}
 	method := http.MethodDelete
 	if fav {
 		method = http.MethodPost
@@ -836,6 +870,9 @@ func MediaServerUser(srv store.MountServer, gw string) (MSUser, error) {
 	if srv.Protocol == "Plex" {
 		return plexUser(srv), nil
 	}
+	if srv.Protocol == Feiniu {
+		return fnMSUser(srv), nil
+	}
 	var u MSUser
 	err := mbCall(srv, func(s mbSession) error {
 		u = msUser(srv, gw, s)
@@ -858,6 +895,9 @@ type MSCounts struct {
 func MediaServerCounts(srv store.MountServer) (MSCounts, error) {
 	if srv.Protocol == "Plex" {
 		return plexCounts(srv)
+	}
+	if srv.Protocol == Feiniu {
+		return fnCounts(srv)
 	}
 	var out MSCounts
 	err := mbCall(srv, func(s mbSession) error {

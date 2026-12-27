@@ -3,7 +3,7 @@ import { useApp } from '../context/AppStore';
 import { formatRuntime, t, useT } from '../i18n';
 import { desktopBridge } from '../lib/bridge';
 import { useBack } from '../lib/back';
-import { formatBytes, playablePath } from '../lib/servers';
+import { formatBytes, isMediaServerProtocol, playablePath } from '../lib/servers';
 import { formatDuration } from '../data/mockData';
 import { Icon } from './icons/Icon';
 import { IconButton } from './ui/Primitives';
@@ -96,7 +96,7 @@ export const MediaDetail: React.FC<{ item: MediaItem; onBack: () => void }> = ({
   const [serverDetail, setServerDetail] = useState<ItemDetail | null>(null);
   const [heroLoaded, setHeroLoaded] = useState(false);
   const server = servers.find((s) => s.id === item.serverId);
-  const isMediaServer = server?.protocol === 'Jellyfin' || server?.protocol === 'Emby' || server?.protocol === 'Plex';
+  const isMediaServer = isMediaServerProtocol(server?.protocol);
 
   useEffect(() => {
     if (!isDesktop || !isMediaServer || !item.remoteId) return;

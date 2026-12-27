@@ -107,7 +107,7 @@ func WithoutPlaySession(stream string) string {
 // NotePlaying says which version of itemID plays: the one stream, a stream
 // address of srv, names. A session given for that version stays.
 func NotePlaying(srv store.MountServer, itemID, stream string) {
-	item, source := mbStreamIDs(stream)
+	item, source := StreamVersion(stream)
 	if item != itemID || source == "" {
 		return
 	}

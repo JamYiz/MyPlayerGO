@@ -14,7 +14,7 @@ export type MainNavId = 'home'
   | `pin:${string}`
   | `browse:${string}`;
 
-export type ProtocolType = 'SMB' | 'WebDAV' | 'NFS' | 'SFTP' | 'FTP' | 'Jellyfin' | 'Emby' | 'Plex' | '本地';
+export type ProtocolType = 'SMB' | 'WebDAV' | 'NFS' | 'SFTP' | 'FTP' | 'Jellyfin' | 'Emby' | 'Plex' | '飞牛影视' | '本地';
 
 export type HdrFormat = 'DV P7 FEL' | 'DV P8.1' | 'DV P5' | 'HDR10' | 'SDR';
 export type ContainerType = 'BDMV' | 'ISO' | 'MKV' | 'MP4' | 'FILE';

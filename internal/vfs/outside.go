@@ -23,6 +23,9 @@ func MediaServerOutside(srv store.MountServer, itemID string) (OutsideItem, erro
 	if srv.Protocol == "Plex" {
 		return plexOutside(srv, itemID)
 	}
+	if srv.Protocol == Feiniu {
+		return fnOutside(srv, itemID)
+	}
 	var out OutsideItem
 	err := mbCall(srv, func(s mbSession) error {
 		type item struct {

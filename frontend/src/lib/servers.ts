@@ -77,6 +77,18 @@ export const PROTOCOLS: ProtocolMeta[] = [
     hostPlaceholder: '192.168.1.20',
   },
   {
+    id: '飞牛影视',
+    label: '飞牛影视',
+    icon: 'film',
+    hue: '#4f7cff',
+    get blurb() { return t('servers.protocols.feiniuBlurb'); },
+    usesHttp: true,
+    get pathLabel() { return t('servers.protocols.plexPathLabel'); },
+    get pathPlaceholder() { return t('servers.protocols.plexPathPlaceholder'); },
+    hostPlaceholder: '192.168.1.30',
+    get userHint() { return t('servers.protocols.feiniuUserHint'); },
+  },
+  {
     id: 'NFS',
     label: 'NFS',
     icon: 'hard-drive',
@@ -119,7 +131,7 @@ export function serverType(s?: Pick<MountServer, 'host' | 'protocol'> | null): s
 
 /** Media servers are browsed through their own API (home rows, libraries, user data), not as folders. */
 export function isMediaServerProtocol(p: ProtocolType | string | undefined | null): boolean {
-  return p === 'Jellyfin' || p === 'Emby' || p === 'Plex';
+  return p === 'Jellyfin' || p === 'Emby' || p === 'Plex' || p === '飞牛影视';
 }
 
 /** Protocols read as plain files by the app's own NFS, SFTP and FTP clients. */
@@ -148,6 +160,8 @@ export function defaultPort(protocol: ProtocolType, scheme?: HttpScheme | 'ftps'
       return scheme === 'https' ? 8920 : 8096;
     case 'Plex':
       return 32400;
+    case '飞牛影视':
+      return scheme === 'https' ? 5667 : 5666;
     case 'WebDAV':
       return scheme === 'http' ? 80 : 443;
     default:
@@ -240,7 +254,8 @@ export function parseAddress(
       scheme: u.protocol === 'https:' ? 'https' : 'http',
       host: u.hostname.replace(/^\[|\]$/g, ''),
       port: u.port ? Number(u.port) : undefined,
-      path: decodeURIComponent(u.pathname).replace(/\/+$/, ''),
+      // fnOS's page lies at /v, which isn't part of the address (mirrors vfs.fnPath in Go).
+      path: decodeURIComponent(u.pathname).replace(protocol === '飞牛影视' ? /\/v(\/.*)?$|\/+$/ : /\/+$/, ''),
     };
   } catch {
     return null;

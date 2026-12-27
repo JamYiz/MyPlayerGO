@@ -104,6 +104,13 @@ func MediaServerSeries(srv store.MountServer, itemID string) (string, error) {
 		}
 		return string(m.GrandparentRatingKey), nil
 	}
+	if srv.Protocol == Feiniu {
+		it, err := fnItemKept(srv, itemID)
+		if err != nil || it.Type != "Episode" {
+			return "", err
+		}
+		return fnShowOf(srv, it).show.GUID, nil
+	}
 	var it mbSkipItem
 	err := mbCall(srv, func(s mbSession) error {
 		return mbGetJSON(srv, s, fmt.Sprintf("%s/Users/%s/Items/%s", mbBase(srv), s.userID, url.PathEscape(itemID)), &it)
@@ -119,6 +126,9 @@ func MediaServerSeries(srv store.MountServer, itemID string) (string, error) {
 func MediaServerEpisodeSkip(srv store.MountServer, itemID string) (ServerEpisode, error) {
 	if srv.Protocol == "Plex" {
 		return plexEpisodeSkip(srv, itemID)
+	}
+	if srv.Protocol == Feiniu {
+		return fnEpisodeSkip(srv, itemID)
 	}
 	var out ServerEpisode
 	err := mbCall(srv, func(s mbSession) error {
@@ -324,6 +334,9 @@ type SeasonEpisode struct {
 func MediaServerSeasonEpisodes(srv store.MountServer, seriesID, seasonID string) ([]SeasonEpisode, error) {
 	if srv.Protocol == "Plex" {
 		return plexSeasonEpisodes(srv, seriesID, seasonID)
+	}
+	if srv.Protocol == Feiniu {
+		return fnSeasonEpisodes(srv, seriesID, seasonID)
 	}
 	var out []SeasonEpisode
 	err := mbCall(srv, func(s mbSession) error {

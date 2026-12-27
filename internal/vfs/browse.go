@@ -90,6 +90,8 @@ func ListDir(srv store.MountServer, gatewayBase, p string) (Listing, error) {
 		entries, crumbs, err = listMediaServer(srv, gatewayBase, p)
 	case "Plex":
 		entries, crumbs, err = listPlex(srv, gatewayBase, p)
+	case Feiniu:
+		entries, crumbs, err = listFeiniu(srv, gatewayBase, p)
 	case "NFS", "SFTP", "FTP":
 		entries, err = listRFS(srv, gatewayBase, p)
 	case "本地":
@@ -146,6 +148,9 @@ func ScanGaps(srv store.MountServer, gatewayBase string, limit int) ([]MediaItem
 	}
 	if srv.Protocol == "Plex" {
 		return scanPlex(srv, gatewayBase, roots)
+	}
+	if srv.Protocol == Feiniu {
+		return scanFeiniu(srv, gatewayBase, roots)
 	}
 	if srv.Protocol == "Jellyfin" || srv.Protocol == "Emby" {
 		items, err := scanMediaServer(srv, gatewayBase, roots)

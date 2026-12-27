@@ -6,7 +6,7 @@ import { useItemMenus } from '../components/menus';
 import { Button, EmptyState, IconButton } from '../components/ui/Primitives';
 import { Glyph, Icon } from '../components/icons/Icon';
 import { driveKind } from '../lib/drives';
-import { PROTOCOLS, protocolMeta, serverType } from '../lib/servers';
+import { PROTOCOLS, isMediaServerProtocol, protocolMeta, serverType } from '../lib/servers';
 import { ServerLogo, ServerLogoTile } from '../components/ServerLogo';
 import type { MountServer } from '../types/app';
 import { desktopBridge, type MSCounts } from '../lib/bridge';
@@ -31,7 +31,7 @@ const countsCache = new Map<string, MSCounts>();
 onForget(() => countsCache.clear());
 function useMSCounts(server: MountServer): MSCounts | null {
   const { isDesktop } = useApp();
-  const isMS = server.protocol === 'Jellyfin' || server.protocol === 'Emby' || server.protocol === 'Plex';
+  const isMS = isMediaServerProtocol(server.protocol);
   const [c, setC] = useState<MSCounts | null>(() => countsCache.get(server.id) ?? null);
   useEffect(() => {
     if (!isMS || !isDesktop || server.status === 'error') return;

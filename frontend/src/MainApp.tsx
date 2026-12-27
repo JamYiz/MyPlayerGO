@@ -6,6 +6,7 @@ import { useBaseBack } from './lib/back';
 import { PageContext, takePlace, toPlace, type Page, type Place } from './lib/pages';
 import { dropMSPlayed } from './components/ms/msCore';
 import { remoteIdOf } from './lib/historyArt';
+import { isMediaServerProtocol } from './lib/servers';
 import { AppProvider, useApp } from './context/AppStore';
 import { Sidebar } from './components/Sidebar';
 import { HOME_STYLES, HomeView } from './views/HomeView';
@@ -306,8 +307,7 @@ const PageStage: React.FC<{ page: Page; from?: string; shown: boolean; onOpenAdd
   const { pins, servers, isDesktop } = useApp();
   const nav = page.nav;
   const isMS = (id: string) => {
-    const p = servers.find((s) => s.id === id)?.protocol;
-    return p === 'Jellyfin' || p === 'Emby' || p === 'Plex';
+    return isMediaServerProtocol(servers.find((s) => s.id === id)?.protocol);
   };
   const msServer = (id: string) => servers.find((s) => s.id === id)!;
   // A file's detail page opens over the page (kept mounted underneath) and

@@ -605,6 +605,9 @@ func ReportPlayback(srv store.MountServer, itemID string, positionSec float64, s
 	if srv.Protocol == "Plex" {
 		return plexReport(srv, itemID, positionSec, state)
 	}
+	if srv.Protocol == Feiniu {
+		return fnReport(srv, itemID, positionSec, state)
+	}
 	return mbCall(srv, func(s mbSession) error {
 		endpoint := "/Sessions/Playing/Progress"
 		body := map[string]any{

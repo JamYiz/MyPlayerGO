@@ -236,6 +236,9 @@ func MediaServerDetail(srv store.MountServer, gatewayBase, itemID string) (ItemD
 	if srv.Protocol == "Plex" {
 		return plexDetail(srv, gatewayBase, itemID)
 	}
+	if srv.Protocol == Feiniu {
+		return fnDetail(srv, gatewayBase, itemID)
+	}
 	var d ItemDetail
 	err := mbCall(srv, func(s mbSession) error {
 		type idName struct {
@@ -471,6 +474,9 @@ type MSPerson struct {
 func MediaServerPerson(srv store.MountServer, gw, id string) (MSPerson, error) {
 	if srv.Protocol == "Plex" {
 		return plexPerson(srv, id)
+	}
+	if srv.Protocol == Feiniu {
+		return fnPersonPage(srv, gw, id)
 	}
 	var p MSPerson
 	err := mbCall(srv, func(s mbSession) error {

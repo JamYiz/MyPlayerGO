@@ -193,7 +193,7 @@ const Onboarding: React.FC<{ open: boolean; onFinish: () => void }> = ({ open, o
     body = (
       <>
         <div className="flex justify-center gap-3">
-          {['SMB', 'WebDAV', 'Jellyfin', 'Emby', 'Plex'].map((p) => (
+          {['SMB', 'WebDAV', 'Jellyfin', 'Emby', 'Plex', '飞牛影视'].map((p) => (
             <ServerLogoTile key={p} protocol={p} size={52} />
           ))}
         </div>
