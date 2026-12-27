@@ -13,7 +13,7 @@ import (
 
 // FileStore on WebDAV: browsing path p is the URL browsing uses
 // (webdavURL), each segment escaped. Put sends the temp file with PUT and
-// renames it with MOVE (Overwrite: T).
+// renames it with MOVE (Overwrite: T), or writes it in place.
 
 // davItemURL is the URL of the file at browsing path p.
 func davItemURL(srv store.MountServer, p string) string {
@@ -139,6 +139,14 @@ func davStoreGet(srv store.MountServer, p string) ([]byte, error) {
 	return b, nil
 }
 
+// davGivesUp are the answers no other way of writing gets round.
+func davGivesUp(code int) bool {
+	return code == http.StatusUnauthorized || code == http.StatusInsufficientStorage
+}
+
+// davStorePut writes the file beside its place and moves it there. Servers in
+// front of cloud drives often refuse a part of that, some with a 500: a name
+// that begins with a dot, a move onto a file. They get it in place.
 func davStorePut(srv store.MountServer, p string, data []byte) error {
 	target := davItemURL(srv, p)
 	tmp := davItemURL(srv, storeTempName(p))
@@ -155,35 +163,51 @@ func davStorePut(srv store.MountServer, p string, data []byte) error {
 			return err
 		}
 	}
-	if code >= 400 {
+	if davGivesUp(code) {
 		return davWriteStatus(code)
+	}
+	beside := code < 400
+	if beside {
+		defer func() { _, _ = davSend(srv, http.MethodDelete, tmp, nil) }() // gone already, once it was moved
 	}
 	move := func() (int, error) {
 		return davSend(srv, "MOVE", tmp, nil, "Destination", target, "Overwrite", "T")
 	}
-	code, err = move()
-	if err == nil && code == http.StatusPreconditionFailed {
-		// The server won't move onto an existing file: remove it first.
-		if code, err = davSend(srv, http.MethodDelete, target, nil); err == nil && (code < 400 || code == http.StatusNotFound) {
-			code, err = move()
+	if beside {
+		if code, err = move(); err != nil {
+			return err
 		}
-	}
-	if err == nil && (code == http.StatusMethodNotAllowed || code == http.StatusNotImplemented) {
-		// No MOVE on this server: write the file in place.
-		_, _ = davSend(srv, http.MethodDelete, tmp, nil)
-		if code, err = davSend(srv, http.MethodPut, target, data); err == nil && code < 400 {
+		if code < 400 {
 			return nil
 		}
-		if err != nil {
-			return err
+		if davGivesUp(code) {
+			return davWriteStatus(code)
 		}
-		return davWriteStatus(code)
 	}
-	if err != nil || code >= 400 {
-		_, _ = davSend(srv, http.MethodDelete, tmp, nil)
-		if err != nil {
-			return err
-		}
+	if code, err = davSend(srv, http.MethodPut, target, data); err != nil {
+		return err
+	}
+	if code < 400 {
+		return nil
+	}
+	first := code
+	if !beside || davGivesUp(code) {
+		return davWriteStatus(code) // nothing can be written here
+	}
+	// Neither onto the old file: it goes first. The new one lies beside it.
+	if code, err = davSend(srv, http.MethodDelete, target, nil); err != nil {
+		return err
+	}
+	if code >= 400 && code != http.StatusNotFound {
+		return davWriteStatus(first)
+	}
+	if code, err = move(); err == nil && code < 400 {
+		return nil
+	}
+	if code, err = davSend(srv, http.MethodPut, target, data); err != nil {
+		return err
+	}
+	if code >= 400 {
 		return davWriteStatus(code)
 	}
 	return nil
