@@ -57,7 +57,7 @@ var settingScopes = map[string]Scope{
 	"seekForwardSec": ScopeAccount, "seekBackSec": ScopeAccount, "seekShortSec": ScopeAccount, "seekLongSec": ScopeAccount, "keyframeSeek": ScopeAccount,
 	"skipAutoIntro": ScopeAccount, "skipAutoOutro": ScopeAccount, "skipNext": ScopeAccount,
 	"scrubPreview": ScopeAccount, "frameThumbs": ScopeAccount, "showNetSpeed": ScopeAccount, "hideHdrSplash": ScopeAccount, "ticketPromptOff": ScopeAccount,
-	"screenshotButton": ScopeAccount, "fullscreenHideChrome": ScopeAccount, "screenshotMode": ScopeAccount, "screenshotCopy": ScopeAccount,
+	"screenshotButton": ScopeAccount, "fullscreenHideChrome": ScopeAccount, "screenshotMode": ScopeAccount, "screenshotCopy": ScopeAccount, "screenshotFormat": ScopeAccount,
 	"subTransLang": ScopeAccount, "subTransBoth": ScopeAccount,
 	"subFindOff": ScopeAccount, "danmakuOff": ScopeAccount, "danmaku": ScopeAccount, "playerKeys": ScopeAccount, "audioLeveling": ScopeAccount,
 	"blurayMenuEnabled": ScopeAccount, "discMenuKeep": ScopeAccount,

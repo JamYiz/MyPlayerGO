@@ -769,15 +769,8 @@ func agentScreenshotAction(s *agentServer, _ map[string]any) (any, error) {
 	if !snap.Running || snap.Audio || snap.Image {
 		return nil, agentErr(http.StatusConflict, "not_playing", "no video is playing")
 	}
-	dir := expandUserPath(s.a.store.Snapshot().Settings.ScreenshotFolder)
-	if dir == "" {
-		dir = defaultShotDir()
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
-	}
-	out := filepath.Join(dir, "MyPlayerGO-"+time.Now().Format("20060102-150405")+".png")
-	if err := s.a.mpv.ScreenshotTo(out); err != nil {
+	out, err := s.a.shotToFolder(snap)
+	if err != nil {
 		return nil, err
 	}
 	return map[string]any{"path": out}, nil
@@ -1121,6 +1114,7 @@ var agentSettings = []agentSetting{
 	{Key: "screenshotButton", Type: "bool"},
 	{Key: "screenshotMode", Type: "string", Enum: []string{"clipboard", "saveas", "folder"}},
 	{Key: "screenshotCopy", Type: "bool"},
+	{Key: "screenshotFormat", Type: "string", Enum: []string{"png", "jpg", "jxr", "avif"}},
 	{Key: "frameThumbs", Type: "string", Enum: []string{"auto", "on", "off"}},
 	{Key: "cacheSizeMb", Type: "int", Min: 64, Max: 4096},
 	{Key: "prefetchThreads", Type: "int", Min: 2, Max: 16},

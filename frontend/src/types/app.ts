@@ -1020,6 +1020,8 @@ export interface SoftwareSettings {
   screenshotFolder: string;
   /** The saving modes copy the picture too. */
   screenshotCopy: boolean;
+  /** The files' format; jxr (Windows only) and avif keep an HDR film's HDR. */
+  screenshotFormat?: ScreenshotFormat;
   /** What the player does when a file ends. */
   endAction: EndAction;
   /** The next film of the playlist follows by itself. */
@@ -1091,6 +1093,7 @@ export interface SoftwareSettings {
   downloadDeleteWatched: boolean;
 }
 
+export type ScreenshotFormat = 'png' | 'jpg' | 'jxr' | 'avif';
 export type EndAction = 'pause' | 'close' | 'loop';
 
 /** 全屏时隐藏播放器界面: seconds after the pointer stops, never, or only

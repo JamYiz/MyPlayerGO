@@ -314,6 +314,7 @@ export const INITIAL_SOFTWARE_SETTINGS: SoftwareSettings = {
   screenshotMode: 'clipboard',
   screenshotFolder: '',
   screenshotCopy: true,
+  screenshotFormat: 'png',
   endAction: 'pause',
   showScrapedTitle: true,
   scrapeAuto: true,

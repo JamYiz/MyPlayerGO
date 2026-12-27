@@ -2088,6 +2088,8 @@ export const enUS = {
       defaultLocLabel: 'Default Folder',
       pickShotFolder: 'Select Screenshot Folder',
       choose: 'Choose…',
+      formatLabel: 'Format',
+      formatDesc: 'HDR kept in {formats}',
       alsoCopyLabel: 'Also Copy to Clipboard',
       mockDir: 'C:\\Users\\User\\Pictures\\MyPlayerGO',
       mockDirMac: '~/Pictures/MyPlayerGO',

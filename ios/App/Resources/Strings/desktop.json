@@ -1900,6 +1900,8 @@
 "settings.screenshot.defaultLocLabel":["默认位置","Default Folder","預設位置"],
 "settings.screenshot.pickShotFolder":["选择截图文件夹","Select Screenshot Folder","選擇截圖資料夾"],
 "settings.screenshot.choose":["选择…","Choose…","選擇…"],
+"settings.screenshot.formatLabel":["格式","Format","格式"],
+"settings.screenshot.formatDesc":["{formats} 保留 HDR","HDR kept in {formats}","{formats} 保留 HDR"],
 "settings.screenshot.alsoCopyLabel":["同时复制到剪贴板","Also Copy to Clipboard","同時複製到剪貼簿"],
 "settings.screenshot.mockDir":["C:\\Users\\你\\Pictures\\MyPlayerGO","C:\\Users\\User\\Pictures\\MyPlayerGO","C:\\Users\\你\\Pictures\\MyPlayerGO"],
 "settings.screenshot.mockDirMac":["~/Pictures/MyPlayerGO","~/Pictures/MyPlayerGO","~/Pictures/MyPlayerGO"],

@@ -1,5 +1,5 @@
-// Package jxr reads JPEG XR pictures, the format of Windows' HDR
-// screenshots, and writes them as mpv can show them.
+// Package jxr reads and writes JPEG XR pictures, the format of Windows' HDR
+// screenshots, and hands them to mpv as it can show them.
 package jxr
 
 import (

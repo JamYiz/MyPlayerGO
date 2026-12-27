@@ -34,7 +34,7 @@ var zhTW = map[string]string{
 	"dialog.exportConfig.title":    "匯出 MyPlayerGO 設定檔",
 	"dialog.importConfig.title":    "匯入 MyPlayerGO 設定檔",
 	"dialog.saveShot.title":        "儲存截圖",
-	"dialog.saveShot.filter":       "PNG 圖片",
+	"dialog.saveShot.filter":       "%s 圖片",
 
 	// 觀影票根
 	"dialog.saveTicket.title":  "匯出觀影票根",

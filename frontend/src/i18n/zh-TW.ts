@@ -2089,6 +2089,8 @@ export const zhTW = {
       defaultLocLabel: '預設位置',
       pickShotFolder: '選擇截圖資料夾',
       choose: '選擇…',
+      formatLabel: '格式',
+      formatDesc: '{formats} 保留 HDR',
       alsoCopyLabel: '同時複製到剪貼簿',
       mockDir: 'C:\\Users\\你\\Pictures\\MyPlayerGO',
       mockDirMac: '~/Pictures/MyPlayerGO',

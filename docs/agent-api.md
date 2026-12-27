@@ -84,7 +84,7 @@ Windows 命令提示符里请写 `curl.exe`。PowerShell 发送中文参数时�
 - `play` 接受 `query`（按片名或文件名搜索，如 `"某剧 S01E03"`）、`ref`（`search`、`browse`、`recently_added` 返回的条目）、`path`（本机文件，或服务器上的路径加 `serverId`）或 `historyIndex` 之一；剧集可以加 `season`、`episode`，还可以加 `startSec`、`fromStart`、`muted`。默认从上次的位置继续。
 - `search` 使用和顶部搜索栏相同的匹配规则（拼音、繁简、错字、年份、SxxExx）。
 - `seek` 支持绝对秒数、相对秒数和百分比。
-- `screenshot` 直接保存到截图文件夹并返回文件路径。
+- `screenshot` 按设置里的格式直接保存到截图文件夹，并返回文件路径。
 
 ## 相关代码
 
