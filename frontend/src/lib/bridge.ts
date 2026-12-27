@@ -43,7 +43,7 @@ import type {
   MSUser, MSViewCount,
   PlexAccount,
   PlexPin,
-  TraktState, BangumiState, PlexServer,
+  TraktState, BangumiState, CalendarArt, CalendarShow, CalendarState, PlexServer,
   PluginInfo,
   PluginPick,
   ProbeResult,
@@ -474,6 +474,11 @@ export const desktopBridge = {
   traktSignInCancel: () => rpc<void>('TraktSignInCancel'),
   traktSignOut: () => rpc<void>('TraktSignOut'),
   traktServers: (on: boolean) => rpc<void>('TraktServers', on),
+  // 日历
+  calendarState: () => rpc<CalendarState>('CalendarState'),
+  calendarRefresh: () => rpc<CalendarState>('CalendarRefresh'),
+  calendarArt: (ids: number[]) => rpc<CalendarArt[]>('CalendarArt', ids),
+  calendarShow: (id: number) => rpc<CalendarShow>('CalendarShow', id),
   // Bangumi
   bangumiState: () => rpc<BangumiState>('BangumiState'),
   bangumiSignIn: (token: string) => rpc<BangumiState>('BangumiSignIn', token),

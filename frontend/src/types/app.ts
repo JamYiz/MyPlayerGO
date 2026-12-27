@@ -521,6 +521,93 @@ export interface DriveFormInfo {
   tokenUrl?: string;
 }
 
+/** 日历: one show of the week's broadcasts (Go: service/calendar.go). */
+export interface CalendarItem {
+  /** Bangumi's subject. */
+  id: number;
+  title: string;
+  original?: string;
+  /** 1 (Monday) to 7: the local day it airs on, by its time where that is known. */
+  weekday: number;
+  /** When this week's episode airs (unix ms), 0 while only the day is known. */
+  at: number;
+  /** This week's episode, 0 when it can't be told; and how many there will be. */
+  ep: number;
+  eps: number;
+  score: number;
+  /** People watching it, Bangumi's measure of how popular it is. */
+  doing: number;
+  coverUrl?: string;
+  tmdbId?: number;
+  /** In the user's Bangumi collection as 在看, and episodes seen (there or here). */
+  watching: boolean;
+  seen: number;
+  /** Something to play is in the library or on a media server. */
+  have: boolean;
+}
+
+export interface CalendarState {
+  items: CalendarItem[];
+  /** Unix ms of when the list was read, 0 before it was. */
+  at: number;
+  loading: boolean;
+  error?: string;
+  /** Signed in to Bangumi: 在看 can be asked for. */
+  signedIn: boolean;
+}
+
+/** The big picture of a show, fetched when it is about to be shown. */
+export interface CalendarArt {
+  id: number;
+  backdropUrl?: string;
+  logoUrl?: string;
+  overview?: string;
+  genres: string[];
+}
+
+export interface CalendarEpisode {
+  ep: number;
+  title: string;
+  /** "2026-10-05". */
+  air?: string;
+  stillUrl?: string;
+  overview?: string;
+  runtimeMin?: number;
+  seen: boolean;
+  /** How far it was watched, 0 to 1 (0 when not or to its end). */
+  progress: number;
+}
+
+/** A place one show can be played from: a disk or share, or one media server. */
+export interface CalendarSource {
+  key: string;
+  kind: 'local' | 'share' | 'server';
+  /** What the user calls it. */
+  name: string;
+  protocol: string;
+  serverId: string;
+  /** The show's own page: a media server's series. */
+  seriesId?: string;
+  /** What to play, by episode number. */
+  episodes: Record<number, MediaItem>;
+  /** Unix ms of when something was last played from here. */
+  playedAt: number;
+}
+
+export interface CalendarShow extends CalendarItem {
+  art: CalendarArt;
+  posterUrl?: string;
+  airs?: string;
+  cast: MetaPerson[];
+  episodes: CalendarEpisode[];
+  /** The one to use first comes first. */
+  sources: CalendarSource[];
+  /** Sources are still being looked for (myplayergo:calendar-show follows). */
+  looking: boolean;
+  bangumiUrl: string;
+  tmdbUrl?: string;
+}
+
 /** The Bangumi sign-in, and how syncing with it goes. */
 export interface BangumiState {
   /** '' while nobody is signed in. */
