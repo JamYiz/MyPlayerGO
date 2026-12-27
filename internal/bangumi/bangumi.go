@@ -122,6 +122,10 @@ type Collection struct {
 	Subject int `json:"subject_id"`
 	Kind    int `json:"type"`
 	Seen    int `json:"ep_status"` // episodes
+	// About is the subject itself, in the lists only.
+	About struct {
+		Eps int `json:"eps"`
+	} `json:"subject"`
 }
 
 func (c *Client) Collection(ctx context.Context, token, user string, subject int) (Collection, error) {
@@ -173,19 +177,41 @@ type Episode struct {
 	Seen bool    `json:"-"`
 }
 
+// EpisodeText is one with what is said of it.
+type EpisodeText struct {
+	Episode
+	Name    string `json:"name"`
+	NameCN  string `json:"name_cn"`
+	Desc    string `json:"desc"`
+	Seconds int    `json:"duration_seconds"`
+}
+
 const pageOf = 100
 
 // Episodes are a subject's proper ones; with a token, and the subject in the
 // collection, Seen says which the user has watched.
 func (c *Client) Episodes(ctx context.Context, token string, subject int, collected bool) ([]Episode, error) {
-	var all []Episode
+	all, err := c.EpisodeTexts(ctx, token, subject, collected)
+	if err != nil {
+		return nil, err
+	}
+	var out []Episode
+	for _, e := range all {
+		out = append(out, e.Episode)
+	}
+	return out, nil
+}
+
+// EpisodeTexts is Episodes with their titles and stories.
+func (c *Client) EpisodeTexts(ctx context.Context, token string, subject int, collected bool) ([]EpisodeText, error) {
+	var all []EpisodeText
 	for off := 0; off < 5000; {
 		var total, n int
 		if collected {
 			var page struct {
 				Data []struct {
-					Episode Episode `json:"episode"`
-					Kind    int     `json:"type"`
+					Episode EpisodeText `json:"episode"`
+					Kind    int         `json:"type"`
 				} `json:"data"`
 				Total int `json:"total"`
 			}
@@ -199,8 +225,8 @@ func (c *Client) Episodes(ctx context.Context, token string, subject int, collec
 			total, n = page.Total, len(page.Data)
 		} else {
 			var page struct {
-				Data  []Episode `json:"data"`
-				Total int       `json:"total"`
+				Data  []EpisodeText `json:"data"`
+				Total int           `json:"total"`
 			}
 			if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/v0/episodes?subject_id=%d&type=0&limit=%d&offset=%d", subject, pageOf, off), token, nil, &page); err != nil {
 				return nil, err

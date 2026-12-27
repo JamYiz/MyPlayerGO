@@ -161,7 +161,12 @@ func writeJSONFile(p string, v any) error {
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, p)
+	err = os.Rename(tmp, p)
+	for i := 0; err != nil && i < 20; i++ { // Windows doesn't replace a file being read
+		time.Sleep(10 * time.Millisecond)
+		err = os.Rename(tmp, p)
+	}
+	return err
 }
 
 func readTrakt(dir string) (acc traktAccount, ok bool) {

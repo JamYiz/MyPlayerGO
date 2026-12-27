@@ -47,6 +47,7 @@ type bgmSubject struct {
 	Summary  string    `json:"summary"`
 	Date     string    `json:"date"`
 	Platform string    `json:"platform"`
+	Eps      int       `json:"eps"`
 	Images   bgmImages `json:"images"`
 	Rating   struct {
 		Score float64 `json:"score"`
@@ -130,6 +131,32 @@ func (b *bangumi) search(ctx context.Context, kind, query string, year int) ([]*
 		out = append(out, cd)
 	}
 	return out, nil
+}
+
+// Subject is what Bangumi says of one of its subjects.
+type Subject struct {
+	Title    string   `json:"title"`
+	Original string   `json:"original"`
+	Overview string   `json:"overview,omitempty"`
+	Genres   []string `json:"genres,omitempty"`
+	Date     string   `json:"date,omitempty"`
+	Cover    string   `json:"cover,omitempty"`
+	Score    float64  `json:"score,omitempty"`
+	Eps      int      `json:"eps,omitempty"`
+}
+
+// Subject asks Bangumi for one, with a single request and no pictures.
+func (sc *Scraper) Subject(ctx context.Context, id int) (Subject, error) {
+	p, err := sc.provider(sc.config(), "bangumi")
+	if err != nil {
+		return Subject{}, err
+	}
+	b := p.(*bangumi)
+	var s bgmSubject
+	if err := getJSON(ctx, b.hc, b.lim, "Bangumi", strings.TrimRight(b.base, "/")+"/v0/subjects/"+strconv.Itoa(id), nil, &s); err != nil {
+		return Subject{}, err
+	}
+	return Subject{Title: s.title(), Original: s.Name, Overview: plainText(s.Summary), Genres: s.genres(), Date: s.Date, Cover: s.Images.Large, Score: s.Rating.Score, Eps: s.Eps}, nil
 }
 
 type bgmCharacter struct {
@@ -222,6 +249,9 @@ func (b *bangumi) episode(ctx context.Context, id, season, n int) (epInfo, error
 	}
 	return epInfo{}, errNotFound
 }
+
+// EpisodeText is a Bangumi episode's description without its staff credits.
+func EpisodeText(s string) string { return bgmEpisodeText(s) }
 
 // bgmEpisodeText drops the staff credits paragraph that often opens an
 // episode's description ("脚本：… / 絵コンテ：…").

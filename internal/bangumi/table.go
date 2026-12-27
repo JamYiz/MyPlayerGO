@@ -21,7 +21,8 @@ import (
 // The table of which Bangumi subject a TMDB film or season is, made of
 // bangumi-data (https://github.com/bangumi-data/bangumi-data, CC BY 4.0) by
 // gen. Seasons are cut differently: "209867 1 29" is a subject that begins
-// with episode 29 of TMDB's first season.
+// with episode 29 of TMDB's first season. With it come the broadcast times of
+// what airs or did lately (air.go).
 //
 //go:embed table.json.gz
 var builtin []byte
@@ -32,10 +33,25 @@ var builtin []byte
 // subject.
 type row [4]int
 
+// tableFile is the table as it is kept.
+type tableFile struct {
+	Rows []row    `json:"rows"`
+	Air  []airRow `json:"air"`
+}
+
 // Table looks subjects up.
 type Table struct {
 	films map[int]int
 	shows map[[2]int][]start // by show and season
+	refs  map[int]Ref        // by subject
+	air   map[int]Air        // by subject
+}
+
+// Ref is where TMDB has a subject: a film, or a show's season from an
+// episode on.
+type Ref struct {
+	Film                bool
+	ID, Season, Episode int
 }
 
 type start struct{ ep, subject int }
@@ -43,10 +59,15 @@ type start struct{ ep, subject int }
 var reTMDB = regexp.MustCompile(`^(?:movie/(\d+)|tv/(\d+)(?:/season/(\d+))?(?:/episode/(\d+))?)$`)
 
 // Reduce takes the rows out of bangumi-data's data.json.
-func Reduce(raw []byte) ([]byte, error) {
+func Reduce(raw []byte) ([]byte, error) { return reduce(raw, time.Now()) }
+
+func reduce(raw []byte, now time.Time) ([]byte, error) {
 	var data struct {
 		Items []struct {
-			Sites []struct {
+			Begin     string `json:"begin"`
+			Broadcast string `json:"broadcast"`
+			End       string `json:"end"`
+			Sites     []struct {
 				Site string `json:"site"`
 				ID   string `json:"id"`
 			} `json:"sites"`
@@ -55,13 +76,16 @@ func Reduce(raw []byte) ([]byte, error) {
 	if err := json.Unmarshal(raw, &data); err != nil {
 		return nil, err
 	}
-	var rows []row
+	rows, air := []row{}, []airRow{}
 	for _, it := range data.Items {
 		ids := map[string]string{}
 		for _, s := range it.Sites {
 			ids[s.Site] = s.ID
 		}
 		subject, _ := strconv.Atoi(ids["bangumi"])
+		if a, ok := airOf(subject, it.Begin, it.Broadcast, it.End, now); ok && subject > 0 {
+			air = append(air, a)
+		}
 		m := reTMDB.FindStringSubmatch(ids["tmdb"])
 		if subject <= 0 || m == nil {
 			continue
@@ -81,7 +105,7 @@ func Reduce(raw []byte) ([]byte, error) {
 	if len(rows) < 5000 {
 		return nil, fmt.Errorf("bangumi: only %d rows", len(rows))
 	}
-	js, err := json.Marshal(rows)
+	js, err := json.Marshal(tableFile{rows, air})
 	if err != nil {
 		return nil, err
 	}
@@ -99,12 +123,25 @@ func readTable(gz []byte) (*Table, error) {
 	if err != nil {
 		return nil, err
 	}
-	var rows []row
-	if err := json.NewDecoder(z).Decode(&rows); err != nil {
+	js, err := io.ReadAll(z)
+	if err != nil {
 		return nil, err
 	}
-	t := &Table{films: map[int]int{}, shows: map[[2]int][]start{}}
-	for _, r := range rows {
+	var f tableFile
+	if bytes.HasPrefix(js, []byte("[")) { // kept before it had times
+		err = json.Unmarshal(js, &f.Rows)
+	} else {
+		err = json.Unmarshal(js, &f)
+	}
+	if err != nil {
+		return nil, err
+	}
+	t := &Table{films: map[int]int{}, shows: map[[2]int][]start{}, refs: map[int]Ref{}, air: map[int]Air{}}
+	for _, a := range f.Air {
+		t.air[int(a[0])] = a.air()
+	}
+	for _, r := range f.Rows {
+		t.refs[r[3]] = Ref{Film: r[2] == 0, ID: r[0], Season: r[1], Episode: r[2]}
 		if r[2] == 0 {
 			if was, two := t.films[r[0]]; two && was != r[3] {
 				t.films[r[0]] = -1 // two subjects: nobody knows which
@@ -142,6 +179,18 @@ func (t *Table) Show(id, season, episode int) (subject, number int) {
 	return best.subject, episode - best.ep + 1
 }
 
+// Of is where TMDB has a subject.
+func (t *Table) Of(subject int) (Ref, bool) {
+	r, ok := t.refs[subject]
+	return r, ok
+}
+
+// Air is when a subject is broadcast, if that is known.
+func (t *Table) Air(subject int) (Air, bool) {
+	a, ok := t.air[subject]
+	return a, ok
+}
+
 /* ---------- Kept up to date ---------- */
 
 const tableFor = 7 * 24 * time.Hour
@@ -157,6 +206,7 @@ type Tables struct {
 
 	mu    sync.Mutex
 	t     *Table
+	bare  bool // the one kept has no broadcast times
 	tried time.Time
 }
 
@@ -165,16 +215,27 @@ func (ts *Tables) file() string { return filepath.Join(ts.Dir, "table.json.gz") 
 func (ts *Tables) Get() *Table {
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
-	if ts.t == nil {
-		if b, err := os.ReadFile(ts.file()); err == nil {
-			ts.t, _ = readTable(b)
-		}
-		if ts.t == nil {
-			ts.t, _ = readTable(builtin)
-		}
-		if ts.t == nil {
-			ts.t = &Table{}
-		}
+	return ts.get()
+}
+
+func (ts *Tables) get() *Table {
+	if ts.t != nil {
+		return ts.t
+	}
+	if b, err := os.ReadFile(ts.file()); err == nil {
+		ts.t, _ = readTable(b)
+	}
+	if ts.bare = ts.t != nil && len(ts.t.air) == 0; ts.t != nil && !ts.bare {
+		return ts.t
+	}
+	own, _ := readTable(builtin)
+	switch {
+	case own == nil && ts.t == nil:
+		ts.t = &Table{}
+	case ts.t == nil:
+		ts.t = own
+	case own != nil:
+		ts.t.air = own.air
 	}
 	return ts.t
 }
@@ -182,8 +243,9 @@ func (ts *Tables) Get() *Table {
 // Update fetches a newer table, at most once a week.
 func (ts *Tables) Update(ctx context.Context) error {
 	ts.mu.Lock()
+	ts.get()
 	fi, err := os.Stat(ts.file())
-	if err == nil && time.Since(fi.ModTime()) < tableFor || time.Since(ts.tried) < 12*time.Hour {
+	if err == nil && !ts.bare && time.Since(fi.ModTime()) < tableFor || time.Since(ts.tried) < 12*time.Hour {
 		ts.mu.Unlock()
 		return nil
 	}
@@ -212,7 +274,7 @@ func (ts *Tables) Update(ctx context.Context) error {
 			return err
 		}
 		ts.mu.Lock()
-		ts.t = t
+		ts.t, ts.bare = t, false
 		ts.mu.Unlock()
 		return nil
 	}

@@ -118,6 +118,7 @@ func (a *AppAPI) meta() *metaService {
 			MetaEvent.Broadcast(MetaChange{Key: key, Meta: &v})
 			a.traktMatched(key, m)
 			a.bgmMatched(key, m)
+			a.calendarChanged()
 		}
 		sc.OnStatus = func(s scrape.Status) { ScrapeEvent.Broadcast(s) }
 		sc.OnDrop = func(key string) { MetaEvent.Broadcast(MetaChange{Key: key}) }

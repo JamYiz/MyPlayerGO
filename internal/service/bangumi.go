@@ -30,6 +30,7 @@ import (
 //
 //	accounts/<id>/bangumi/account.json  the access token; never synced or exported
 //	accounts/<id>/bangumi/seen.json     what Bangumi has as watched
+//	accounts/<id>/bangumi/collection.json  how far they are with each subject, for 日历
 //	accounts/<id>/bangumi/queue/        changes Bangumi hasn't taken yet
 //
 // Which subject a file is comes from its match with Bangumi, or from its
@@ -88,6 +89,13 @@ type bgmSubject struct {
 	All   bool              `json:"all,omitempty"` // 看过
 	Count int               `json:"count,omitempty"`
 	Seen  []bangumi.Episode `json:"seen,omitempty"`
+}
+
+// bgmCollected is what the user made of a subject.
+type bgmCollected struct {
+	Kind int `json:"k"`
+	Seen int `json:"s,omitempty"` // episodes
+	Eps  int `json:"e,omitempty"` // that it has
 }
 
 type bgmChange struct {
@@ -174,6 +182,27 @@ func (b *bgmService) note(dir string, f func(s *bgmSeen)) {
 	}
 }
 
+func (b *bgmService) collection(dir string) map[int]bgmCollected {
+	b.files.Lock()
+	defer b.files.Unlock()
+	var m map[int]bgmCollected
+	readJSONFile(filepath.Join(dir, "collection.json"), &m)
+	return m
+}
+
+func (b *bgmService) setCollection(dir string, f func(m map[int]bgmCollected) map[int]bgmCollected) {
+	b.files.Lock()
+	defer b.files.Unlock()
+	m := map[int]bgmCollected{}
+	readJSONFile(filepath.Join(dir, "collection.json"), &m)
+	if _, err := os.Stat(dir); err != nil {
+		return // signed out meanwhile
+	}
+	if err := writeJSONFile(filepath.Join(dir, "collection.json"), f(m)); err != nil {
+		log.Printf("bangumi: %v", err)
+	}
+}
+
 // has reports whether r is watched there.
 func (s bgmSeen) has(r bgmRef) bool {
 	x, ok := s.Subjects[r.Subject]
@@ -192,7 +221,10 @@ func (a *AppAPI) BangumiState() BangumiState {
 	return BangumiState{User: acc.Name, Lost: acc.Lost, Synced: acc.Synced, Servers: !acc.NoServers, Syncing: b.busy > 0, Error: b.fail}
 }
 
-func (a *AppAPI) bgmTell() { BangumiEvent.Broadcast(a.BangumiState()) }
+func (a *AppAPI) bgmTell() {
+	BangumiEvent.Broadcast(a.BangumiState())
+	a.calendarChanged()
+}
 
 // BangumiSignIn signs in with an access token the user made.
 func (a *AppAPI) BangumiSignIn(token string) (BangumiState, error) {
@@ -222,6 +254,7 @@ func (a *AppAPI) BangumiSignIn(token string) (BangumiState, error) {
 	if old.User != u.Username {
 		_ = os.RemoveAll(filepath.Join(dir, "queue"))
 		_ = os.Remove(filepath.Join(dir, "seen.json"))
+		_ = os.Remove(filepath.Join(dir, "collection.json"))
 	}
 	err = writeJSONFile(filepath.Join(dir, "account.json"), bgmAccount{Token: token, User: u.Username, Name: name, NoServers: old.NoServers})
 	b.files.Unlock()
@@ -455,6 +488,15 @@ func (a *AppAPI) bgmSendKept(dir string) error {
 		}
 		if err != nil {
 			log.Printf("bangumi: change dropped: %v", err)
+		} else if c.On {
+			b.setCollection(dir, func(m map[int]bgmCollected) map[int]bgmCollected {
+				if x := m[c.Refs[0].Subject]; c.Refs[0].Ep > 0 && x.Kind != bangumi.Done {
+					x.Kind = bangumi.Doing
+					m[c.Refs[0].Subject] = x
+				}
+				return m
+			})
+			a.calendarChanged()
 		}
 		_ = os.Remove(p)
 		time.Sleep(bangumi.Pace)
@@ -573,16 +615,19 @@ func (a *AppAPI) bgmRead(ctx context.Context, dir string, whole bool) error {
 			}
 		}
 	}
+	kinds := []int{bangumi.Done, bangumi.Doing, bangumi.OnHold, bangumi.Dropped}
 	if len(here) == 0 {
-		return nil
+		kinds = []int{bangumi.Doing} // for 日历 alone
 	}
 	was := b.seen(dir)
 	now := map[int]bgmSubject{}
-	for _, kind := range []int{bangumi.Done, bangumi.Doing, bangumi.OnHold, bangumi.Dropped} {
+	all := map[int]bgmCollected{}
+	for _, kind := range kinds {
 		list, err := b.cl.Collections(ctx, acc.Token, acc.User, kind)
 		if err == nil {
 			err = func() error {
 				for _, c := range list {
+					all[c.Subject] = bgmCollected{Kind: kind, Seen: c.Seen, Eps: c.About.Eps}
 					switch old, known := was.Subjects[c.Subject]; {
 					case !here[c.Subject]:
 					case kind == bangumi.Done:
@@ -610,6 +655,10 @@ func (a *AppAPI) bgmRead(ctx context.Context, dir string, whole bool) error {
 		if err != nil {
 			return err
 		}
+	}
+	b.setCollection(dir, func(map[int]bgmCollected) map[int]bgmCollected { return all })
+	if len(here) == 0 {
+		return nil
 	}
 	b.note(dir, func(s *bgmSeen) { s.Subjects = now })
 	if dir == a.bgmDir() { // the account may have been switched

@@ -73,6 +73,10 @@ type AppAPI struct {
 	// dl is the download queue (downloads.go), made on first use.
 	dlOnce sync.Once
 	dl     atomic.Pointer[downloads]
+
+	// cal is 日历 (calendar.go), made when it is first opened.
+	calOnce sync.Once
+	cal     atomic.Pointer[calendar]
 }
 
 func NewAppAPI(st *store.Manager, fi *fonts.Indexer, gw *vfs.Gateway, mc *mpv.Controller, standalone bool) *AppAPI {

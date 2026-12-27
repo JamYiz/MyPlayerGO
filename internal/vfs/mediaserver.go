@@ -56,6 +56,8 @@ type MSItem struct {
 	ItemCount    int        `json:"itemCount,omitempty"`
 	EpisodeCount int        `json:"episodeCount,omitempty"`
 	Media        *MediaItem `json:"media,omitempty"`
+	// Missing: the server knows of it but has no file.
+	Missing bool `json:"-"`
 }
 
 // MSUser is the signed-in user of a media server.
@@ -147,6 +149,7 @@ type msRaw struct {
 	ParentLogoID    string   `json:"ParentLogoItemId"`
 	ParentLogoTag   string   `json:"ParentLogoImageTag"`
 	RecursiveCount  int      `json:"RecursiveItemCount"`
+	LocationType    string   `json:"LocationType"`
 }
 
 // msListFields are the fields list pages ask for (no media sources: they
@@ -163,6 +166,7 @@ func msConvert(srv store.MountServer, gw string, s mbSession, r msRaw) MSItem {
 		Played: it.UserData.Played, Favorite: it.UserData.IsFavorite, UnplayedCount: it.UserData.UnplayedItemCount,
 		ChildCount: it.ChildCount, SeriesID: r.SeriesID, SeriesName: it.SeriesName, SeasonID: r.SeasonID,
 		SeasonName: r.SeasonName, Index: it.IndexNumber, ParentIndex: it.ParentIndex, Status: r.Status,
+		Missing: r.LocationType == "Virtual",
 	}
 	if it.Type == "Series" {
 		m.EpisodeCount = r.RecursiveCount
