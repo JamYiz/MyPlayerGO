@@ -322,6 +322,7 @@ The full guides are in the **[documentation](https://myplayergo.whitebr1ck.com/e
 - **Playback** Fixed PCs without vulkan-1.dll that could not play any video (Windows)
 - **NVIDIA AI interpolation** Fixed flicker on overexposed whites (extension 1.1)
 - **Emby / Jellyfin** Fixed servers now and then showing a paused film as playing
+- **Linux** Fixed the app now and then quitting when a film is closed, on Ubuntu 22.04
 - **Stability** Fixed a possible cause of a stuck window; a window that stops answering leaves hang.log in the data folder
 
 ---
