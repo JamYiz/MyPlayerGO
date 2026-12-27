@@ -177,6 +177,8 @@ type VideoHost struct {
 	held bool
 	// w, h is the surface's size in pixels after the last layout.
 	w, h int32
+	// layouts counts them, to notice one that began during another.
+	layouts int
 }
 
 // Size is the surface's size in pixels.
@@ -269,12 +271,48 @@ func (v *VideoHost) SetInsets(in Insets) {
 
 // Layout re-applies the insets to the current client size. Call it when
 // the parent resizes or changes display.
+//
+// Nothing is locked while a window is moved: mpv's own belongs to another
+// process, and while Windows waits for that one it hands this thread the
+// messages other programs sent. A dock asking for a preview resized the
+// player in the middle of a layout, which came back here and waited for a
+// lock its own thread held: the window froze for good.
 func (v *VideoHost) Layout() {
 	v.mu.Lock()
-	defer v.mu.Unlock()
-	if !v.alive() {
-		return
+	v.layouts++
+	v.mu.Unlock()
+	// Again if another layout began meanwhile, here or on another thread: the
+	// last to be applied has to be of the newest size.
+	for range 4 {
+		v.mu.Lock()
+		if !v.alive() {
+			v.mu.Unlock()
+			return
+		}
+		now := v.layouts
+		hwnd, x, y, w, h, flags := v.place()
+		v.mu.Unlock()
+		// HWND_TOP keeps the picture above the page's composition surface.
+		procSetWindowPos.Call(hwnd, 0, uintptr(x), uintptr(y), uintptr(w), uintptr(h), flags)
+		// mpv's own window inside the surface follows it only when an event
+		// from another process reaches it, a few frames late, which showed as
+		// the picture stretching and then settling on full screen: size it in
+		// the same step.
+		if child, _, _ := procGetWindow.Call(hwnd, gwChild); child != 0 {
+			procSetWindowPos.Call(child, 0, 0, 0, uintptr(w), uintptr(h), uintptr(swpNoActivate|swpNoZOrder|swpNoOwnerZOrder|swpAsyncWindowPos))
+		}
+		v.mu.Lock()
+		done := now == v.layouts
+		v.mu.Unlock()
+		if done {
+			return
+		}
 	}
+}
+
+// place is where the surface belongs now, noted as its size. v.mu is held;
+// none of these calls sends a message.
+func (v *VideoHost) place() (hwnd uintptr, x, y, w, h int32, flags uintptr) {
 	var cr rect
 	procGetClientRect.Call(v.parent, uintptr(unsafe.Pointer(&cr)))
 	scale := 1.0
@@ -284,30 +322,16 @@ func (v *VideoHost) Layout() {
 		}
 	}
 	px := func(f float64) int32 { return int32(f*scale + 0.5) }
-	x := cr.Left + px(v.insets.Left)
-	y := cr.Top + px(v.insets.Top)
-	w := (cr.Right - px(v.insets.Right)) - x
-	h := (cr.Bottom - px(v.insets.Bottom)) - y
-	if w < 1 {
-		w = 1
-	}
-	if h < 1 {
-		h = 1
-	}
+	x = cr.Left + px(v.insets.Left)
+	y = cr.Top + px(v.insets.Top)
+	w = max(1, cr.Right-px(v.insets.Right)-x)
+	h = max(1, cr.Bottom-px(v.insets.Bottom)-y)
 	v.w, v.h = w, h
-	flags := uintptr(swpNoActivate | swpNoOwnerZOrder | swpAsyncWindowPos)
+	flags = uintptr(swpNoActivate | swpNoOwnerZOrder | swpAsyncWindowPos)
 	if v.visible && !v.held {
 		flags |= swpShowWindow
 	}
-	// HWND_TOP keeps the picture above the page's composition surface.
-	procSetWindowPos.Call(v.hwnd, 0, uintptr(x), uintptr(y), uintptr(w), uintptr(h), flags)
-	// mpv's own window inside the surface follows it only when an event
-	// from another process reaches it, a few frames late, which showed as
-	// the picture stretching and then settling on full screen: size it in
-	// the same step.
-	if child, _, _ := procGetWindow.Call(v.hwnd, gwChild); child != 0 {
-		procSetWindowPos.Call(child, 0, 0, 0, uintptr(w), uintptr(h), uintptr(swpNoActivate|swpNoZOrder|swpNoOwnerZOrder|swpAsyncWindowPos))
-	}
+	return v.hwnd, x, y, w, h, flags
 }
 
 // Show reveals the surface; Hide hides it (e.g. before mpv has a frame).
