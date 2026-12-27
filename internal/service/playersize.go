@@ -20,6 +20,14 @@ type PlayerSizes struct {
 
 const playerMinW, playerMinH = 760, 460
 
+// How the window's bounds are read and set, and how it stops being maximized
+// (Linux has its own ways: playersize_linux.go).
+var (
+	sizeBounds     = (*mygo.Window).Bounds
+	sizeSetBounds  = (*mygo.Window).SetBounds
+	sizeUnmaximize = (*mygo.Window).Unmaximize
+)
+
 // sizedWindow is the window's bounds with its picture room pixels larger, on
 // the screen's work area; false when it doesn't fit there. scale is how many
 // pixels a unit of the bounds has.
@@ -58,7 +66,7 @@ func (a *AppAPI) playerSizing() (playerSizing, bool) {
 	}
 	fw, fh := a.mpv.FilmSize()
 	hw, hh := s.host.Size()
-	s.b = s.w.Bounds()
+	s.b = sizeBounds(s.w)
 	d := mygo.Screen.DisplayMatching(s.b)
 	s.area, s.scale = d.WorkArea, d.ScaleFactor
 	s.fw, s.fh, s.hw, s.hh = float64(fw), float64(fh), float64(hw), float64(hh)
@@ -92,7 +100,7 @@ func (a *AppAPI) PlayerSizes() PlayerSizes {
 // PlayerSetSize gives the window the film's size, times percent.
 func (a *AppAPI) PlayerSetSize(percent int) PlayerSizes {
 	if s, ok := a.playerSizing(); ok && s.w.IsMaximized() {
-		s.w.Unmaximize()
+		sizeUnmaximize(s.w)
 	}
 	if s, ok := a.playerSizing(); ok {
 		if r, ok := s.at(percent); ok {
@@ -100,7 +108,7 @@ func (a *AppAPI) PlayerSetSize(percent int) PlayerSizes {
 			ps.mu.Lock()
 			ps.sizing = true // the picture's shape changes: behind the curtain
 			ps.mu.Unlock()
-			s.w.SetBounds(r)
+			sizeSetBounds(s.w, r)
 			// At 125 % or 175 % the bounds don't hit every pixel.
 			hw, hh := s.host.Size()
 			k := float64(percent) / 100
