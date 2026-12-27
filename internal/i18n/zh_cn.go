@@ -34,7 +34,7 @@ var zhCN = map[string]string{
 	"dialog.exportConfig.title":    "导出 MyPlayerGO 配置",
 	"dialog.importConfig.title":    "导入 MyPlayerGO 配置",
 	"dialog.saveShot.title":        "保存截图",
-	"dialog.saveShot.filter":       "PNG 图片",
+	"dialog.saveShot.filter":       "%s 图片",
 
 	// 观影票根
 	"dialog.saveTicket.title":  "导出观影票根",

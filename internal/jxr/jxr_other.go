@@ -9,3 +9,6 @@ const Supported = false
 
 // Decode reads a JPEG XR picture.
 func Decode([]byte) (*Image, error) { return nil, errors.New("JPEG XR needs Windows") }
+
+// Encode writes a JPEG XR picture.
+func Encode(*Image) ([]byte, error) { return nil, errors.New("JPEG XR needs Windows") }

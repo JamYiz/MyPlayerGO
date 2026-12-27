@@ -34,7 +34,7 @@ var enUS = map[string]string{
 	"dialog.exportConfig.title":    "Export MyPlayerGO Configuration",
 	"dialog.importConfig.title":    "Import MyPlayerGO Configuration",
 	"dialog.saveShot.title":        "Save Screenshot",
-	"dialog.saveShot.filter":       "PNG Image",
+	"dialog.saveShot.filter":       "%s Image",
 
 	// Cinema pass
 	"dialog.saveTicket.title":  "Export Cinema Pass",

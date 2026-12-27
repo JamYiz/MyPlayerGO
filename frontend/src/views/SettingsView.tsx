@@ -27,7 +27,7 @@ import { AccountSettings } from '../components/AccountSettings';
 import { findSettings, jumpToSetting, settingsQuery, SettingsFindResults, useCjkVersion, useHarvest, type FindEntry, type FindSection } from '../components/SettingsFind';
 import { HOME_STYLES } from './HomeView';
 import { SidebarSettings } from '../components/SidebarSettings';
-import type { AudioOutput, BDJStatus, EndAction, EnhanceFeatureKey, EnhanceFeatures, ExtensionCatalog, ExtensionCategory, ExtensionItem, ExtensionProgress, FullscreenHide, HomeStyle, NvidiaInterpStatus, ThemePreference, ScrapeSource } from '../types/app';
+import type { AudioOutput, BDJStatus, EndAction, EnhanceFeatureKey, EnhanceFeatures, ExtensionCatalog, ExtensionCategory, ExtensionItem, ExtensionProgress, FullscreenHide, HomeStyle, NvidiaInterpStatus, ScreenshotFormat, ThemePreference, ScrapeSource } from '../types/app';
 import { AboutSection } from '../components/AboutSection';
 import { appApi, vLabel } from '../lib/appUpdate';
 import { downloadsApi, useDownloads } from '../lib/downloads';
@@ -699,12 +699,17 @@ const ScrapeProgressRow: React.FC<{ onIdle: () => void }> = ({ onIdle }) => {
 /**
  * 截图: whether the camera shows in the player's toolbar (Ctrl+S works
  * either way), and where a screenshot goes: the clipboard, a file chosen
- * each time, or straight into a folder; the saving modes copy it too.
+ * each time, or straight into a folder; the saving modes copy it too and
+ * have a file format, of those this computer can write.
  */
 const ScreenshotSettings: React.FC = () => {
   const tr = useT();
   const { isDesktop, settings, updateSettings } = useApp();
   const [defDir, setDefDir] = useState('');
+  const [formats, setFormats] = useState<ScreenshotFormat[]>(isMacOS() ? ['png', 'jpg', 'avif'] : ['png', 'jpg', 'jxr', 'avif']);
+  React.useEffect(() => {
+    if (isDesktop) void desktopBridge.playerScreenshotFormats().then(setFormats).catch(() => {});
+  }, [isDesktop]);
   React.useEffect(() => {
     if (isDesktop) void desktopBridge.playerScreenshotDir().then(setDefDir).catch(() => {});
     else setDefDir(isMacOS() ? tr('settings.screenshot.mockDirMac') : tr('settings.screenshot.mockDir'));
@@ -712,6 +717,11 @@ const ScreenshotSettings: React.FC = () => {
   const mode = settings.screenshotMode || 'clipboard';
   const saving = mode !== 'clipboard';
   const dir = settings.screenshotFolder || defDir;
+  // The setting follows the account to computers that lack its format; the
+  // player then takes the closest one (shotFormat in Go).
+  const want = settings.screenshotFormat || 'png';
+  const format = formats.includes(want) ? want : want === 'jxr' && formats.includes('avif') ? 'avif' : 'png';
+  const keepHdr: ScreenshotFormat[] = formats.filter((f) => f === 'jxr' || f === 'avif');
   return (
     <SettingGroup title={tr('settings.screenshot.groupTitle')}>
       <SettingRow
@@ -738,39 +748,55 @@ const ScreenshotSettings: React.FC = () => {
           />
         }
       />
-      {saving && (
-        <>
-          <SettingRow
-            icon="folder"
-            label={mode === 'folder' ? tr('settings.screenshot.saveToLabel') : tr('settings.screenshot.defaultLocLabel')}
-            description={dir}
-            control={
-              <div className="flex items-center gap-2">
-                {settings.screenshotFolder && (
-                  <Button size="sm" onClick={() => updateSettings({ screenshotFolder: '' })}>
-                    {tr('common.restoreDefault')}
+      <SmoothHeight>
+        {saving && (
+          <>
+            <SettingRow
+              icon="image"
+              label={tr('settings.screenshot.formatLabel')}
+              description={keepHdr.length ? tr('settings.screenshot.formatDesc', { formats: keepHdr.map((f) => f.toUpperCase()).join(tr('common.listSep')) }) : undefined}
+              control={
+                <Select<ScreenshotFormat>
+                  ariaLabel={tr('settings.screenshot.formatLabel')}
+                  width={160}
+                  value={format}
+                  onChange={(screenshotFormat) => updateSettings({ screenshotFormat })}
+                  options={formats.map((f) => ({ value: f, label: f.toUpperCase(), hint: keepHdr.includes(f) ? 'HDR' : undefined }))}
+                />
+              }
+            />
+            <SettingRow
+              icon="folder"
+              label={mode === 'folder' ? tr('settings.screenshot.saveToLabel') : tr('settings.screenshot.defaultLocLabel')}
+              description={dir}
+              control={
+                <div className="flex items-center gap-2">
+                  {settings.screenshotFolder && (
+                    <Button size="sm" onClick={() => updateSettings({ screenshotFolder: '' })}>
+                      {tr('common.restoreDefault')}
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    onClick={async () => {
+                      const d = isDesktop ? await desktopBridge.pickFolder(tr('settings.screenshot.pickShotFolder')).catch(() => '') : isMacOS() ? tr('settings.screenshot.mockPickDirMac') : tr('settings.screenshot.mockPickDir');
+                      if (d) updateSettings({ screenshotFolder: d });
+                    }}
+                  >
+                    {tr('settings.screenshot.choose')}
                   </Button>
-                )}
-                <Button
-                  size="sm"
-                  onClick={async () => {
-                    const d = isDesktop ? await desktopBridge.pickFolder(tr('settings.screenshot.pickShotFolder')).catch(() => '') : isMacOS() ? tr('settings.screenshot.mockPickDirMac') : tr('settings.screenshot.mockPickDir');
-                    if (d) updateSettings({ screenshotFolder: d });
-                  }}
-                >
-                  {tr('settings.screenshot.choose')}
-                </Button>
-              </div>
-            }
-          />
-          <SettingRow
-            icon="copy"
-            label={tr('settings.screenshot.alsoCopyLabel')}
-            last
-            control={<Switch checked={settings.screenshotCopy} onChange={(screenshotCopy) => updateSettings({ screenshotCopy })} ariaLabel={tr('settings.screenshot.alsoCopyLabel')} />}
-          />
-        </>
-      )}
+                </div>
+              }
+            />
+            <SettingRow
+              icon="copy"
+              label={tr('settings.screenshot.alsoCopyLabel')}
+              last
+              control={<Switch checked={settings.screenshotCopy} onChange={(screenshotCopy) => updateSettings({ screenshotCopy })} ariaLabel={tr('settings.screenshot.alsoCopyLabel')} />}
+            />
+          </>
+        )}
+      </SmoothHeight>
     </SettingGroup>
   );
 };

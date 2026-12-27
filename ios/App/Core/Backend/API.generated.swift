@@ -2408,6 +2408,7 @@ nonisolated extension API {
         var screenshotMode: String = ""
         var screenshotFolder: String = ""
         var screenshotCopy: Bool = false
+        var screenshotFormat: String = ""
         var endAction: String = ""
         var autoNext: Bool = false
         var musicEnd: String = ""
@@ -2527,6 +2528,7 @@ nonisolated extension API {
             self.screenshotMode = try from.decodeIfPresent(String.self, forKey: .screenshotMode) ?? ""
             self.screenshotFolder = try from.decodeIfPresent(String.self, forKey: .screenshotFolder) ?? ""
             self.screenshotCopy = try from.decodeIfPresent(Bool.self, forKey: .screenshotCopy) ?? false
+            self.screenshotFormat = try from.decodeIfPresent(String.self, forKey: .screenshotFormat) ?? ""
             self.endAction = try from.decodeIfPresent(String.self, forKey: .endAction) ?? ""
             self.autoNext = try from.decodeIfPresent(Bool.self, forKey: .autoNext) ?? false
             self.musicEnd = try from.decodeIfPresent(String.self, forKey: .musicEnd) ?? ""

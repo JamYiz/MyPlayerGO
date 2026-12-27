@@ -396,6 +396,8 @@ type Controller struct {
 	targetGamma string
 	targetPeak  float64
 	toneSent    string
+	// shotMu: one screenshot at a time (its options are mpv's own).
+	shotMu sync.Mutex
 	// dovi is what the playing file's Dolby Vision RPUs say (dovi_play.go).
 	dovi           doviState
 	doviELDisabled bool
@@ -2525,23 +2527,3 @@ func (c *Controller) selectPreferredDiscTracks(tracks []TrackInfo) {
 }
 
 func (c *Controller) SetChapter(index int) error { return c.send("set_property", "chapter", index) }
-
-// Screenshot saves the current frame (with subtitles) to dir and returns
-// the path.
-// ScreenshotTo saves the current frame (with subtitles) as path. A 4K PNG
-// takes a while to encode, hence the long wait.
-func (c *Controller) ScreenshotTo(path string) error {
-	_ = os.MkdirAll(filepath.Dir(path), 0o755)
-	cc := c.conn()
-	if cc == nil {
-		return errNotConnected
-	}
-	_, err := cc.call(15*time.Second, "screenshot-to-file", path, "subtitles")
-	return err
-}
-
-func (c *Controller) Screenshot(dir string) (string, error) {
-	_ = os.MkdirAll(dir, 0o755)
-	name := filepath.Join(dir, "MyPlayerGO-"+time.Now().Format("20060102-150405")+".png")
-	return name, c.send("screenshot-to-file", name, "subtitles")
-}

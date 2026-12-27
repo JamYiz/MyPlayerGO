@@ -56,6 +56,7 @@ import type {
   AudioOutput,
   SubSyncState,
   WatchedItem,
+  ScreenshotFormat,
 } from '../types/app';
 
 declare global {
@@ -654,6 +655,8 @@ export const desktopBridge = {
   playerSetSize: (percent: number) => rpc<{ fit: number[]; now: number }>('PlayerSetSize', percent),
   playerScreenshot: () => rpc<ScreenshotResult>('PlayerScreenshot'),
   playerScreenshotDir: () => rpc<string>('PlayerScreenshotDir'),
+  /** The formats this computer can save a screenshot in. */
+  playerScreenshotFormats: () => rpc<ScreenshotFormat[]>('PlayerScreenshotFormats'),
   subtitleFonts: () => rpc<{ family: string; label: string }[]>('SubtitleFonts'),
   mpvStats: () => rpc<Record<string, unknown>>('MpvStats'),
   danmakuGet: () => rpc<DanmakuState>('DanmakuGet'),

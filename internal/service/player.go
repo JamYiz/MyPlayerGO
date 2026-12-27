@@ -1233,15 +1233,6 @@ func (a *AppAPI) closePlayerWindow() {
 	}
 }
 
-// ScreenshotResult says what became of a screenshot: the file it was saved
-// to (if any), whether it is on the clipboard, or that saving was
-// cancelled.
-type ScreenshotResult struct {
-	Path      string `json:"path,omitempty"`
-	Copied    bool   `json:"copied"`
-	Cancelled bool   `json:"cancelled,omitempty"`
-}
-
 // userPicturesDir is the user's Pictures folder.
 func userPicturesDir() string {
 	if runtime.GOOS == "linux" { // by its own name (~/图片)
@@ -1261,77 +1252,6 @@ func userPicturesDir() string {
 // defaultShotDir is Pictures\MyPlayerGO (~/Pictures/MyPlayerGO on macOS and Linux).
 func defaultShotDir() string {
 	return filepath.Join(userPicturesDir(), "MyPlayerGO")
-}
-
-// PlayerScreenshot takes the current frame (with subtitles) the way the
-// settings say: onto the clipboard, into a file chosen each time, or
-// straight into a folder; the two saving modes copy it too unless turned
-// off. The frame is grabbed first, so a save dialog doesn't move it on.
-func (a *AppAPI) PlayerScreenshot() (ScreenshotResult, error) {
-	s := a.store.Snapshot().Settings
-	mode := s.ScreenshotMode
-	name := "MyPlayerGO-" + time.Now().Format("20060102-150405") + ".png"
-	tmp := filepath.Join(os.TempDir(), "myplayergo-shots", name)
-	if err := a.mpv.ScreenshotTo(tmp); err != nil {
-		return ScreenshotResult{}, errors.New(i18n.T("shot.err.failedDetail", err.Error()))
-	}
-	defer os.Remove(tmp)
-	png, err := os.ReadFile(tmp)
-	if err != nil {
-		return ScreenshotResult{}, errors.New(i18n.T("shot.err.failed"))
-	}
-	var res ScreenshotResult
-	copyIt := mode == "clipboard" || mode == "" || s.ScreenshotCopy
-	if copyIt {
-		res.Copied = mygo.Clipboard.WriteImage(png) == nil
-	}
-	switch mode {
-	case "saveas":
-		ps := a.playerShell()
-		ps.mu.Lock()
-		w := ps.win
-		ps.mu.Unlock()
-		dir := expandUserPath(s.ScreenshotFolder)
-		if dir == "" {
-			dir = defaultShotDir()
-		}
-		_ = os.MkdirAll(dir, 0o755)
-		out, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
-			Parent:      w,
-			Title:       i18n.T("dialog.saveShot.title"),
-			DefaultPath: filepath.Join(dir, name),
-			Filters:     []mygo.FileFilter{{Name: i18n.T("dialog.saveShot.filter"), Extensions: []string{"png"}}},
-		})
-		if err != nil || out == "" {
-			res.Cancelled = true
-			return res, nil
-		}
-		if !strings.EqualFold(filepath.Ext(out), ".png") {
-			out += ".png"
-		}
-		if err := os.WriteFile(out, png, 0o644); err != nil {
-			return res, errors.New(i18n.T("shot.err.saveDetail", err.Error()))
-		}
-		res.Path = out
-	case "folder":
-		dir := expandUserPath(s.ScreenshotFolder)
-		if dir == "" {
-			dir = defaultShotDir()
-		}
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return res, errors.New(i18n.T("shot.err.folder"))
-		}
-		out := filepath.Join(dir, name)
-		if err := os.WriteFile(out, png, 0o644); err != nil {
-			return res, errors.New(i18n.T("shot.err.saveDetail", err.Error()))
-		}
-		res.Path = out
-	default:
-		if !res.Copied {
-			return res, errors.New(i18n.T("shot.err.clipboard"))
-		}
-	}
-	return res, nil
 }
 
 // PlayerScreenshotDir is where screenshots go by default.

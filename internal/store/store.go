@@ -432,6 +432,9 @@ type SoftwareSettings struct {
 	ScreenshotMode   string `json:"screenshotMode"`
 	ScreenshotFolder string `json:"screenshotFolder"`
 	ScreenshotCopy   bool   `json:"screenshotCopy"`
+	// ScreenshotFormat of the files: "png" (also ""), "jpg", or "jxr"
+	// (Windows only) and "avif", which keep an HDR film's HDR.
+	ScreenshotFormat string `json:"screenshotFormat"`
 	// EndAction is what the player does when a file ends: "pause" (stay on
 	// the last frame), "close" (close the player window) or "loop".
 	EndAction string `json:"endAction"`
@@ -832,6 +835,7 @@ func DefaultState() State {
 			ScrapeProviders:     append([]string(nil), DefaultScrapeProviders...),
 			ScreenshotMode:      "clipboard",
 			ScreenshotCopy:      true,
+			ScreenshotFormat:    "png",
 			// Set by migrations for older files; a fresh state (and 恢复默认)
 			// needs them too.
 			EndAction:            "pause",

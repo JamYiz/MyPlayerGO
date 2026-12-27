@@ -2095,6 +2095,8 @@ export const zhCN = {
       defaultLocLabel: '默认位置',
       pickShotFolder: '选择截图文件夹',
       choose: '选择…',
+      formatLabel: '格式',
+      formatDesc: '{formats} 保留 HDR',
       alsoCopyLabel: '同时复制到剪贴板',
       mockDir: 'C:\\Users\\你\\Pictures\\MyPlayerGO',
       mockDirMac: '~/Pictures/MyPlayerGO',
