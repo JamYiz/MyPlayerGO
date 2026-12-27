@@ -154,9 +154,9 @@ func each(container uintptr, f func(child uintptr)) {
 	roundCalls.freeList(list)
 }
 
-// tightenBars takes GTK's own room between title buttons away: TitleButtonsCSS
-// gives it. UI thread.
-func tightenBars(gtkWindow uintptr) {
+// ourBars takes GTK's own room between title buttons away, which TitleButtonsCSS
+// gives, and gives the buttons our icons. UI thread.
+func ourBars(gtkWindow uintptr) {
 	if loadBars() != nil {
 		return
 	}
@@ -170,6 +170,7 @@ func tightenBars(gtkWindow uintptr) {
 			g.setInt(w, "spacing", 0, 0)
 			g.layout(w, g.getLayout(w)) // makes the buttons anew, with it
 		}
+		drawIcons(w)
 	})
 }
 

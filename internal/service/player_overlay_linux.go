@@ -162,11 +162,12 @@ func setWindowCSS() { _ = mygo.Theme.SetGTKCSS(winx.TitleButtonsCSS + winx.Windo
 var titleButtonsOnce sync.Once
 
 // windowButtonsTheme: mygo leaves the title buttons in the desktop's theme on
-// Linux, and a light one's are lost on a dark bar.
+// Linux, and a light one's are lost on a dark bar. ThemeSystem is what the app
+// shows: its own choice, or the desktop's.
 func windowButtonsTheme(w *mygo.Window, t mygo.ThemeSource) {
 	titleButtonsOnce.Do(setWindowCSS)
-	tone := map[mygo.ThemeSource]string{mygo.ThemeDark: "dark", mygo.ThemeLight: "light"}[t]
-	mygo.RunOnMain(func() { winx.TitleButtons(w.NativeHandle(), tone) })
+	dark := t == mygo.ThemeDark || t != mygo.ThemeLight && mygo.Theme.IsDark()
+	mygo.RunOnMain(func() { winx.TitleButtons(w.NativeHandle(), dark) })
 }
 
 // captionTheme draws the library's title buttons for the app's theme, or for a

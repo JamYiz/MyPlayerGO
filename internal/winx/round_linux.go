@@ -120,7 +120,7 @@ func loadRound() error {
 		g.onDraw = purego.NewCallback(func(page, cr, _ uintptr) uintptr { return drawPage(page, cr) })
 		g.onState = purego.NewCallback(func(window, _, _ uintptr) uintptr { measureFrame(window); return 0 })
 		g.onSize = purego.NewCallback(func(window, _, _ uintptr) uintptr {
-			tightenBars(window) // mygo makes new ones when the desktop's layout changes
+			ourBars(window) // there are new buttons when the desktop's layout or the window's state changes
 			measureFrame(window)
 			return 0
 		})
@@ -149,7 +149,7 @@ func RoundWindow(gtkWindow uintptr, name string, restored, opaque bool) {
 	g.paintable(gtkWindow, false) // on a transparent one GTK would draw no frame
 	gdkCalls.addClass(gdkCalls.style(gtkWindow), "mpg-round")
 	gdkCalls.addClass(gdkCalls.style(gtkWindow), "mpg-"+name)
-	tightenBars(gtkWindow)
+	ourBars(gtkWindow)
 	frames.Store(gtkWindow, &frame{opaque: opaque})
 	if restored && !onWayland {
 		// On X11 mygo remembers the size with the shadow, and GTK takes it
