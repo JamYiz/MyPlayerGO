@@ -22,8 +22,8 @@ import (
 // What was scraped, written next to the films as Kodi, Emby and Jellyfin
 // read it (and nfo.go):
 //
-//	film     <file>.nfo, <file>-poster.jpg, <file>-fanart.jpg
-//	disc     movie.nfo, poster.jpg, fanart.jpg in the disc's own folder
+//	film     <file>.nfo, <file>-poster.jpg, <file>-fanart.jpg, <file>-clearlogo.png
+//	disc     movie.nfo, poster.jpg, fanart.jpg, clearlogo.png in the disc's own folder
 //	show     tvshow.nfo, poster.jpg, fanart.jpg, clearlogo.png in its folder
 //	episode  <file>.nfo, <file>-thumb.jpg
 //
@@ -587,6 +587,7 @@ func (p besidePlace) own() besideUnit {
 	u.taken = map[string][]string{
 		artPoster: {u.base + "poster", u.base + "cover"},
 		artFanart: {u.base + "fanart", u.base + "backdrop", u.base + "landscape"},
+		artLogo:   {u.base + "clearlogo", u.base + "logo"},
 		artThumb:  {u.base + "thumb"},
 	}
 	if p.file != "" {
@@ -596,6 +597,7 @@ func (p besidePlace) own() besideUnit {
 	if p.single {
 		u.taken[artPoster] = append(u.taken[artPoster], posterNames...)
 		u.taken[artFanart] = append(u.taken[artFanart], "fanart", "backdrop", "background", "landscape")
+		u.taken[artLogo] = append(u.taken[artLogo], "clearlogo", "logo")
 	}
 	return u
 }
@@ -851,6 +853,9 @@ func (sc *Scraper) WriteBeside(key string, op BesideOp) error {
 		body = nfoWork("movie", m)
 		add(artPoster, m.Poster)
 		add(artFanart, m.Backdrop)
+		if logo, ok := sc.picture(m.Logo); ok && logo.ext == "png" {
+			pics[artLogo] = logo
+		}
 	}
 	switch {
 	case cur == nil || cur.cut:

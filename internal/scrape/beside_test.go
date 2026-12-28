@@ -295,8 +295,8 @@ func TestBesideForeignFiles(t *testing.T) {
 		"NFO, other case":      {"/m/La La Land (2016)/LA.LA.LAND.2016.NFO": "<movie><tmdbid>1</tmdbid></movie>"},
 		"notes named so":       {lalaTo + ".nfo": "release notes"},
 		"movie.nfo":            {"/m/La La Land (2016)/movie.nfo": "<movie><tagline>t</tagline></movie>"},
-		"pictures":             {lalaTo + "-poster.png": "P", "/m/La La Land (2016)/fanart.jpg": "F"},
-		"pictures, short name": {"/m/La La Land (2016)/folder.jpg": "P", "/m/La La Land (2016)/background.webp": "F"},
+		"pictures":             {lalaTo + "-poster.png": "P", "/m/La La Land (2016)/fanart.jpg": "F", lalaTo + "-logo.png": "L"},
+		"pictures, short name": {"/m/La La Land (2016)/folder.jpg": "P", "/m/La La Land (2016)/background.webp": "F", "/m/La La Land (2016)/clearlogo.png": "L"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			disk := newMem(lala)
