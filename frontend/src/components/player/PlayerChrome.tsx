@@ -399,7 +399,7 @@ export const PlayerChrome: React.FC<{
   const flashStay = useCallback((text: string, icon?: IconName) => {
     fbSeq.current += 1;
     window.clearTimeout(fbTimer.current);
-    setFeedback(text ? { text, icon, big: true, seq: fbSeq.current } : null);
+    setFeedback(text ? { text, icon, seq: fbSeq.current } : null);
   }, []);
 
   /* ---------- Resume notice ---------- */
