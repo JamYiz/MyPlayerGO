@@ -1408,6 +1408,7 @@ export const zhCN = {
   },
 
   player: {
+    nextEpisode: '下一集',
     playlist: {
       title: '播放列表',
       prev: '上一个',
@@ -2123,7 +2124,8 @@ export const zhCN = {
       endLoop: '循环播放',
       endClose: '关闭窗口',
       scrubPreviewLabel: '进度条预览',
-      scrubPreviewDesc: '鼠标停在进度条上时显示该处的画面',
+      scrubPreviewDesc: '鼠标停在进度条上时显示该处的画面。自动：网络视频只用媒体服务器现成的预览图',
+      scrubPreviewAuto: '自动',
       localOnly: '仅本地',
     },
     screenshot: {

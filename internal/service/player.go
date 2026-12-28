@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"math"
@@ -75,6 +74,8 @@ type playerShell struct {
 	hot              []mygo.Rectangle
 	// warmed is the file whose scrub previews are being prepared.
 	warmed string
+	// shots are the media server's own pictures of it (previews.go).
+	shots *serverShots
 	// The curtain: going full screen (or maximised) and back changes the
 	// picture's shape, and until mpv — another process — has drawn at the
 	// new size (100-300 ms), Windows stretches its last frame to it: the
@@ -498,6 +499,7 @@ func (a *AppAPI) onPlayerClosed(w *mygo.Window) {
 	}
 	host, overlay, stopFS := ps.host, ps.overlay, ps.stopFS
 	ps.win, ps.host, ps.overlay, ps.stopFS = nil, nil, nil, nil
+	ps.dropShots()
 	ps.fullscreen, ps.fsTransition, ps.hasWinState = false, false, false
 	done := make(chan struct{})
 	ps.closing = done
@@ -827,8 +829,8 @@ func (a *AppAPI) onMpvState(s mpv.LiveSnapshot, fast bool) {
 		warm := ps.warmed != s.Path
 		ps.warmed = s.Path
 		ps.mu.Unlock()
-		if warm && a.PlayerPreviewEnabled() {
-			go a.mpv.WarmThumbnails()
+		if warm {
+			go a.warmPreviews(s.TimePos)
 		}
 	}
 
@@ -1284,36 +1286,6 @@ func (a *AppAPI) MpvStats() map[string]json.RawMessage { return a.mpv.Stats() }
 
 func (a *AppAPI) MpvSeekFast(sec float64) error { return a.mpv.SeekFast(sec) }
 
-// PlayerThumbnail returns the scrub preview frame near sec as a data URL,
-// or "" when previews are off for this file (Settings.ScrubPreview: "auto"
-// previews local files only, so network sources cost no extra traffic).
-func (a *AppAPI) PlayerThumbnail(sec float64) (string, error) {
-	mode := a.store.Snapshot().Settings.ScrubPreview
-	path := a.mpv.CurrentRequest().Path
-	remote := strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") || strings.HasPrefix(path, `\\`)
-	if mode == "off" || (mode != "on" && remote) || vfs.IsAudioFile(path) || vfs.IsImageFile(path) {
-		return "", nil
-	}
-	img, err := a.mpv.Thumbnail(sec)
-	if err != nil {
-		return "", nil
-	}
-	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(img), nil
-}
-
-// PlayerThumbnailNear returns an already made preview frame close to sec
-// (instant, nothing decoded), or "".
-func (a *AppAPI) PlayerThumbnailNear(sec float64) string {
-	if !a.PlayerPreviewEnabled() {
-		return ""
-	}
-	img := a.mpv.ThumbnailNear(sec)
-	if img == nil {
-		return ""
-	}
-	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(img)
-}
-
 // PlayerShowNetSpeed sets whether the player's top bar keeps the network
 // speed, and tells the player pages.
 func (a *AppAPI) PlayerShowNetSpeed(on bool) error {
@@ -1435,17 +1407,6 @@ func (a *AppAPI) MpvSetSubBar(bar, seq float64) { a.mpv.SetSubBar(bar, seq) }
 // MpvSetAspect sets how the picture fills the window (fit, fill, stretch,
 // original, or a ratio such as "16:9").
 func (a *AppAPI) MpvSetAspect(mode string) error { return a.mpv.SetAspect(mode) }
-
-// PlayerPreviewEnabled reports whether the playing file gets scrub previews.
-func (a *AppAPI) PlayerPreviewEnabled() bool {
-	mode := a.store.Snapshot().Settings.ScrubPreview
-	path := a.mpv.CurrentRequest().Path
-	remote := strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") || strings.HasPrefix(path, `\\`)
-	if vfs.IsAudioFile(path) || vfs.IsImageFile(path) {
-		return false
-	}
-	return mode == "on" || (mode != "off" && !remote && path != "")
-}
 
 // MpvSetSubDelay shifts the subtitles by ms (positive: later).
 func (a *AppAPI) MpvSetSubDelay(ms int) error {

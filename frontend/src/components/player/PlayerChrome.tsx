@@ -25,7 +25,7 @@ import { lyricsMissing } from './lyrics';
 import { SongHeart } from './SongHeart';
 import { usePictureView } from './pictureView';
 import { useScreenLight } from './screenLight';
-import { usePlaylist } from '../../lib/playlist';
+import { isEpisode, usePlaylist } from '../../lib/playlist';
 import { LiveBar, handleLiveKey, switchChannel } from './LiveBar';
 import { TicketCue } from '../ticket/TicketCue';
 import { cueHitAt, driveCue, useCue, useCueMaker, useCueRects } from '../ticket/cueState';
@@ -330,6 +330,11 @@ export const PlayerChrome: React.FC<{
     if (ctl.kind !== 'mpv' || !s.path || s.loading) return;
     void desktopBridge.playerPreviewEnabled().then(setPreviewsOn).catch(() => {});
   }, [ctl.kind, s.path, s.loading]);
+  const list = usePlaylist();
+  const listRef = useRef(list);
+  listRef.current = list;
+  // There while the list has more than this file; the last one dims it.
+  const showNext = !s.live && !s.image && (list?.items.length ?? 0) + (list?.next.length ?? 0) > 1;
   const thumbState = useRef<{ timer: number; want: number; near: number; last: ScrubPreview | null; thumb?: string }>({ timer: 0, want: -1, near: -1, last: null });
   const aspect = s.videoWidth > 0 && s.videoHeight > 0 ? s.videoWidth / s.videoHeight : 16 / 9;
   const sendPreview = useCallback(
@@ -676,7 +681,7 @@ export const PlayerChrome: React.FC<{
       mo.disconnect();
       window.removeEventListener('resize', onWinResize);
     };
-  }, [islandBlurOn, overlayLayout, chromeShown, s.audio, s.chapters.length, ctl.netSpeedPinned, logoUrl, s.title, card, statsOn, cueOn, skipOn]);
+  }, [islandBlurOn, overlayLayout, chromeShown, s.audio, s.chapters.length, showNext, ctl.netSpeedPinned, logoUrl, s.title, card, statsOn, cueOn, skipOn]);
   useEffect(() => {
     if (!islandBlurOn) return;
     const b = blur.current;
@@ -718,7 +723,7 @@ export const PlayerChrome: React.FC<{
       ro.disconnect();
       window.removeEventListener('resize', sendPads);
     };
-  }, [padsOnly, transitioning, overlayLayout, s.audio, s.image, s.chapters.length, ctl.netSpeedPinned, logoUrl, s.title]);
+  }, [padsOnly, transitioning, overlayLayout, s.audio, s.image, s.chapters.length, showNext, ctl.netSpeedPinned, logoUrl, s.title]);
   useEffect(() => {
     if (!padsOnly) return;
     return () => {
@@ -851,9 +856,6 @@ export const PlayerChrome: React.FC<{
   const picRef = useRef(pic);
   picRef.current = pic;
   const screen = useScreenLight(Boolean(s.image) && ctl.kind === 'mpv' && ctl.prefs.pictureDisplay !== false && (surface !== 'window' || !fullscreen));
-  const list = usePlaylist();
-  const listRef = useRef(list);
-  listRef.current = list;
   const nextPicture = useCallback(
     (dir: 1 | -1) => {
       const l = listRef.current;
@@ -1537,6 +1539,16 @@ export const PlayerChrome: React.FC<{
             <IconButton icon={s.playing ? 'pause' : 'play'} label={s.playing ? tr('common.pause') : tr('common.play')} kbd={primaryKbd(ctl.prefs.playerKeys, 'playPause')} size="md" tone="accent" iconSize={18} onClick={actions.togglePause} />
             {!s.live && <IconButton icon="fast-forward" label={fwdLabel} kbd={primaryKbd(ctl.prefs.playerKeys, 'seekForward')} size="md" onClick={() => actions.step(1)} />}
             {!s.live && s.chapters.length > 1 && <IconButton icon="skip-forward" label={tr('player.nextChapter')} kbd={primaryKbd(ctl.prefs.playerKeys, 'chapterNext')} size="md" onClick={() => actions.chapter(1)} />}
+            {showNext && (
+              <IconButton
+                icon="step-forward"
+                label={tr(!s.audio && isEpisode(s.path, s.title) ? 'player.nextEpisode' : 'player.playlist.next')}
+                kbd={primaryKbd(ctl.prefs.playerKeys, 'nextFile')}
+                size="md"
+                disabled={!list?.hasNext}
+                onClick={() => void desktopBridge.playlistStep(1).catch(() => {})}
+              />
+            )}
             {s.live && <IconButton icon="skip-forward" label={tr('iptv.player.nextChannel')} kbd="PgDn" size="md" onClick={() => switchChannel(ctl, 1, flash)} />}
           </div>
           <div

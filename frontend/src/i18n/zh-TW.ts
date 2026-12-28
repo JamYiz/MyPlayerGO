@@ -1410,6 +1410,7 @@ export const zhTW = {
   },
 
   player: {
+    nextEpisode: '下一集',
     playlist: {
       title: '播放清單',
       prev: '上一個',
@@ -2125,7 +2126,8 @@ export const zhTW = {
       endLoop: '循環播放',
       endClose: '關閉視窗',
       scrubPreviewLabel: '進度列預覽',
-      scrubPreviewDesc: '滑鼠停在進度列上時顯示該處的畫面',
+      scrubPreviewDesc: '滑鼠停在進度列上時顯示該處的畫面。自動：網路影片只用媒體伺服器現成的預覽圖',
+      scrubPreviewAuto: '自動',
       localOnly: '僅本機檔案',
     },
     screenshot: {

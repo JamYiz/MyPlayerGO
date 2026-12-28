@@ -2427,7 +2427,7 @@ export const SettingsView: React.FC = () => {
                     value={settings.scrubPreview}
                     onChange={(scrubPreview) => updateSettings({ scrubPreview })}
                     options={[
-                      { value: 'auto', label: tr('settings.playback.localOnly') },
+                      { value: 'auto', label: tr('settings.playback.scrubPreviewAuto') },
                       { value: 'on', label: tr('common.all') },
                       { value: 'off', label: tr('common.off') },
                     ]}

@@ -346,8 +346,8 @@ type SoftwareSettings struct {
 	// PlayerGlass blurs the picture under the full-screen player's buttons
 	// and menus; off, they are only darkened, which costs nothing.
 	PlayerGlass bool `json:"playerGlass,omitempty"`
-	// ScrubPreview shows a frame over the progress bar: "auto" (local files
-	// only, no extra network traffic), "on" or "off".
+	// ScrubPreview shows a frame over the progress bar: "auto" (local files,
+	// and films whose media server has made the pictures), "on" or "off".
 	ScrubPreview string `json:"scrubPreview"`
 	// FrameThumbs makes stills for files without artwork: "auto" (files on
 	// this PC only), "on" or "off".

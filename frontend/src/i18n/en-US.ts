@@ -1409,6 +1409,7 @@ export const enUS = {
   },
 
   player: {
+    nextEpisode: 'Next Episode',
     playlist: {
       title: 'Playlist',
       prev: 'Previous',
@@ -2124,7 +2125,8 @@ export const enUS = {
       endLoop: 'Loop',
       endClose: 'Close Window',
       scrubPreviewLabel: 'Timeline Preview',
-      scrubPreviewDesc: 'Show a frame thumbnail when hovering over the scrubber',
+      scrubPreviewDesc: 'Show the picture there while hovering over the scrubber. Auto: network videos use only previews their media server has made',
+      scrubPreviewAuto: 'Auto',
       localOnly: 'Local Only',
     },
     screenshot: {

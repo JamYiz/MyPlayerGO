@@ -70,6 +70,7 @@ import LSkipBack from 'kubai-icons-react/line/icons/skip-back';
 import SSkipForward from 'kubai-icons-react/icons/skip-forward';
 import DSkipForward from 'kubai-icons-react/duotone/icons/skip-forward';
 import LSkipForward from 'kubai-icons-react/line/icons/skip-forward';
+import LStepForward from 'kubai-icons-react/line/icons/step-forward';
 import SRewind from 'kubai-icons-react/icons/rewind';
 import DRewind from 'kubai-icons-react/duotone/icons/rewind';
 import LRewind from 'kubai-icons-react/line/icons/rewind';
@@ -421,6 +422,7 @@ export const KUBAI = {
   'pause': { s: SPause, d: DPause, l: LPause },
   'skip-back': { s: SSkipBack, d: DSkipBack, l: LSkipBack },
   'skip-forward': { s: SSkipForward, d: DSkipForward, l: LSkipForward },
+  'step-forward': { s: null, d: null, l: LStepForward },
   'rewind': { s: SRewind, d: DRewind, l: LRewind },
   'fast-forward': { s: SFastForward, d: DFastForward, l: LFastForward },
   'volume': { s: SVolume, d: DVolume, l: LVolume },
