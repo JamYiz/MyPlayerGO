@@ -2570,7 +2570,7 @@ export const zhTW = {
       thirdPartyLabel: '第三方開放原始碼聲明',
       view: '查看',
       privacyLabel: '隱私權',
-      privacyDesc: '不收集任何資料。只會連線到你新增的伺服器和直播來源、影片資料來源（TMDB 等）、你登入的 Trakt 和 Bangumi，以及 GitHub（檢查更新、下載擴充功能）。',
+      privacyDesc: '不收集任何資料。只會連線到你新增的伺服器和直播來源、影片資料來源（TMDB、Bangumi、jsDelivr 等）、你登入的 Trakt，以及 GitHub（檢查更新、下載擴充功能）。',
       metadataLabel: '影片資料',
       bangumiData: '動畫對應關係來自 bangumi-data（CC BY 4.0）',
       traktNotice: 'MyPlayerGO uses Trakt but is not endorsed or certified by Trakt.',

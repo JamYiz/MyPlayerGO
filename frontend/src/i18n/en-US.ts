@@ -2569,7 +2569,7 @@ export const enUS = {
       thirdPartyLabel: 'Third-Party Notices',
       view: 'View',
       privacyLabel: 'Privacy',
-      privacyDesc: 'Collects no data. It connects only to the servers and live TV lists you add, metadata sources (such as TMDB), Trakt and Bangumi if you sign in, and GitHub (updates and extensions).',
+      privacyDesc: 'Collects no data. It connects only to the servers and live TV lists you add, metadata sources (such as TMDB, Bangumi and jsDelivr), Trakt if you sign in, and GitHub (updates and extensions).',
       metadataLabel: 'Metadata',
       bangumiData: 'Anime IDs come from bangumi-data (CC BY 4.0).',
       traktNotice: 'MyPlayerGO uses Trakt but is not endorsed or certified by Trakt.',

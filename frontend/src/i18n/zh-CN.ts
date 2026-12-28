@@ -2568,7 +2568,7 @@ export const zhCN = {
       thirdPartyLabel: '第三方开源声明',
       view: '查看',
       privacyLabel: '隐私',
-      privacyDesc: '不收集任何数据。只连接你添加的服务器和直播源、影片资料来源（TMDB 等）、你登录的 Trakt 和 Bangumi，以及 GitHub（检查更新、下载扩展）。',
+      privacyDesc: '不收集任何数据。只连接你添加的服务器和直播源、影片资料来源（TMDB、Bangumi、jsDelivr 等）、你登录的 Trakt，以及 GitHub（检查更新、下载扩展）。',
       metadataLabel: '影片资料',
       bangumiData: '番剧对应关系来自 bangumi-data（CC BY 4.0）',
       traktNotice: 'MyPlayerGO uses Trakt but is not endorsed or certified by Trakt.',
