@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useEffect, useState } from 'react';
 import { useApp } from '../context/AppStore';
 import { desktopBridge, errorMessage, isLinux, isMacOS, modKbd, noHdrOutput, notWindows, type MetaProvider, type SettingsResetScope } from '../lib/bridge';
-import { resetMetaMisses, useScrapeStatus } from '../lib/meta';
+import { resetMetaMisses, useNfoStatus, useScrapeStatus } from '../lib/meta';
 import { forgetCovers } from '../lib/folderCover';
 import { onSettingsSection, takeSettingsSection } from '../lib/settingsNav';
 import { firstTransLang, useSubTransLangs } from '../lib/subTransLangs';
@@ -392,6 +392,7 @@ const ScrapeSettings: React.FC = () => {
           control={<Switch checked={Boolean(settings.scrapeNfoOnline)} onChange={(scrapeNfoOnline) => updateSettings({ scrapeNfoOnline })} ariaLabel={tr('settings.scrape.nfoOnlineLabel')} />}
         />
       )}
+      {settings.scrapeEnabled && <SaveNfoRow />}
       <SettingRow
         icon="type"
         label={tr('settings.scrape.showTitleLabel')}
@@ -596,6 +597,34 @@ const ScrapeSettings: React.FC = () => {
         }
       />
     </SettingGroup>
+  );
+};
+
+/** 资料存到影片旁: the switch, and how far the films matched before it are. */
+const SaveNfoRow: React.FC = () => {
+  const tr = useT();
+  const { settings, updateSettings, showToast } = useApp();
+  const st = useNfoStatus();
+  const on = Boolean(settings.saveNfo);
+  const running = on && Boolean(st?.running);
+  const refused = on ? (st?.refused ?? []) : [];
+  return (
+    <SettingRow
+      icon="folder"
+      label={tr('settings.scrape.saveNfoLabel')}
+      meta={running && st ? tr('settings.scrape.saveNfoProgress', { done: st.done, total: st.total }) : undefined}
+      description={refused.length ? tr('settings.scrape.saveNfoRefused', { names: refused.join(tr('common.listSep')) }) : tr('settings.scrape.saveNfoDesc')}
+      control={
+        <div className="flex items-center gap-3">
+          {running && (
+            <Button size="sm" onClick={() => void desktopBridge.nfoStop().catch((e) => showToast(errorMessage(e)))}>
+              {tr('common.stop')}
+            </Button>
+          )}
+          <Switch checked={on} onChange={(saveNfo) => updateSettings({ saveNfo })} ariaLabel={tr('settings.scrape.saveNfoLabel')} />
+        </div>
+      }
+    />
   );
 };
 

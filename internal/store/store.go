@@ -322,8 +322,10 @@ type SoftwareSettings struct {
 	CacheSizeMb      int    `json:"cacheSizeMb"`
 	PrefetchThreads  int    `json:"prefetchThreads"`
 	ScraperSource    string `json:"scraperSource"`
-	WriteNfo         bool   `json:"writeNfo"`
-	JavaHomePath     string `json:"javaHomePath"`
+	// WriteNfo never did anything, yet every state holds it switched on:
+	// SaveNfo is the switch.
+	WriteNfo     bool   `json:"writeNfo"`
+	JavaHomePath string `json:"javaHomePath"`
 	// Accent is the accent colour: "graphite" (the default neutral ink),
 	// a preset name, or a #rrggbb colour.
 	Accent string `json:"accent"`
@@ -459,6 +461,9 @@ type SoftwareSettings struct {
 	// ScrapeNFOOnline fills what an NFO next to a film lacks (artwork, cast,
 	// story) from the network; off, the NFO is used as it is.
 	ScrapeNFOOnline bool `json:"scrapeNfoOnline"`
+	// SaveNfo writes what was scraped next to the films (NFOs, posters), into
+	// the user's own folders.
+	SaveNfo bool `json:"saveNfo,omitempty"`
 	// ScrapeLanguage is the language of scraped titles and overviews
 	// ("zh-CN", "zh-TW", "zh-HK", "en-US", "ja-JP", "ko-KR"; "" = zh-TW with
 	// the interface in it, zh-CN with any other).
