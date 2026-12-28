@@ -548,6 +548,13 @@ func (c *Controller) CurrentRequest() PlayRequest {
 	return c.currentReq
 }
 
+// SetRequestForTest makes req the playing file, with no mpv behind it.
+func (c *Controller) SetRequestForTest(req PlayRequest) {
+	c.mu.Lock()
+	c.currentReq = req
+	c.mu.Unlock()
+}
+
 // Stop quits mpv and forgets it.
 func (c *Controller) Stop() {
 	c.mu.Lock()
