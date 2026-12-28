@@ -19,7 +19,7 @@ export const CalendarRangeButton: React.FC<{ items: CalendarItem[] }> = ({ items
   return (
     <>
       <span ref={btn} className="relative inline-flex">
-        <IconButton icon="sliders" label={t('calendar.range')} size="md" className="detail-glass" aria-expanded={open} onClick={() => setOpen((o) => !o)} />
+        <IconButton icon="sliders" label={t('calendar.range')} size="md" className="detail-glass cal-range-btn" aria-expanded={open} onClick={() => setOpen((o) => !o)} />
         {hidden.length > 0 && <span className="cal-narrowed" aria-hidden="true" />}
       </span>
       <Popover open={open} onClose={() => setOpen(false)} anchor={btn.current} width={228}>
