@@ -182,6 +182,8 @@ export interface PlayerController {
   setSpeed: (s: number) => void;
   /** Plays backward or forward again. */
   setReverse: (on: boolean) => void;
+  /** Plays fast (1) or backwards (-1) while a key is held; 0 when it is let go. */
+  hold: (dir: 0 | 1 | -1) => void;
   /** 'sub2' is the second subtitle (0 turns it off). */
   setTrack: (kind: 'audio' | 'sub' | 'sub2', id: number) => void;
   setSubDelay: (ms: number) => void;
@@ -278,7 +280,7 @@ export const EMPTY_SNAPSHOT: MpvLiveSnapshot = {
 
 const EMPTY_WIN: PlayerWindowState = { fullscreen: false, maximized: false, onTop: false, focused: true };
 
-export const DEFAULT_PREFS: PlayerPrefs = { showNetSpeed: false, screenshotButton: false, seekForwardSec: 10, seekBackSec: 10, keyframeSeek: false, hdrSplash: true, language: 'zh-CN', hideChrome: '3', lyrics: true };
+export const DEFAULT_PREFS: PlayerPrefs = { showNetSpeed: false, screenshotButton: false, seekForwardSec: 10, seekBackSec: 10, holdSpeed: 2.5, keyframeSeek: false, hdrSplash: true, language: 'zh-CN', hideChrome: '3', lyrics: true };
 
 /** Browser preview: ?hide=edge. */
 const PREVIEW_PREFS: PlayerPrefs = typeof window === 'undefined' ? DEFAULT_PREFS : { ...DEFAULT_PREFS, hideChrome: (new URLSearchParams(window.location.search).get('hide') as PlayerPrefs['hideChrome']) ?? '3' };
@@ -453,6 +455,7 @@ export function useMpvPlayer(): PlayerController {
         optimisticSet({ speed: s });
         void desktopBridge.mpvSetSpeed(s).catch(() => {});
       },
+      hold: (dir) => void desktopBridge.mpvHold(dir).catch(() => {}),
       setReverse: (on) => {
         optimisticSet({ reverse: on });
         void desktopBridge.mpvSetReverse(on).catch(() => {});
@@ -680,6 +683,7 @@ export function useSimPlayer(d: SimDeps): PlayerController {
     loopStep: () => '',
     setSleep: () => {},
     setSpeed: (s) => d.updatePlayer({ playbackRate: s }),
+    hold: () => {},
     setReverse: () => {},
     setTrack: (kind, id) => {
       if (kind === 'audio') d.updatePlayer({ audioTrackId: media.audioTracks[id - 1]?.id ?? '' });

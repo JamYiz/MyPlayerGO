@@ -365,6 +365,8 @@ type Controller struct {
 	spdif        spdifWatch
 	spdifBusy    atomic.Bool
 	restarts     int // playback-restart events so far
+	held         held
+	holdMu       sync.Mutex // orders Hold
 	sleepAt      int64
 	sleepEnd     bool
 	aspectMode   string
@@ -1744,7 +1746,7 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 	case "eof-reached":
 		was := s.EOF
 		s.EOF = rawBool(raw)
-		if s.EOF && !was && c.OnEOF != nil {
+		if s.EOF && !was && !s.Reverse && c.OnEOF != nil { // (backward: at the start)
 			go c.OnEOF()
 		}
 	case "media-title":

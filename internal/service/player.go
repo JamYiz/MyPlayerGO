@@ -1325,14 +1325,16 @@ func (a *AppAPI) PlayerShowNetSpeed(on bool) error {
 
 // PlayerPrefsState is what the player pages read from the settings.
 type PlayerPrefsState struct {
-	ShowNetSpeed     bool   `json:"showNetSpeed"`
-	ScreenshotButton bool   `json:"screenshotButton"`
-	SeekForwardSec   int    `json:"seekForwardSec"`
-	SeekBackSec      int    `json:"seekBackSec"`
-	KeyframeSeek     bool   `json:"keyframeSeek"`
-	HdrSplash        bool   `json:"hdrSplash"`
-	Language         string `json:"language"`
-	BlurOff          bool   `json:"blurOff"`
+	ShowNetSpeed     bool `json:"showNetSpeed"`
+	ScreenshotButton bool `json:"screenshotButton"`
+	SeekForwardSec   int  `json:"seekForwardSec"`
+	SeekBackSec      int  `json:"seekBackSec"`
+	KeyframeSeek     bool `json:"keyframeSeek"`
+	// HoldSpeed is the speed while a seek key is held, 0 for off.
+	HoldSpeed float64 `json:"holdSpeed"`
+	HdrSplash bool    `json:"hdrSplash"`
+	Language  string  `json:"language"`
+	BlurOff   bool    `json:"blurOff"`
 	// Glass blurs the picture under the player's buttons and menus.
 	Glass bool `json:"glass"`
 	// HideChrome is when the bars hide in full screen (FullscreenHideChrome).
@@ -1348,6 +1350,17 @@ type PlayerPrefsState struct {
 	MusicStyle string `json:"musicStyle"`
 	// PictureDisplay shows the screen's brightness beside a picture.
 	PictureDisplay bool `json:"pictureDisplay"`
+}
+
+// holdSpeed is the setting HoldSpeed as the player uses it.
+func holdSpeed(v float64) float64 {
+	switch {
+	case v < 0:
+		return 0
+	case v < 1.25 || v > 4:
+		return 2.5
+	}
+	return v
 }
 
 // resolvedTheme turns the theme setting into "light" or "dark".
@@ -1367,7 +1380,7 @@ var PlayerPrefsEvent = mygo.NewEvent[PlayerPrefsState]("myplayergo:player-prefs"
 // PlayerPrefs returns the player pages' settings.
 func (a *AppAPI) PlayerPrefs() PlayerPrefsState {
 	s := a.store.Snapshot().Settings
-	return PlayerPrefsState{ShowNetSpeed: s.ShowNetSpeed, ScreenshotButton: s.ScreenshotButton, SeekForwardSec: seekStep(s.SeekForwardSec), SeekBackSec: seekStep(s.SeekBackSec), KeyframeSeek: false, HdrSplash: !s.HideHdrSplash, Language: i18n.Normalize(s.Language), BlurOff: s.BlurOff, Glass: s.PlayerGlass, HideChrome: hideChrome(s.FullscreenHideChrome), Theme: resolvedTheme(s.Theme), PlayerKeys: s.PlayerKeys, Lyrics: !s.LyricsOff, MusicStyle: musicStyle(s.MusicStyle), PictureDisplay: !s.PictureDisplayOff}
+	return PlayerPrefsState{ShowNetSpeed: s.ShowNetSpeed, ScreenshotButton: s.ScreenshotButton, SeekForwardSec: seekStep(s.SeekForwardSec), SeekBackSec: seekStep(s.SeekBackSec), KeyframeSeek: false, HoldSpeed: holdSpeed(s.HoldSpeed), HdrSplash: !s.HideHdrSplash, Language: i18n.Normalize(s.Language), BlurOff: s.BlurOff, Glass: s.PlayerGlass, HideChrome: hideChrome(s.FullscreenHideChrome), Theme: resolvedTheme(s.Theme), PlayerKeys: s.PlayerKeys, Lyrics: !s.LyricsOff, MusicStyle: musicStyle(s.MusicStyle), PictureDisplay: !s.PictureDisplayOff}
 }
 
 func musicStyle(v string) string {

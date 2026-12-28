@@ -122,6 +122,7 @@ var enUS = map[string]string{
 	"drive.name.baidu":              "Baidu Netdisk",
 	"drive.name.pan123":             "123 Pan",
 	"drive.name.tianyi":             "Tianyi Cloud",
+	"drive.name.guangyapan":         "Guangya Pan",
 	"drive.name.uc":                 "UC Drive",
 	"drive.review.title":            "Verify sign-in",
 	"drive.err.review":              "Verification wasn't finished. Sign in again",

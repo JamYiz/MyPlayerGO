@@ -122,6 +122,7 @@ var zhCN = map[string]string{
 	"drive.name.baidu":              "百度网盘",
 	"drive.name.pan123":             "123 云盘",
 	"drive.name.tianyi":             "天翼云盘",
+	"drive.name.guangyapan":         "光鸭云盘",
 	"drive.name.uc":                 "UC 网盘",
 	"drive.review.title":            "验证登录",
 	"drive.err.review":              "验证没有完成，请重新登录",

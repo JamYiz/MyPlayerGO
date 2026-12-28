@@ -122,6 +122,7 @@ var zhTW = map[string]string{
 	"drive.name.baidu":              "百度網盤",
 	"drive.name.pan123":             "123 雲盤",
 	"drive.name.tianyi":             "天翼雲盤",
+	"drive.name.guangyapan":         "光鴨雲盤",
 	"drive.name.uc":                 "UC 網盤",
 	"drive.review.title":            "驗證登入",
 	"drive.err.review":              "驗證沒有完成，請重新登入",

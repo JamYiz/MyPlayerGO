@@ -345,6 +345,8 @@ export interface PlayerPrefs {
   hdrSplash: boolean;
   seekForwardSec: number;
   seekBackSec: number;
+  /** The speed while a seek key is held, 0 for off. */
+  holdSpeed?: number;
   keyframeSeek: boolean;
   language?: 'zh-CN' | 'zh-TW' | 'en-US';
   /** 关闭模糊: no blur anywhere (solid panels, no blur under the islands). */
@@ -633,6 +635,7 @@ export const desktopBridge = {
   mpvSetVolume: (vol: number, muted: boolean) => rpc<void>('MpvSetVolume', vol, muted),
   mpvFrameStep: (back: boolean) => rpc<void>('MpvFrameStep', back),
   mpvSetSpeed: (speed: number) => rpc<void>('MpvSetSpeed', speed),
+  mpvHold: (dir: 0 | 1 | -1) => rpc<void>('MpvHold', dir),
   mpvSetReverse: (on: boolean) => rpc<void>('MpvSetReverse', on),
   mpvSetTrack: (kind: 'audio' | 'sub' | 'sub2', id: number) => rpc<void>('MpvSetTrack', kind, id),
   mpvAddSubtitle: (subPath: string) => rpc<void>('MpvAddSubtitle', subPath),

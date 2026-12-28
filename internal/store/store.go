@@ -391,6 +391,11 @@ type SoftwareSettings struct {
 	// buttons, the arrow keys, J and L), which replaced the two above.
 	SeekForwardSec int `json:"seekForwardSec"`
 	SeekBackSec    int `json:"seekBackSec"`
+	// HoldSpeed is the speed while a seek key is held down (0: 2.5, the
+	// default; -1: off, the key repeats).
+	HoldSpeed float64 `json:"holdSpeed,omitempty"`
+	// CalendarHide are the regions 日历 leaves out (jp, cn, west, other).
+	CalendarHide []string `json:"calendarHide,omitempty"`
 	// ScrapeEnabled matches films on the user's shares with TMDB (needs
 	// TmdbKey, a v3 API key or a v4 read token).
 	ScrapeEnabled bool   `json:"scrapeEnabled"`

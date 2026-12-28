@@ -545,6 +545,8 @@ export interface CalendarItem {
   seen: number;
   /** Something to play is in the library or on a media server. */
   have: boolean;
+  /** Where it is from: jp, cn, west or other. */
+  region: string;
 }
 
 export interface CalendarState {
@@ -1084,6 +1086,8 @@ export interface SoftwareSettings {
   playerGlass?: boolean;
   /** The home's posters go downwards instead of sideways. */
   homeWrap?: boolean;
+  /** The regions 日历 leaves out. */
+  calendarHide?: string[];
   /** The sidebar's own entries: their order, and those not shown. */
   sidebarMain?: SidebarEntry[];
   sidebarHide?: SidebarEntry[];
@@ -1113,6 +1117,8 @@ export interface SoftwareSettings {
   /** 快进 and 快退 (buttons, arrow keys, J and L), in seconds. */
   seekForwardSec: number;
   seekBackSec: number;
+  /** The speed while a seek key is held; 0 or none: 2.5, -1: off. */
+  holdSpeed?: number;
   /** Jumps land on keyframes: instant, a little less exact. */
   keyframeSeek: boolean;
   /** Closing the library window keeps the app in the notification area. */

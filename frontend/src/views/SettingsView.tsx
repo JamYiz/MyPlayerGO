@@ -29,6 +29,8 @@ import { BangumiSettings } from '../components/BangumiSettings';
 import { findSettings, jumpToSetting, settingsQuery, SettingsFindResults, useCjkVersion, useHarvest, type FindEntry, type FindSection } from '../components/SettingsFind';
 import { HOME_STYLES } from './HomeView';
 import { SidebarSettings } from '../components/SidebarSettings';
+import { CalendarRangeSettings } from '../components/CalendarRange';
+import { fmtSpeed } from '../components/player/PlayerCards';
 import type { AudioOutput, BDJStatus, EndAction, EnhanceFeatureKey, EnhanceFeatures, ExtensionCatalog, ExtensionCategory, ExtensionItem, ExtensionProgress, FullscreenHide, HomeStyle, NvidiaInterpStatus, ScreenshotFormat, ThemePreference, ScrapeSource } from '../types/app';
 import { AboutSection } from '../components/AboutSection';
 import { appApi, vLabel } from '../lib/appUpdate';
@@ -2218,6 +2220,7 @@ export const SettingsView: React.FC = () => {
               />
             </SettingGroup>
             <SidebarSettings />
+            <CalendarRangeSettings />
           </>
         )}
 
@@ -2246,9 +2249,23 @@ export const SettingsView: React.FC = () => {
                 icon="rewind"
                 label={tr('settings.playback.seekBackLabel')}
                 description={tr('settings.playback.seekBackDesc')}
-                last
                 control={
                   <Select ariaLabel={tr('settings.playback.seekBackLabel')} width={200} value={String(settings.seekBackSec)} options={buildSeekOptions(tr)} onChange={(v) => updateSettings({ seekBackSec: Number(v), keyframeSeek: false })} />
+                }
+              />
+              <SettingRow
+                icon="gauge"
+                label={tr('settings.playback.holdLabel')}
+                description={tr('settings.playback.holdDesc')}
+                last
+                control={
+                  <Select
+                    ariaLabel={tr('settings.playback.holdLabel')}
+                    width={200}
+                    value={String(settings.holdSpeed || 2.5)}
+                    options={[...[1.5, 2, 2.5, 3, 4].map((v) => ({ value: String(v), label: fmtSpeed(v) })), { value: '-1', label: tr('settings.playback.holdOff') }]}
+                    onChange={(v) => updateSettings({ holdSpeed: Number(v) })}
+                  />
                 }
               />
             </SettingGroup>

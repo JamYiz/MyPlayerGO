@@ -15,10 +15,10 @@ import (
 // the settings in ResetKept.
 var resetScopes = map[string][]string{
 	"appearance": {"theme", "accent", "themePack", "themeAccentOff", "windowMaterial", "motion", "blurOff", "playerGlass"},
-	"general":    {"language", "homeStyle", "homeWrap", "sidebarMain", "sidebarHide", "welcomeRecentOff", "hoverPreview", "closeToTray", "standaloneOnOpen", "windowFrameMode", "updateCheckOff", "updateCheckDays", "updateDownloadOff", "extAutoUpdateOff"},
+	"general":    {"language", "homeStyle", "homeWrap", "sidebarMain", "sidebarHide", "welcomeRecentOff", "calendarHide", "hoverPreview", "closeToTray", "standaloneOnOpen", "windowFrameMode", "updateCheckOff", "updateCheckDays", "updateDownloadOff", "extAutoUpdateOff"},
 	"playback": {
 		"audioLangs", "subLangs", "autoLoadExternalSub", "subChoiceOff", "preferredAudioLang", "preferredSubLang",
-		"seekForwardSec", "seekBackSec", "seekShortSec", "seekLongSec", "keyframeSeek",
+		"seekForwardSec", "seekBackSec", "holdSpeed", "seekShortSec", "seekLongSec", "keyframeSeek",
 		"skipAutoIntro", "skipAutoOutro", "skipNext",
 		"hwdecMode", "rememberProgress", "hideHdrSplash", "ticketPromptOff", "multiInstance", "endAction", "autoNext", "musicEnd", "musicShuffle", "musicRepeat", "musicStyle", "lyricsOff", "lyricsOnlineOff", "pictureDisplayOff", "scrubPreview", "showNetSpeed", "fullscreenHideChrome",
 		"subFindOff", "danmakuOff", "danmaku", "audioLeveling", "playerVolume", "audioDevice", "audioDeviceName", "audioPassthrough", "audioChannels", "rememberSpeed", "playerSpeed",
