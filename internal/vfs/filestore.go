@@ -227,10 +227,14 @@ func writeErr(srv store.MountServer, err error) error {
 		return ue
 	}
 	if isNoWrite(err) {
-		return userErr(i18n.T("vfs.err.noWritePermission"), err)
+		ue = userErr(i18n.T("vfs.err.noWritePermission"), err)
+		ue.refused = true
+		return ue
 	}
 	if isDiskFull(err) {
-		return userErr(i18n.T("vfs.err.diskFull"), err)
+		ue = userErr(i18n.T("vfs.err.diskFull"), err)
+		ue.refused = true
+		return ue
 	}
 	return Humanize(err, EndpointOf(srv).Port)
 }

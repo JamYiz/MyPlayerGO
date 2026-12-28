@@ -1170,6 +1170,8 @@ export interface SoftwareSettings {
   scrapeAuto: boolean;
   /** Fill what an NFO next to a film lacks from the network; off = the NFO as it is. */
   scrapeNfoOnline?: boolean;
+  /** Write what was scraped next to the films, into the user's folders (this PC's). */
+  saveNfo?: boolean;
   /** Language of scraped titles/overviews ('' = zh-TW with the interface in it, else zh-CN) and preferred release country ('' = none). */
   scrapeLanguage: string;
   scrapeRegion: string;
@@ -1599,4 +1601,14 @@ export interface ScrapeStatus {
   lastError?: string;
   /** Failed files (source errors) that can be retried. */
   retryable?: number;
+}
+
+/** Writing the NFOs and posters next to the films (saveNfo). */
+export interface NfoStatus {
+  /** The films matched before it was switched on are being written. */
+  running: boolean;
+  total: number;
+  done: number;
+  /** Servers and disks that can't be written to. */
+  refused: string[];
 }

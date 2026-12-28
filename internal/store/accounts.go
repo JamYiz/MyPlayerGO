@@ -80,6 +80,8 @@ var settingScopes = map[string]Scope{
 	"updateCheckOff": ScopeMachine, "updateCheckDays": ScopeMachine, "updateDownloadOff": ScopeMachine, "extAutoUpdateOff": ScopeMachine,
 	"downloadDir": ScopeMachine, "downloadConcurrency": ScopeMachine, "downloadLimitMBps": ScopeMachine,
 	"downloadKeepWhilePlaying": ScopeMachine, "downloadDeleteWatched": ScopeMachine,
+	// It writes into shared folders: no other PC starts that by a sync.
+	"saveNfo": ScopeMachine,
 	// Whether this PC shows accounts at all (on once one is created), and
 	// whether it has been through the first-launch 引导.
 	"accountEnabled": ScopeMachine, "onboarding": ScopeMachine,

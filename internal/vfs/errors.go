@@ -31,6 +31,9 @@ type UserError struct {
 	status int
 	// signIn: a cloud drive that has to be signed in to (NeedsSignIn).
 	signIn bool
+	// refused: the account may not write there, or the disk is full
+	// (WriteRefused).
+	refused bool
 }
 
 // NeedsSignIn says err is a cloud drive that isn't signed in on this
