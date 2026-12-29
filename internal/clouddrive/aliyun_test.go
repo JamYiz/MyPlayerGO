@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -190,7 +191,7 @@ func TestAliyun(t *testing.T) {
 	if s := readPart(t, d, it, 10, 3); s != film[10:13] {
 		t.Error(s)
 	}
-	if again := Open(strings.TrimSuffix(set.path, "/signins.json")); renewed != 1 || again.secrets[host]["refresh"] != "r2" {
+	if again := Open(filepath.Dir(set.path)); renewed != 1 || again.secrets[host]["refresh"] != "r2" {
 		t.Error("the new token isn't kept", renewed, again.secrets)
 	}
 	if _, err := d.List(ctx, Item{ID: "nowhere"}); !errors.Is(err, ErrGone) {

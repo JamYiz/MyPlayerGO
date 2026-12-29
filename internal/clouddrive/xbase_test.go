@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -215,7 +216,7 @@ func testXbase(t *testing.T, id string) {
 	if renewed != 1 {
 		t.Error("renewed", renewed)
 	}
-	if again := Open(strings.TrimSuffix(set.path, "/signins.json")); again.secrets[host]["refresh"] != "r2" || again.secrets[host]["device"] != device {
+	if again := Open(filepath.Dir(set.path)); again.secrets[host]["refresh"] != "r2" || again.secrets[host]["device"] != device {
 		t.Error("the new token isn't kept", again.secrets)
 	}
 	if _, err := d.List(ctx, Item{ID: "nowhere", Dir: true}); !errors.Is(err, ErrGone) {

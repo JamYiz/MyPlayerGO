@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -211,7 +212,7 @@ func TestQuark(t *testing.T) {
 
 	// Only for the owner, and with what the drive renewed.
 	st, err := os.Stat(filepath.Join(dir, "signins.json"))
-	if err != nil || st.Mode().Perm() != 0o600 {
+	if err != nil || runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Fatal(st, err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "signins.json")); !strings.Contains(string(b), quarkShort+"=short") {
