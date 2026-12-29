@@ -124,6 +124,8 @@ var zhCN = map[string]string{
 	"drive.name.tianyi":             "天翼云盘",
 	"drive.name.guangyapan":         "光鸭云盘",
 	"drive.name.uc":                 "UC 网盘",
+	"drive.name.thunder":            "迅雷云盘",
+	"drive.name.pikpak":             "PikPak",
 	"drive.review.title":            "验证登录",
 	"drive.err.review":              "验证没有完成，请重新登录",
 	"drive.err.reviewAgain":         "网盘仍然要求验证，请稍后再试",

@@ -124,6 +124,8 @@ var enUS = map[string]string{
 	"drive.name.tianyi":             "Tianyi Cloud",
 	"drive.name.guangyapan":         "Guangya Pan",
 	"drive.name.uc":                 "UC Drive",
+	"drive.name.thunder":            "Xunlei Drive",
+	"drive.name.pikpak":             "PikPak",
 	"drive.review.title":            "Verify sign-in",
 	"drive.err.review":              "Verification wasn't finished. Sign in again",
 	"drive.err.reviewAgain":         "The drive still asks for verification. Try again later",
