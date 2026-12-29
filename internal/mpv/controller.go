@@ -563,8 +563,18 @@ func (c *Controller) SetRequestForTest(req PlayRequest) {
 	c.mu.Unlock()
 }
 
-// Stop quits mpv and forgets it.
+// Stop quits mpv and forgets it: nothing plays any more.
 func (c *Controller) Stop() {
+	c.stop()
+	c.mu.Lock()
+	if c.cmd == nil && c.proc == nil {
+		c.snap.Running = false
+	}
+	c.mu.Unlock()
+}
+
+// stop is Stop for Launch, whose next file follows at once.
+func (c *Controller) stop() {
 	c.mu.Lock()
 	cmd := c.cmd
 	proc := c.proc
@@ -743,7 +753,7 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 		}
 	}
 
-	c.Stop()
+	c.stop()
 
 	st := c.store.Snapshot()
 	seq := c.sessionSeq.Add(1)
