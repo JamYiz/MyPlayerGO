@@ -26,6 +26,8 @@ import { SongHeart } from './SongHeart';
 import { usePictureView } from './pictureView';
 import { useScreenLight } from './screenLight';
 import { isEpisode, usePlaylist } from '../../lib/playlist';
+import { useBarFit } from './barFit';
+import { chapterStep } from './chapterStep';
 import { LiveBar, handleLiveKey, switchChannel } from './LiveBar';
 import { TicketCue } from '../ticket/TicketCue';
 import { cueHitAt, driveCue, useCue, useCueMaker, useCueRects } from '../ticket/cueState';
@@ -85,7 +87,7 @@ const EDGE_GRACE = 400;
 
 /** The middle of the bottom bar: the chapter, or a moment's feedback. */
 const HintLine: React.FC<{ text: string; icon?: IconName; seq: number; dim?: boolean }> = ({ text, icon, seq, dim }) => (
-  <div className="pointer-events-none flex min-w-0 flex-1 items-center justify-center overflow-hidden px-2">
+  <div className="hint-line pointer-events-none flex min-w-0 flex-1 items-center justify-center overflow-hidden px-2">
     <span key={seq} className="tip-text t-xs flex min-w-0 items-center gap-2 whitespace-nowrap" style={{ color: dim ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.92)', fontWeight: 500 }}>
       {icon && <Icon name={icon} size={14} still color="currentColor" />}
       <span className="truncate">{text}</span>
@@ -114,6 +116,17 @@ const FlashPill: React.FC<{ feedback: Feedback | null }> = ({ feedback }) => {
     </div>
   );
 };
+
+/** A jump by some seconds: a round arrow around their number, so that it isn't
+ * taken for the next file. By keyframes (-1) there is no number. */
+const SeekButton: React.FC<{ dir: 1 | -1; sec: number; label: string; kbd?: string; onClick: () => void }> = ({ dir, sec, label, kbd, onClick }) =>
+  sec > 0 && sec < 100 ? (
+    <IconButton icon={dir > 0 ? 'rotate-cw' : 'rotate-ccw'} label={label} kbd={kbd} size="md" iconSize={24} onClick={onClick}>
+      <span className="seek-sec" aria-hidden="true">{sec}</span>
+    </IconButton>
+  ) : (
+    <IconButton icon={dir > 0 ? 'fast-forward' : 'rewind'} label={label} kbd={kbd} size="md" onClick={onClick} />
+  );
 
 /** The button of a menu (data-card lets the keyboard open it). */
 const MenuButton: React.FC<{ kind: CardKind; icon: IconName; label: string; kbd?: string; open: boolean; lit?: boolean; onToggle: (kind: CardKind, el: HTMLElement) => void }> = ({ kind, icon, label, kbd, open, lit, onToggle }) => (
@@ -334,6 +347,8 @@ export const PlayerChrome: React.FC<{
   const listRef = useRef(list);
   listRef.current = list;
   // There while the list has more than this file; the last one dims it.
+  const fitRef = useRef<HTMLDivElement | null>(null);
+  useBarFit(fitRef, `${Boolean(s.image)}|${overlayLayout}`);
   const showNext = !s.live && !s.image && (list?.items.length ?? 0) + (list?.next.length ?? 0) > 1;
   const thumbState = useRef<{ timer: number; want: number; near: number; last: ScrubPreview | null; thumb?: string }>({ timer: 0, want: -1, near: -1, last: null });
   const aspect = s.videoWidth > 0 && s.videoHeight > 0 ? s.videoWidth / s.videoHeight : 16 / 9;
@@ -813,10 +828,7 @@ export const PlayerChrome: React.FC<{
         const c = ctlRef.current;
         const chs = c.snap.chapters;
         if (!chs.length) return;
-        const cur = currentTime(c);
-        let i = chs.findIndex((ch, idx) => ch.time <= cur && (idx === chs.length - 1 || chs[idx + 1].time > cur));
-        if (dir === -1 && i >= 0 && cur - chs[i].time > 3) i += 1;
-        const target = Math.max(0, Math.min(chs.length - 1, i + dir));
+        const target = chapterStep(chs, currentTime(c), dir);
         c.setChapter(target);
         flash(chs[target].title || t('player.chapterN', { n: target + 1 }), dir > 0 ? 'skip-forward' : 'skip-back');
       },
@@ -1530,18 +1542,16 @@ export const PlayerChrome: React.FC<{
           </div>
         )}
       </div>
-      <div className="mt-2 flex items-center gap-2">
-        <div className="pointer-events-auto flex shrink-0 items-center gap-2" {...hover}>
+      <div ref={fitRef} className="bar-row mt-2 flex items-center gap-2">
+        <div data-fit-part="" className="pointer-events-auto flex shrink-0 items-center gap-2" {...hover}>
           <div className={`pod ${overlayLayout ? 'glass' : ''}`}>
             {s.live && <IconButton icon="skip-back" label={tr('iptv.player.prevChannel')} kbd="PgUp" size="md" onClick={() => switchChannel(ctl, -1, flash)} />}
-            {!s.live && s.chapters.length > 1 && <IconButton icon="skip-back" label={tr('player.prevChapter')} kbd={primaryKbd(ctl.prefs.playerKeys, 'chapterPrev')} size="md" onClick={() => actions.chapter(-1)} />}
-            {!s.live && <IconButton icon="rewind" label={backLabel} kbd={primaryKbd(ctl.prefs.playerKeys, 'seekBack')} size="md" onClick={() => actions.step(-1)} />}
+            {!s.live && <SeekButton dir={-1} sec={back} label={backLabel} kbd={primaryKbd(ctl.prefs.playerKeys, 'seekBack')} onClick={() => actions.step(-1)} />}
             <IconButton icon={s.playing ? 'pause' : 'play'} label={s.playing ? tr('common.pause') : tr('common.play')} kbd={primaryKbd(ctl.prefs.playerKeys, 'playPause')} size="md" tone="accent" iconSize={18} onClick={actions.togglePause} />
-            {!s.live && <IconButton icon="fast-forward" label={fwdLabel} kbd={primaryKbd(ctl.prefs.playerKeys, 'seekForward')} size="md" onClick={() => actions.step(1)} />}
-            {!s.live && s.chapters.length > 1 && <IconButton icon="skip-forward" label={tr('player.nextChapter')} kbd={primaryKbd(ctl.prefs.playerKeys, 'chapterNext')} size="md" onClick={() => actions.chapter(1)} />}
+            {!s.live && <SeekButton dir={1} sec={fwd} label={fwdLabel} kbd={primaryKbd(ctl.prefs.playerKeys, 'seekForward')} onClick={() => actions.step(1)} />}
             {showNext && (
               <IconButton
-                icon="step-forward"
+                icon="skip-forward"
                 label={tr(!s.audio && isEpisode(s.path, s.title) ? 'player.nextEpisode' : 'player.playlist.next')}
                 kbd={primaryKbd(ctl.prefs.playerKeys, 'nextFile')}
                 size="md"
@@ -1577,7 +1587,7 @@ export const PlayerChrome: React.FC<{
 
         <HintLine {...hint} />
 
-        <div className="pointer-events-auto flex shrink-0 items-center gap-2" {...hover}>
+        <div data-fit-part="" className="pointer-events-auto flex shrink-0 items-center gap-2" {...hover}>
           {ctl.netSpeedPinned && (
             <div className={`pod pod-readout ${overlayLayout ? 'glass' : ''}`}>
               <NetSpeedReadout ctl={ctl} />

@@ -915,6 +915,20 @@ input::-ms-clear { display: none; }
 .pod.scrub-pod { display: flex; width: 100%; padding: 3px 16px; }
 .pod.scrub-pod .scrub { flex: 1; min-width: 0; }
 .pod.vol-pod { padding-right: 16px; gap: 6px; }
+/* The seconds inside a seek button's round arrow. */
+.seek-sec { position: absolute; inset: 3px 0 0; display: grid; place-items: center; font-size: 7.5px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; pointer-events: none; }
+/* The bar's middle: nothing rather than one letter of the text. */
+.hint-line { container-type: inline-size; }
+@container (max-width: 72px) { .hint-line > .tip-text { visibility: hidden; } }
+/* A narrow window: what the bar gives up so that every button stays (barFit.ts).
+   The wheel over the speaker still sets the volume. */
+.bar-row:is([data-fit="1"], [data-fit="2"], [data-fit="3"]) .pod-readout { display: none; }
+.bar-row:is([data-fit="2"], [data-fit="3"]) .vol-pod { padding-right: 3px; }
+.bar-row:is([data-fit="2"], [data-fit="3"]) .vol-pod > :not(.btn-round) { display: none; }
+.bar-row[data-fit="3"], .bar-row[data-fit="3"] > [data-fit-part] { gap: 5px; }
+.bar-row[data-fit="3"] .pod { gap: 0; }
+.bar-row[data-fit="3"] .btn-round { --size: 31px; }
+.bar-row[data-fit="3"] .pod-btn { min-width: 46px; padding-inline: 6px; }
 /* Video statistics: a quiet dark sheet on the picture's left. */
 .stats-overlay {
   padding: 12px 14px 12px;

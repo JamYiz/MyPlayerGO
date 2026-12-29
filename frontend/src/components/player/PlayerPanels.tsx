@@ -9,6 +9,7 @@ import { setStatsOpen, useStatsOpen } from './popupLayer';
 import { ANALYSIS_RATES, analysisOn, anyOverlay, NO_OVERLAYS, saveRate, savedRate, setHdrAnalysis } from './hdrAnalysis';
 import { ExtDownload, extState, HDR_ID, presetName, useExtensions, useHdrPresets } from './playerExt';
 import { desktopBridge, isMacOS, notWindows, type FileRates } from '../../lib/bridge';
+import { chapterStep } from './chapterStep';
 import { useScreenLight } from './screenLight';
 import { useSubStyling } from './subBar';
 import { fmtBits } from './StatsOverlay';
@@ -809,6 +810,7 @@ export const ChaptersPanel: React.FC<{ ctl: PlayerController; maxH: number }> = 
     activeRef.current?.scrollIntoView({ block: 'nearest' });
   }, []);
   const isDisc = s.hasBlurayMenu || s.discMenuMode || titles.length > 0;
+  const step = (dir: 1 | -1) => ctl.setChapter(chapterStep(chs, ctl.clock.now(), dir));
   return (
     <div className="flex flex-col" style={{ maxHeight: maxH }}>
       <PanelHead title={isDisc ? tr('player.chapters.discTitle') : chs.length ? tr('player.chapters.chaptersCount', { count: chs.length }) : tr('player.cards.chapters')}>
@@ -849,6 +851,12 @@ export const ChaptersPanel: React.FC<{ ctl: PlayerController; maxH: number }> = 
               {tr('player.chapters.blurayMenu')}
             </button>
           )
+        )}
+        {!s.discMenuMode && chs.length > 1 && (
+          <div className="flex items-center gap-0.5">
+            <IconButton icon="skip-back" label={tr('player.prevChapter')} kbd={primaryKbd(ctl.prefs.playerKeys, 'chapterPrev')} size="sm" onClick={() => step(-1)} />
+            <IconButton icon="skip-forward" label={tr('player.nextChapter')} kbd={primaryKbd(ctl.prefs.playerKeys, 'chapterNext')} size="sm" onClick={() => step(1)} />
+          </div>
         )}
       </PanelHead>
       <div className="scroll-area min-h-0 flex-1 space-y-3 px-1.5 pb-2" style={{ scrollbarGutter: 'auto' }}>
