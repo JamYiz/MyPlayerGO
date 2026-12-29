@@ -159,8 +159,8 @@ export interface NowPlaying {
   timePos: number;
   duration: number;
   mediaId: string;
-  /** The library has a page for where it lies (playingPlace). */
-  place?: boolean;
+  /** Where it lies in the library, by name (playingPlace leads there). */
+  place?: string;
 }
 
 /** Where the playing file lies (Go: service.PlayingPlace). */

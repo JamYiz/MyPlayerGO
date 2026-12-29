@@ -4,6 +4,7 @@ import { useTicker, useWindowFocused } from '../lib/ticker';
 import { useApp } from '../context/AppStore';
 import { openOnServer } from './ms/msCore';
 import { desktopBridge, errorMessage, isMyGoDesktop, onDesktopEvent, type NowPlaying } from '../lib/bridge';
+import { Glyph } from './icons/Icon';
 import { IconButton } from './ui/Primitives';
 import { usePresence } from './ui/Overlay';
 import { ExtraPlayerCard, PlayerStack, useExtraPlayers, type ExtraPlayer } from './PlayerStack';
@@ -197,10 +198,15 @@ export const NowPlayingCard: React.FC<{ collapsed: boolean }> = ({ collapsed }) 
           </div>
           <div className="t-base mt-0.5 truncate font-medium">{np.title || 'MyPlayerGO'}</div>
         </button>
-        {np.place && <IconButton icon="folder-open" label={t('nowPlaying.goThere')} size="sm" tone="ghost" onClick={() => void goThere()} />}
         <IconButton icon={np.playing ? 'pause' : 'play'} label={np.playing ? t('common.pause') : t('common.play')} size="sm" tone="accent" onClick={() => void desktopBridge.mpvTogglePause()} />
         <IconButton glyph="x" label={t('nowPlaying.stopPlayback')} size="xs" tone="ghost" onClick={() => void desktopBridge.stopMpv()} />
       </div>
+      {np.place && (
+        <button type="button" className="np-place t-xs app-no-drag" data-tip={t('nowPlaying.goThere')} data-tip-side="right" onClick={() => void goThere()}>
+          <span className="truncate">{np.place}</span>
+          <Glyph name="chevron-right" size={11} strokeWidth={2.2} />
+        </button>
+      )}
       <div className="mt-2 h-[3px] overflow-hidden rounded-full" style={{ background: 'var(--line)' }}>
         <div ref={barRef} className="h-full origin-left" style={{ background: 'var(--accent)', transform: 'scaleX(0)' }} />
       </div>

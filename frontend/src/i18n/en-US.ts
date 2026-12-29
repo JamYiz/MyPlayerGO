@@ -1410,6 +1410,7 @@ export const enUS = {
   },
 
   player: {
+    prevEpisode: 'Previous Episode',
     nextEpisode: 'Next Episode',
     playlist: {
       title: 'Playlist',

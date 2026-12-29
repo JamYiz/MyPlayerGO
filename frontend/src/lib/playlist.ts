@@ -87,6 +87,18 @@ export const isEpisode = (path: string, title: string) =>
 let running = false;
 let watching = false;
 
+/** The media id of what the player plays, "" when nothing does. */
+export function usePlayingId(): string {
+  const [id, setId] = useState('');
+  useEffect(() => {
+    if (!isMyGoDesktop()) return;
+    const take = (p: NowPlaying) => setId(p.running ? p.mediaId : '');
+    void desktopBridge.getNowPlaying().then(take).catch(() => {});
+    return onDesktopEvent<NowPlaying>('myplayergo:now-playing', take);
+  }, []);
+  return id;
+}
+
 /** Whether something plays, so that a file can be put next. */
 export function playerRunning(): boolean {
   if (!watching && isMyGoDesktop()) {

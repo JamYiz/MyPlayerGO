@@ -117,17 +117,6 @@ const FlashPill: React.FC<{ feedback: Feedback | null }> = ({ feedback }) => {
   );
 };
 
-/** A jump by some seconds: a round arrow around their number, so that it isn't
- * taken for the next file. By keyframes (-1) there is no number. */
-const SeekButton: React.FC<{ dir: 1 | -1; sec: number; label: string; kbd?: string; onClick: () => void }> = ({ dir, sec, label, kbd, onClick }) =>
-  sec > 0 && sec < 100 ? (
-    <IconButton icon={dir > 0 ? 'rotate-cw' : 'rotate-ccw'} label={label} kbd={kbd} size="md" iconSize={24} onClick={onClick}>
-      <span className="seek-sec" aria-hidden="true">{sec}</span>
-    </IconButton>
-  ) : (
-    <IconButton icon={dir > 0 ? 'fast-forward' : 'rewind'} label={label} kbd={kbd} size="md" onClick={onClick} />
-  );
-
 /** The button of a menu (data-card lets the keyboard open it). */
 const MenuButton: React.FC<{ kind: CardKind; icon: IconName; label: string; kbd?: string; open: boolean; lit?: boolean; onToggle: (kind: CardKind, el: HTMLElement) => void }> = ({ kind, icon, label, kbd, open, lit, onToggle }) => (
   <IconButton icon={icon} label={label} kbd={kbd} data-card={kind} on={open || lit} onClick={(e) => onToggle(kind, e.currentTarget)} />
@@ -1546,9 +1535,19 @@ export const PlayerChrome: React.FC<{
         <div data-fit-part="" className="pointer-events-auto flex shrink-0 items-center gap-2" {...hover}>
           <div className={`pod ${overlayLayout ? 'glass' : ''}`}>
             {s.live && <IconButton icon="skip-back" label={tr('iptv.player.prevChannel')} kbd="PgUp" size="md" onClick={() => switchChannel(ctl, -1, flash)} />}
-            {!s.live && <SeekButton dir={-1} sec={back} label={backLabel} kbd={primaryKbd(ctl.prefs.playerKeys, 'seekBack')} onClick={() => actions.step(-1)} />}
+            {showNext && (
+              <IconButton
+                icon="skip-back"
+                label={tr(!s.audio && isEpisode(s.path, s.title) ? 'player.prevEpisode' : 'player.playlist.prev')}
+                kbd={primaryKbd(ctl.prefs.playerKeys, 'prevFile')}
+                size="md"
+                disabled={!list?.hasPrev}
+                onClick={() => void desktopBridge.playlistStep(-1).catch(() => {})}
+              />
+            )}
+            {!s.live && <IconButton icon="rotate-ccw" label={backLabel} kbd={primaryKbd(ctl.prefs.playerKeys, 'seekBack')} size="md" iconSize={19} onClick={() => actions.step(-1)} />}
             <IconButton icon={s.playing ? 'pause' : 'play'} label={s.playing ? tr('common.pause') : tr('common.play')} kbd={primaryKbd(ctl.prefs.playerKeys, 'playPause')} size="md" tone="accent" iconSize={18} onClick={actions.togglePause} />
-            {!s.live && <SeekButton dir={1} sec={fwd} label={fwdLabel} kbd={primaryKbd(ctl.prefs.playerKeys, 'seekForward')} onClick={() => actions.step(1)} />}
+            {!s.live && <IconButton icon="rotate-cw" label={fwdLabel} kbd={primaryKbd(ctl.prefs.playerKeys, 'seekForward')} size="md" iconSize={19} onClick={() => actions.step(1)} />}
             {showNext && (
               <IconButton
                 icon="skip-forward"

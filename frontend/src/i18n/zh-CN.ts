@@ -1409,6 +1409,7 @@ export const zhCN = {
   },
 
   player: {
+    prevEpisode: '上一集',
     nextEpisode: '下一集',
     playlist: {
       title: '播放列表',

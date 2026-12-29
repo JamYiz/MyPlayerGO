@@ -915,8 +915,6 @@ input::-ms-clear { display: none; }
 .pod.scrub-pod { display: flex; width: 100%; padding: 3px 16px; }
 .pod.scrub-pod .scrub { flex: 1; min-width: 0; }
 .pod.vol-pod { padding-right: 16px; gap: 6px; }
-/* The seconds inside a seek button's round arrow. */
-.seek-sec { position: absolute; inset: 3px 0 0; display: grid; place-items: center; font-size: 7.5px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; pointer-events: none; }
 /* The bar's middle: nothing rather than one letter of the text. */
 .hint-line { container-type: inline-size; }
 @container (max-width: 72px) { .hint-line > .tip-text { visibility: hidden; } }
@@ -1908,3 +1906,11 @@ h1 .copy-name-btn { width: 32px; height: 32px; }
 .pick-badge { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 9999px; background: var(--accent-soft); color: var(--accent-ink); }
 .pick-foot { box-shadow: inset 0 0.5px 0 var(--line); }
 .pick-chosen { background: var(--bg-canvas); box-shadow: inset 0 0 0 0.5px var(--line); }
+
+/* The episode a row of stills stands at. */
+.media-card[data-current] .media-frame { box-shadow: 0 0 0 2.5px var(--ink-1), 0 14px 30px -18px rgba(0, 0, 0, 0.45); }
+/* 正在播放's way to where the file lies. */
+.np-place { display: flex; max-width: 100%; align-items: center; gap: 2px; margin-top: 3px; color: var(--ink-3); transition: color var(--dur-2) var(--ease-out); }
+.np-place:hover { color: var(--ink-1); }
+.np-place svg { flex-shrink: 0; transition: transform var(--dur-2) var(--ease-out); }
+.np-place:hover svg { transform: translateX(2px); }

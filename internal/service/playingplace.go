@@ -18,6 +18,8 @@ type PlayingPlace struct {
 	ID   string `json:"id"`
 	Path string `json:"path"`
 	Item string `json:"item"`
+	// Name is the folder's, or the media server's.
+	Name string `json:"name"`
 }
 
 // PlayingPlace finds the playing file, for 正在播放's way to its folder.
@@ -38,7 +40,7 @@ func (a *AppAPI) placeOf(req mpv.PlayRequest) PlayingPlace {
 		if req.ReportItemID == "" {
 			return PlayingPlace{}
 		}
-		return PlayingPlace{Kind: "item", ID: srv.ID, Item: req.ReportItemID}
+		return PlayingPlace{Kind: "item", ID: srv.ID, Item: req.ReportItemID, Name: srv.Name}
 	}
 	if onThisPC(p) {
 		dir := filepath.Dir(p)
@@ -50,15 +52,24 @@ func (a *AppAPI) placeOf(req mpv.PlayRequest) PlayingPlace {
 			}
 		}
 		if best.ID == "" {
-			return PlayingPlace{Kind: "file", Path: p}
+			return PlayingPlace{Kind: "file", Path: p, Name: filepath.Base(dir)}
 		}
-		return PlayingPlace{Kind: "shortcut", ID: best.ID, Path: "/" + strings.TrimPrefix(filepath.ToSlash(rel), ".")}
+		at := "/" + strings.TrimPrefix(filepath.ToSlash(rel), ".")
+		return PlayingPlace{Kind: "shortcut", ID: best.ID, Path: at, Name: folderName(at, best.Name)}
 	}
 	if ok {
 		dir, _ := vfs.ParentAddress(p)
 		if at := vfs.BrowsePath(srv, dir); at != "" {
-			return PlayingPlace{Kind: "server", ID: srv.ID, Path: at}
+			return PlayingPlace{Kind: "server", ID: srv.ID, Path: at, Name: folderName(at, srv.Name)}
 		}
 	}
 	return PlayingPlace{}
+}
+
+// folderName is the last part of a browser's path, root at its top.
+func folderName(p, root string) string {
+	if n := p[strings.LastIndexByte(p, '/')+1:]; n != "" {
+		return n
+	}
+	return root
 }
