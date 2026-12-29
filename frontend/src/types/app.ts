@@ -129,6 +129,7 @@ export interface AudioOutput {
   device: string;
   name: string;
   passthrough: boolean;
+  exclusive: boolean;
   devices: { name: string; description: string }[];
 }
 
@@ -1335,6 +1336,9 @@ export interface MpvLiveSnapshot {
   leveling: string;
   /** 声道: "" (as the device says), "stereo", "5.1" or "7.1". */
   channelMode: string;
+  /** 独占模式 as set; exclusiveOff: the device refused it, the film plays in shared mode. */
+  audioExclusive: boolean;
+  exclusiveOff?: boolean;
   /** The A-B loop's points in seconds, -1 for none. */
   loopA: number;
   loopB: number;

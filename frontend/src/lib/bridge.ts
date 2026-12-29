@@ -513,6 +513,7 @@ export const desktopBridge = {
   metaSourceUp: (id: string) => rpc<void>('MetaSourceUp', id),
   mpvSetLeveling: (mode: string) => rpc<void>('MpvSetLeveling', mode),
   mpvSetChannels: (mode: string) => rpc<void>('MpvSetChannels', mode),
+  setAudioExclusive: (on: boolean) => rpc<void>('SetAudioExclusive', on),
   audioOutputs: () => rpc<AudioOutput>('AudioOutputs'),
   setAudioOutput: (device: string, passthrough: boolean) => rpc<void>('SetAudioOutput', device, passthrough),
   playerLoopAB: (from: number, to: number) => rpc<void>('PlayerLoopAB', from, to),

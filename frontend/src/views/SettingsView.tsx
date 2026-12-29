@@ -1913,6 +1913,14 @@ const AudioOutSettings: React.FC = () => {
       .then(load)
       .catch((e) => showToast(errorMessage(e)));
   };
+  const setExclusive = (exclusive: boolean) => {
+    if (out) setOut({ ...out, exclusive });
+    void desktopBridge
+      .setAudioExclusive(exclusive)
+      .then(load)
+      .catch((e) => showToast(errorMessage(e)));
+  };
+  const exclusive = !notWindows();
   const options = [{ value: '', label: tr('player.audioOut.systemDefault') }, ...(out?.devices ?? []).map((d) => ({ value: d.name, label: d.description || d.name }))];
   if (out?.device && !options.some((o) => o.value === out.device)) options.push({ value: out.device, label: tr('player.audioOut.deviceAway', { name: out.name || out.device }) });
   return (
@@ -1927,9 +1935,18 @@ const AudioOutSettings: React.FC = () => {
         icon="hard-drive"
         label={tr('player.audioOut.passthrough')}
         description={tr(isMacOS() ? 'player.audioOut.passthroughHintMac' : 'player.audioOut.passthroughHint')}
-        last
+        last={!exclusive}
         control={<Switch checked={out?.passthrough ?? false} onChange={(v) => set(out?.device ?? '', v)} ariaLabel={tr('player.audioOut.passthrough')} />}
       />
+      {exclusive && (
+        <SettingRow
+          icon="headphones"
+          label={tr('player.audioOut.exclusive')}
+          description={tr('player.audioOut.exclusiveHint')}
+          last
+          control={<Switch checked={out?.exclusive ?? false} onChange={setExclusive} ariaLabel={tr('player.audioOut.exclusive')} />}
+        />
+      )}
     </SettingGroup>
   );
 };

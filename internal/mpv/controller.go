@@ -102,6 +102,10 @@ type LiveSnapshot struct {
 	Leveling string `json:"leveling"`
 	// ChannelMode is 声道 as set ("", "stereo", "5.1", "7.1").
 	ChannelMode string `json:"channelMode"`
+	// AudioExclusive is 独占模式 as set, ExclusiveOff that the device
+	// refused it and this film plays in shared mode.
+	AudioExclusive bool `json:"audioExclusive"`
+	ExclusiveOff   bool `json:"exclusiveOff,omitempty"`
 	// LoopA and LoopB are the A-B loop's points in seconds, -1 for none.
 	LoopA float64 `json:"loopA"`
 	LoopB float64 `json:"loopB"`
@@ -362,6 +366,10 @@ type Controller struct {
 	leveled      string // the 音量均衡 mpv has
 	levelMode    string // and the one set
 	channelMode  string // 声道 as set
+	exclusive    bool   // 独占模式 as set, see audioout.go
+	exclusiveOff bool   // the device refused it: shared for now
+	sound        soundWatch
+	soundOff     bool // the user chose no audio track
 	spdif        spdifWatch
 	spdifBusy    atomic.Bool
 	restarts     int // playback-restart events so far
@@ -973,6 +981,8 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 	c.passthrough, c.wantDevice = st.Settings.AudioPassthrough, st.Settings.AudioDevice
 	c.leveled, c.levelMode = leveled, st.Settings.AudioLeveling
 	c.channelMode = st.Settings.AudioChannels
+	c.exclusive, c.exclusiveOff = canExclusive && st.Settings.AudioExclusive, false
+	c.sound, c.soundOff = soundWatch{}, false
 	c.spdif = spdifWatch{}
 	c.aspectMode = "fit"
 	c.islandBlur = false
@@ -1342,6 +1352,7 @@ func (c *Controller) startFlusher() {
 				if n%12 == 0 {
 					go c.pollPausedCache()
 					go c.watchSpdif()
+					go c.watchSound()
 				}
 			}
 		}
@@ -1398,6 +1409,7 @@ func (c *Controller) snapshotLocked() LiveSnapshot {
 	s.AudioPassthrough = c.passthrough
 	s.Leveling = c.levelMode
 	s.ChannelMode = c.channelMode
+	s.AudioExclusive, s.ExclusiveOff = c.exclusive, c.exclusiveOff
 	s.SleepAt, s.SleepEnd = c.sleepAt, c.sleepEnd
 	s.DoviELDisabled = c.doviELDisabled
 	s.AspectMode = c.aspectMode
@@ -2064,6 +2076,11 @@ func (c *Controller) SetTrack(kind string, id int) error {
 		prop = "sid"
 	case "sub2":
 		prop = "secondary-sid"
+	}
+	if prop == "aid" {
+		c.mu.Lock()
+		c.soundOff = id <= 0
+		c.mu.Unlock()
 	}
 	if id <= 0 {
 		return c.send("set_property", prop, "no")

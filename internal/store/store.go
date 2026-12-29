@@ -541,6 +541,8 @@ type SoftwareSettings struct {
 	AudioDevice      string `json:"audioDevice,omitempty"`
 	AudioDeviceName  string `json:"audioDeviceName,omitempty"`
 	AudioPassthrough bool   `json:"audioPassthrough,omitempty"`
+	// AudioExclusive takes the device for itself (WASAPI, Windows only).
+	AudioExclusive bool `json:"audioExclusive,omitempty"`
 	// AudioChannels is 声道: "" (as the device says), "stereo", "5.1", "7.1".
 	AudioChannels string `json:"audioChannels,omitempty"`
 	// RememberSpeed (记住播放速度, this PC's) starts films at PlayerSpeed, the
@@ -582,7 +584,7 @@ type SoftwareSettings struct {
 func (s *SoftwareSettings) KeepPlayerOwn(cur SoftwareSettings) {
 	s.PlayerVolume, s.AudioLeveling = cur.PlayerVolume, cur.AudioLeveling
 	s.AudioDevice, s.AudioDeviceName, s.AudioPassthrough = cur.AudioDevice, cur.AudioDeviceName, cur.AudioPassthrough
-	s.AudioChannels, s.PlayerSpeed = cur.AudioChannels, cur.PlayerSpeed
+	s.AudioChannels, s.PlayerSpeed, s.AudioExclusive = cur.AudioChannels, cur.PlayerSpeed, cur.AudioExclusive
 	s.Danmaku, s.DanmakuServer, s.DanmakuOff = cur.Danmaku, cur.DanmakuServer, cur.DanmakuOff
 	s.SpeechLang, s.SpeechTranslate = cur.SpeechLang, cur.SpeechTranslate
 	s.ScrapeSources, s.ScrapeTokens = cur.ScrapeSources, cur.ScrapeTokens

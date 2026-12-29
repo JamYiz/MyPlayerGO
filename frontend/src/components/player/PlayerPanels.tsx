@@ -8,7 +8,7 @@ import { trackMeta, trackName } from './tracks';
 import { setStatsOpen, useStatsOpen } from './popupLayer';
 import { ANALYSIS_RATES, analysisOn, anyOverlay, NO_OVERLAYS, saveRate, savedRate, setHdrAnalysis } from './hdrAnalysis';
 import { ExtDownload, extState, HDR_ID, presetName, useExtensions, useHdrPresets } from './playerExt';
-import { desktopBridge, isMacOS, type FileRates } from '../../lib/bridge';
+import { desktopBridge, isMacOS, notWindows, type FileRates } from '../../lib/bridge';
 import { useScreenLight } from './screenLight';
 import { useSubStyling } from './subBar';
 import { fmtBits } from './StatsOverlay';
@@ -335,6 +335,9 @@ export const AudioOutputPanel: React.FC<{ ctl: PlayerController; onBack: () => v
         </Group>
         <Plate>
           <ToggleRow label={tr('player.audioOut.passthrough')} hint={tr(isMacOS() ? 'player.audioOut.passthroughHintMac' : 'player.audioOut.passthroughHint')} checked={s.audioPassthrough} onChange={(p) => set(s.audioDevice, p, s.audioDelayMs)} />
+          {ctl.kind === 'mpv' && !notWindows() && (
+            <ToggleRow label={tr('player.audioOut.exclusive')} hint={tr(s.exclusiveOff ? 'player.audioOut.exclusiveOff' : 'player.audioOut.exclusiveHint')} checked={s.audioExclusive} onChange={ctl.setExclusive} />
+          )}
           {ctl.kind === 'mpv' && (
             <div className={`ease-ui ${s.audioPassthrough ? 'pointer-events-none opacity-45' : ''}`} inert={s.audioPassthrough}>
               <Field label={tr('player.audioOut.channels')} value={s.audioPassthrough ? tr('player.audioOut.channelsPass') : ''}>
