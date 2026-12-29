@@ -738,6 +738,8 @@ type NowPlaying struct {
 	TimePos  float64 `json:"timePos"`
 	Duration float64 `json:"duration"`
 	MediaID  string  `json:"mediaId"`
+	// Place: PlayingPlace has somewhere to go.
+	Place bool `json:"place"`
 }
 
 var NowPlayingEvent = mygo.NewEvent[NowPlaying]("myplayergo:now-playing")
@@ -762,6 +764,7 @@ func (a *AppAPI) emitNowPlaying(s mpv.LiveSnapshot) {
 		go mygo.RunOnMain(trayMenuChanged) // its 回到播放 item
 	}
 	if due {
+		np.Place = np.Running && a.PlayingPlace().Kind != ""
 		a.instanceNotify(np) // an extra player reports to the main process (instance_link.go)
 	}
 	if due && mw != nil && !mw.IsDestroyed() {
@@ -772,7 +775,7 @@ func (a *AppAPI) emitNowPlaying(s mpv.LiveSnapshot) {
 // GetNowPlaying returns the mini player's state for a page that just loaded.
 func (a *AppAPI) GetNowPlaying() NowPlaying {
 	s := a.mpv.Snapshot()
-	return NowPlaying{Running: s.Running && len(a.playerWindows()) > 0, Title: s.Title, Playing: s.Playing, TimePos: s.TimePos, Duration: nowPlayingDur(s), MediaID: s.MediaID}
+	return NowPlaying{Running: s.Running && len(a.playerWindows()) > 0, Title: s.Title, Playing: s.Playing, TimePos: s.TimePos, Duration: nowPlayingDur(s), MediaID: s.MediaID, Place: a.PlayingPlace().Kind != ""}
 }
 
 // ShowPlayer brings the player window forward.

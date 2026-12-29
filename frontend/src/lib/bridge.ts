@@ -159,6 +159,16 @@ export interface NowPlaying {
   timePos: number;
   duration: number;
   mediaId: string;
+  /** The library has a page for where it lies (playingPlace). */
+  place?: boolean;
+}
+
+/** Where the playing file lies (Go: service.PlayingPlace). */
+export interface PlayingPlace {
+  kind: '' | 'shortcut' | 'server' | 'item' | 'file';
+  id: string;
+  path: string;
+  item: string;
 }
 
 /** An extra player process (multiple players allowed), as the library
@@ -720,6 +730,7 @@ export const desktopBridge = {
   showMainWindow: () => rpc<void>('ShowMainWindow'),
   showPlayer: () => rpc<void>('ShowPlayer'),
   getNowPlaying: () => rpc<NowPlaying>('GetNowPlaying'),
+  playingPlace: () => rpc<PlayingPlace>('PlayingPlace'),
   /** The extra players; updates come as 'myplayergo:players'. */
   getPlayers: () => rpc<InstancePlayer[]>('GetPlayers'),
   playerCommand: (id: string, cmd: 'toggle' | 'show' | 'stop') => rpc<void>('PlayerCommand', id, cmd),

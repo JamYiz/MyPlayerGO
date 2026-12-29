@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n';
 import { useTicker, useWindowFocused } from '../lib/ticker';
-import { desktopBridge, isMyGoDesktop, onDesktopEvent, type NowPlaying } from '../lib/bridge';
+import { useApp } from '../context/AppStore';
+import { openOnServer } from './ms/msCore';
+import { desktopBridge, errorMessage, isMyGoDesktop, onDesktopEvent, type NowPlaying } from '../lib/bridge';
 import { IconButton } from './ui/Primitives';
 import { usePresence } from './ui/Overlay';
 import { ExtraPlayerCard, PlayerStack, useExtraPlayers, type ExtraPlayer } from './PlayerStack';
@@ -11,6 +13,7 @@ const EMPTY: NowPlaying = { running: false, title: '', playing: false, timePos: 
 /** The library window's mini player while the player window is open. */
 export const NowPlayingCard: React.FC<{ collapsed: boolean }> = ({ collapsed }) => {
   const t = useT();
+  const { setNav, showToast } = useApp();
   const [np, setNp] = useState<NowPlaying>(EMPTY);
   const [at, setAt] = useState(() => performance.now());
   const barRef = useRef<HTMLDivElement | null>(null);
@@ -112,6 +115,23 @@ export const NowPlayingCard: React.FC<{ collapsed: boolean }> = ({ collapsed }) 
     }
   }, live);
 
+  /** To the folder the playing file lies in, or its page on a media server. */
+  const goThere = async () => {
+    try {
+      const p = await desktopBridge.playingPlace();
+      const at = encodeURIComponent(p.path);
+      if (p.kind === 'shortcut') setNav(p.path === '/' ? `shortcut:${p.id}` : `browse:sc~${p.id}:${at}`);
+      else if (p.kind === 'server') setNav(p.path === '/' ? `server:${p.id}` : `browse:${p.id}:${at}`);
+      else if (p.kind === 'file') await desktopBridge.revealInExplorer(p.path);
+      else if (p.kind === 'item') {
+        openOnServer(await desktopBridge.msItem(p.id, p.item));
+        setNav(`server:${p.id}`);
+      }
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  };
+
   if (!stack.mounted) return null;
   const closing = stack.state === 'closed';
   // This process's player, unless it stopped while others play on.
@@ -177,6 +197,7 @@ export const NowPlayingCard: React.FC<{ collapsed: boolean }> = ({ collapsed }) 
           </div>
           <div className="t-base mt-0.5 truncate font-medium">{np.title || 'MyPlayerGO'}</div>
         </button>
+        {np.place && <IconButton icon="folder-open" label={t('nowPlaying.goThere')} size="sm" tone="ghost" onClick={() => void goThere()} />}
         <IconButton icon={np.playing ? 'pause' : 'play'} label={np.playing ? t('common.pause') : t('common.play')} size="sm" tone="accent" onClick={() => void desktopBridge.mpvTogglePause()} />
         <IconButton glyph="x" label={t('nowPlaying.stopPlayback')} size="xs" tone="ghost" onClick={() => void desktopBridge.stopMpv()} />
       </div>

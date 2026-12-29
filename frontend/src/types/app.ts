@@ -937,6 +937,8 @@ export interface SubtitleStyleSettings {
   outlineColor: string;
   bold: boolean;
   italic: boolean;
+  /** The text's opacity with its border and shadow, in percent (unset = 100). */
+  textOpacity?: number;
   /** The border and the drop shadow of text subtitles (widths in mpv's units). */
   outline: boolean;
   shadow: boolean;
@@ -1548,7 +1550,7 @@ export interface EnhanceSettings {
   /** 插帧: off, mpv's own in step with the display, AMD's driver or XeSS (twice the film's rate), or NVIDIA AI 插帧. */
   interp: '' | 'motion' | 'amd' | 'xess' | 'nvidia';
   /** How many times the film's rate NVIDIA AI 插帧 makes (4: up to 1080p), and the least mpv's own does. */
-  interpRate?: 2 | 4;
+  interpRate?: 1 | 2 | 4;
 }
 
 export interface GpuAdapter {

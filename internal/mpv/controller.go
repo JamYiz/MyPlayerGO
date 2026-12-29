@@ -1816,7 +1816,7 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 				s.TargetPeak = peak
 				// Picture subtitles' brightness depends on the output's peak.
 				go c.send("set_property", "image-subs-hdr-peak", imageSubPeak(c.subStyle, peak))
-				go c.send("set_property", "sub-color", dimColor(subColor(c.subStyle.TextColor, "#FFFFFF"), textDim(c.subStyle, peak)))
+				go c.send("set_property", "sub-color", textColorOpt(c.subStyle, peak))
 				go c.applyTone()
 				go c.syncAnalysisParams()
 				c.dirty = true

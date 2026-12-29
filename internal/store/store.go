@@ -250,7 +250,9 @@ type SubtitleStyleSettings struct {
 	AssOverrideScope string  `json:"assOverrideScope"`
 	DelayMs          int     `json:"delayMs"`
 	// TextColor and OutlineColor are #rrggbb.
-	TextColor    string `json:"textColor"`
+	TextColor string `json:"textColor"`
+	// TextOpacity is the text's, its outline's and shadow's, in percent (0 = 100).
+	TextOpacity  int    `json:"textOpacity,omitempty"`
 	OutlineColor string `json:"outlineColor"`
 	Bold         bool   `json:"bold"`
 	Italic       bool   `json:"italic"`

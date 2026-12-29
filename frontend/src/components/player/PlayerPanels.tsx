@@ -200,6 +200,9 @@ export const SubtitleStylePanel: React.FC<{ ctl: PlayerController; onBack: () =>
               <span className="t-xs block text-white/65">{tr('player.subStyle.color')}</span>
               <Swatches label={tr('player.subStyle.textColor')} value={s.textColor} colors={TEXT_COLORS} onChange={(textColor) => ctl.patchSub({ textColor })} />
             </div>
+            <Field label={tr('player.subStyle.opacity')} value={`${s.textOpacity || 100}%`}>
+              <Slider ariaLabel={tr('player.subStyle.textOpacityAria')} min={20} max={100} step={5} value={s.textOpacity || 100} onChange={(textOpacity) => ctl.patchSub({ textOpacity })} className="w-full" />
+            </Field>
             <div className="grid grid-cols-2 gap-x-4">
               <ToggleRow label={tr('player.subStyle.bold')} checked={s.bold} onChange={(bold) => ctl.patchSub({ bold })} />
               <ToggleRow label={tr('player.subStyle.italic')} checked={s.italic} onChange={(italic) => ctl.patchSub({ italic })} />
