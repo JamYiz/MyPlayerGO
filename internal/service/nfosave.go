@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -24,7 +27,8 @@ import (
 // on also queues what is matched already.
 //
 // The queue is kept in data/meta/beside.json, so that a run goes on after a
-// restart. A place that refuses to be written to is left alone until then.
+// restart. A folder that refuses to be written to is left alone until then,
+// and so is the whole place when several do in a row.
 
 // NfoStatus is how far that is, for the settings page.
 type NfoStatus struct {
@@ -32,7 +36,7 @@ type NfoStatus struct {
 	Running bool `json:"running"`
 	Total   int  `json:"total"`
 	Done    int  `json:"done"`
-	// Refused names the servers and disks that can't be written to.
+	// Refused names the servers, disks and folders that can't be written to.
 	Refused []string `json:"refused"`
 }
 
@@ -42,12 +46,24 @@ var NfoEvent = mygo.NewEvent[NfoStatus]("myplayergo:nfo")
 var _ scrape.BesideFolder = sideFolder{}
 
 func (s sideFolder) Put(name string, data []byte, replace bool) error {
-	return s.f.Put(name, data, replace)
+	err := s.f.Put(name, data, replace)
+	if err == nil {
+		if ms := metaLoaded(); ms != nil && ms.nfo != nil {
+			ms.nfo.mu.Lock()
+			ms.nfo.took[s.server]++
+			ms.nfo.mu.Unlock()
+		}
+	}
+	return err
 }
 
 func (s sideFolder) Remove(name string) error { return s.f.Remove(name) }
 
-const nfoStrikes = 3 // failures in a row that count as a server that is away
+const (
+	nfoStrikes = 3 // failures in a row that count as a server that is away
+	nfoFolders = 3 // folders in a row that refuse and count as all of a place
+	nfoNamed   = 3 // folders the settings page names at most
+)
 
 // Shorter in tests.
 var (
@@ -83,6 +99,9 @@ type nfoQueue struct {
 	failed  map[string][]string // by server: those that failed since the last that didn't
 	busy    map[string]bool     // servers with a worker
 	refused map[string]string   // places that can't be written to, and their names
+	locked  map[string]string   // folders that can't, and theirs
+	inRow   map[string]int      // by place: folders that refused since it last took a file
+	took    map[string]int      // by server: files written
 	fills   int                 // how many of the queue are from switching it on
 	timer   *time.Timer         // the next save
 	saveAt  time.Time
@@ -91,7 +110,8 @@ type nfoQueue struct {
 
 func (a *AppAPI) newNfoQueue(sc *scrape.Scraper) *nfoQueue {
 	q := &nfoQueue{a: a, sc: sc, path: filepath.Join(a.store.DataDir, "meta", "beside.json"), off: a.isInstance() || a.store.ReadOnly, plays: a.playsFrom,
-		order: map[string][]string{}, waits: map[string]bool{}, writing: map[string]string{}, failed: map[string][]string{}, busy: map[string]bool{}, refused: map[string]string{}}
+		order: map[string][]string{}, waits: map[string]bool{}, writing: map[string]string{}, failed: map[string][]string{}, busy: map[string]bool{}, refused: map[string]string{},
+		locked: map[string]string{}, inRow: map[string]int{}, took: map[string]int{}}
 	if q.off {
 		return q
 	}
@@ -150,6 +170,8 @@ func (q *nfoQueue) sync() {
 	clear(q.waits)
 	clear(q.failed)
 	clear(q.refused)
+	clear(q.locked)
+	clear(q.inRow)
 	q.fills = 0
 	if on {
 		for _, k := range q.sc.BesideKeys() {
@@ -232,6 +254,11 @@ func (q *nfoQueue) statusLocked() NfoStatus {
 		}
 	}
 	slices.Sort(st.Refused)
+	folders := slices.Sorted(maps.Values(q.locked))
+	if len(folders) > nfoNamed {
+		folders = append(folders[:nfoNamed], "…")
+	}
+	st.Refused = append(st.Refused, folders...)
 	fill := func(k string) bool {
 		op, ok := q.st.Queue[k]
 		return ok && op == scrape.BesideFill
@@ -303,16 +330,22 @@ func (q *nfoQueue) work(id string) {
 		q.writing[id] = key
 		op, wanted := q.st.Queue[key]
 		place, name := q.placeOf(key)
+		folder := folderOf(key)
 		_, refused := q.refused[place]
+		if !refused {
+			_, refused = q.locked[folder]
+		}
+		took := q.took[id]
 		q.mu.Unlock()
 
 		var err error
+		no := false
 		if wanted && !refused {
 			if q.takes(key) {
 				err = q.sc.WriteBeside(key, op)
 			}
 			if vfs.WriteRefused(err) {
-				refused = true
+				refused, no = true, true
 			}
 			if vfs.IsNotFound(err) || errors.Is(err, fs.ErrInvalid) {
 				err = nil // the film is gone, or its name can't be used there
@@ -321,12 +354,20 @@ func (q *nfoQueue) work(id string) {
 
 		q.mu.Lock()
 		delete(q.writing, id)
+		if q.took[id] > took {
+			q.inRow[place] = 0
+			if no { // the episode's files are there: the show's folder it was
+				folder = folderOf(folder)
+			}
+		}
+		if no {
+			q.refuseLocked(place, name, folder)
+		}
 		_, still := q.st.Queue[key]
 		switch {
 		case !wanted || !still || q.waits[key]:
 		case refused:
 			// It stays in the file: the next start tries it once more.
-			q.refused[place] = name
 		case err != nil:
 			// So does this one, unless the server is only away.
 			q.failed[id] = append(q.failed[id], key)
@@ -353,7 +394,8 @@ func (q *nfoQueue) work(id string) {
 
 // awayLocked puts a server that doesn't answer off for a while.
 func (q *nfoQueue) awayLocked(id string) {
-	waiting := append(q.failed[id], q.order[id]...)
+	// Those that failed come last: it may be them, not the server.
+	waiting := append(q.order[id], q.failed[id]...)
 	q.order[id] = nil
 	delete(q.failed, id)
 	for _, k := range waiting {
@@ -385,6 +427,51 @@ func (q *nfoQueue) placeOf(key string) (place, name string) {
 		return id, srv.Name
 	}
 	return localPlace(p)
+}
+
+// refuseLocked leaves a folder alone that can't be written to, and its whole
+// place when it is one of several in a row.
+func (q *nfoQueue) refuseLocked(place, name, folder string) {
+	q.inRow[place]++
+	if q.inRow[place] < nfoFolders {
+		q.locked[folder] = q.folderName(folder, name)
+		return
+	}
+	q.refused[place] = name
+	for f := range q.locked {
+		if p, _ := q.placeOf(f + "/x"); p == place {
+			delete(q.locked, f)
+		}
+	}
+}
+
+// folderOf is the folder of a key, or the one above a folder.
+func folderOf(key string) string {
+	return key[:max(strings.LastIndexAny(key, `/\`), 0)]
+}
+
+// folderName is what the user calls a folder: by its server and its own name,
+// a path on this PC.
+func (q *nfoQueue) folderName(folder, server string) string {
+	id, p, _ := strings.Cut(folder, "|")
+	_, rest, remote := strings.Cut(p, "://")
+	if !remote {
+		if p == "" {
+			return "/"
+		}
+		return p
+	}
+	_, in, _ := strings.Cut(rest, "/")
+	if strings.HasPrefix(p, "http") {
+		if s, err := url.PathUnescape(in); err == nil {
+			in = s
+		}
+	}
+	srv, _ := q.a.serverByID(id)
+	if strings.Trim(in, "/") == strings.Trim(srv.Path, "/") {
+		return server
+	}
+	return server + "/" + path.Base(in)
 }
 
 // localPlace is the disk a path of this PC is on: a drive or network share
