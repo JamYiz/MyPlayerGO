@@ -1,3 +1,7 @@
+// Written after the source of OpenList v4.2.10, drivers/aliyundrive_open, and
+// of its token service, https://github.com/OpenListTeam/OpenList-APIPages.
+// https://github.com/OpenListTeam/OpenList, GNU AGPL v3.0: LICENSE in this folder.
+
 package clouddrive
 
 import (

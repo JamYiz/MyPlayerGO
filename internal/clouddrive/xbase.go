@@ -1,3 +1,7 @@
+// Written after the source of OpenList v4.2.10, drivers/thunder and
+// drivers/pikpak: the signature and the second token follow them.
+// https://github.com/OpenListTeam/OpenList, GNU AGPL v3.0: LICENSE in this folder.
+
 package clouddrive
 
 import (

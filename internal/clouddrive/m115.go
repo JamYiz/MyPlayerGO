@@ -1,7 +1,33 @@
 package clouddrive
 
 // The cipher 115's programs speak with its download service. After
-// github.com/SheltonZhu/115driver, pkg/crypto/m115:
+// github.com/SheltonZhu/115driver v1.3.5, pkg/crypto/m115. Its LICENSE:
+//
+// **SPECIAL NOTICE - POLICY STATEMENT**
+//
+// While this software is licensed under MIT License (see below), I, SheltonZhu,
+// the copyright holder, explicitly oppose and refuse use of this software by:
+//
+// - **AlistGo organization** (the official Alist maintainers)
+// - **Any entity controlled by or controlling AlistGo**
+//
+// **Reason:** Alist's commercialization plans include collecting user hardware data (CPU, GPU,
+// memory, storage) without transparent consent. This practice violates user privacy and
+// principles of open-source software. See: https://github.com/AlistGo/alist/issues/9142
+//
+// I understand that under the MIT License below, I cannot legally prevent the use of this
+// software. However, this notice serves as my explicit opposition to AlistGo's use of my work.
+//
+// **I strongly advise against using 115driver in the official Alist maintained by AlistGo.**
+//
+// **Note: This opposition does NOT apply to:**
+// - Community-maintained forks (e.g., OpenList)
+// - Other commercial users and organizations
+// - Any entity that respects user privacy and open-source principles
+//
+// ---
+//
+// MIT License
 //
 // Copyright (c) 2022-2024 SheltonZhu
 //

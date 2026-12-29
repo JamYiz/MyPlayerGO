@@ -1,3 +1,8 @@
+// Written after the source of OpenList v4.2.10, drivers/115, and of the library
+// that uses, https://github.com/SheltonZhu/115driver (MIT: m115.go has its
+// LICENSE).
+// https://github.com/OpenListTeam/OpenList, GNU AGPL v3.0: LICENSE in this folder.
+
 package clouddrive
 
 import (

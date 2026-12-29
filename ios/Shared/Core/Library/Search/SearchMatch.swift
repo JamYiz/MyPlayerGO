@@ -6,6 +6,7 @@ import Foundation
 // season and episode, and each term has to match some field: as a part of
 // it, as pinyin (in full or by initials, "xjcy" for 星际穿越), or, for Latin
 // words, with a typo or two. Text is kept in UTF-16, as there.
+// The tables in cjk.txt are made from Unicode's Unihan database (Unicode License v3).
 
 typealias Units16 = [UInt16]
 

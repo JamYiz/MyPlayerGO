@@ -6,6 +6,10 @@
 // nowhere (drives.NewHost), here as there. A Set answers what is asked of
 // those addresses, inside the process: folders and files are looked up at the
 // drive itself, with the sign-in kept in the app's data.
+//
+// The drives were written after the source of OpenList, a fork of AList; each
+// file names what it follows. This package is therefore under the GNU AGPL
+// v3.0 (LICENSE in this folder), m115.go after 115driver under the MIT License.
 package clouddrive
 
 import (
