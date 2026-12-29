@@ -305,7 +305,7 @@ func (a *AppAPI) serveHostSub(w http.ResponseWriter, r *http.Request) {
 	}
 	defer b.Close()
 	w.Header().Set("Content-Type", "application/octet-stream")
-	_, _ = io.Copy(w, io.LimitReader(b, 64<<20))
+	_, _ = io.Copy(w, io.LimitReader(b, vfs.ServerSubMax))
 }
 
 // localSideSubs are the subtitles next to a film on this device.
