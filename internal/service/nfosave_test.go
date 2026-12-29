@@ -30,6 +30,7 @@ type nfoShare struct {
 	root   string
 	srv    store.MountServer
 	refuse atomic.Int32 // the answer to every change, 0: none
+	only   atomic.Value // string: only to paths with this in them
 	tries  atomic.Int32 // files sent
 	atOnce atomic.Int32
 	most   atomic.Int32
@@ -49,7 +50,8 @@ func newNfoShare(t *testing.T, id string) *nfoShare {
 					s.most.Store(n)
 				}
 			}
-			if code := s.refuse.Load(); code != 0 {
+			only, _ := s.only.Load().(string)
+			if code := s.refuse.Load(); code != 0 && strings.Contains(r.URL.Path, only) {
 				_, _ = io.Copy(io.Discard, r.Body)
 				w.WriteHeader(int(code))
 				return
@@ -200,7 +202,7 @@ func TestNfoQueue(t *testing.T) {
 		until(t, "the NFO to come back", func() bool { b, _ := os.ReadFile(at); return strings.Contains(string(b), "自己写的") })
 		ms.nfo.idle(t)
 
-		// A share that takes nothing is asked once, and named.
+		// A share that takes nothing is asked a few times, and named.
 		nas.refuse.Store(403)
 		nas.tries.Store(0)
 		for i := range 4 {
@@ -209,7 +211,7 @@ func TestNfoQueue(t *testing.T) {
 			ms.nfoMatched(k)
 		}
 		ms.nfo.idle(t)
-		if st := a.NfoStatus(); !slices.Equal(st.Refused, []string{"NAS nas"}) || nas.tries.Load() > 2 || ms.nfo.left() != 4 {
+		if st := a.NfoStatus(); !slices.Equal(st.Refused, []string{"NAS nas"}) || nas.tries.Load() > 2*nfoFolders || ms.nfo.left() != 4 {
 			t.Errorf("refused: %+v, %d sent, %d left", st, nas.tries.Load(), ms.nfo.left())
 		}
 		time.Sleep(20 * time.Millisecond)
@@ -313,6 +315,81 @@ func TestNfoQueueAway(t *testing.T) {
 		until(t, "the server's return", func() bool { return nas.nfos() == 8 })
 		ms.nfo.idle(t)
 	})
+}
+
+// Files that always fail don't keep the others from their turn.
+func TestNfoQueueSomeAlwaysFail(t *testing.T) {
+	nfoSpeed(t)
+	nas := newNfoShare(t, "nas")
+	pc := newTestPC(t, "Alice", 1)
+	pc.run(func(a *AppAPI) {
+		_ = a.store.Update(func(s *store.State) { s.Servers = []store.MountServer{nas.srv} })
+		ms := a.meta()
+		for i := range 8 {
+			name := fmt.Sprintf("b%d/Inception (2010).mkv", i)
+			if i < nfoStrikes {
+				name = "a-bad" + name
+			}
+			_ = ms.store.Put(nas.film(t, name), inception(i+1))
+		}
+		nas.only.Store("a-bad")
+		nas.refuse.Store(502)
+		saveNfo(t, a, true)
+		until(t, "the good ones", func() bool { return nas.nfos() == 8-nfoStrikes })
+		nas.refuse.Store(0)
+		until(t, "the others", func() bool { return nas.nfos() == 8 })
+		ms.nfo.idle(t)
+	})
+}
+
+// A folder that can't be written to is skipped and named; the rest of its
+// share isn't.
+func TestNfoQueueLockedFolder(t *testing.T) {
+	nfoSpeed(t)
+	nas := newNfoShare(t, "nas")
+	pc := newTestPC(t, "Alice", 1)
+	pc.run(func(a *AppAPI) {
+		_ = a.store.Update(func(s *store.State) { s.Servers = []store.MountServer{nas.srv} })
+		ms := a.meta()
+		for i, name := range []string{"a 锁/Inception (2010).mkv", "a 锁/Inception.2010.1080p.mkv", "b/Inception (2010).mkv", "c/Inception (2010).mkv", "d/Inception (2010).mkv", "e/Inception (2010).mkv"} {
+			_ = ms.store.Put(nas.film(t, name), inception(i+1))
+		}
+		nas.only.Store("a 锁")
+		nas.refuse.Store(403)
+		saveNfo(t, a, true)
+		ms.nfo.idle(t)
+		if st := a.NfoStatus(); nas.nfos() != 4 || !slices.Equal(st.Refused, []string{"NAS nas/a 锁"}) || ms.nfo.left() != 2 || st.Running {
+			t.Errorf("%d NFOs, %+v, %d left", nas.nfos(), st, ms.nfo.left())
+		}
+		if n := nas.tries.Load(); n > 4+2 {
+			t.Errorf("%d files sent", n)
+		}
+		// Off and on again, it is tried once more.
+		nas.refuse.Store(0)
+		saveNfo(t, a, false)
+		saveNfo(t, a, true)
+		ms.nfo.idle(t)
+		if st := a.NfoStatus(); nas.nfos() != 6 || len(st.Refused) != 0 {
+			t.Errorf("open again: %d NFOs, %+v", nas.nfos(), st)
+		}
+	})
+}
+
+func TestNfoFolderNames(t *testing.T) {
+	a := newTestAPI(t)
+	_ = a.store.Update(func(s *store.State) {
+		s.Servers = []store.MountServer{{ID: "smb", Name: "NAS", Protocol: "SMB", Host: "nas", Path: "films"}, {ID: "all", Name: "All", Protocol: "SMB", Host: "nas"}}
+	})
+	q := &nfoQueue{a: a}
+	for key, want := range map[string]string{
+		"smb|smb://nas/films/a.mkv": "NAS", "smb|smb://nas/films/x/问 #1/a.mkv": "NAS/问 #1", "all|smb://nas/films/a.mkv": "All/films",
+		"local|/home/x/a.mkv": "/home/x", "local|/a.mkv": "/", `local|D:\m\a.mkv`: `D:\m`,
+	} {
+		_, server := q.placeOf(key)
+		if got := q.folderName(folderOf(key), server); got != want {
+			t.Errorf("%s: %q, want %q", key, got, want)
+		}
+	}
 }
 
 func TestNfoTakes(t *testing.T) {

@@ -103,6 +103,17 @@ func TestHandoffRearmsForNextTitle(t *testing.T) {
 	}
 }
 
+// Once the player is closed nothing plays any more, whoever asks.
+func TestStopEndsPlayback(t *testing.T) {
+	c := &Controller{}
+	c.cmd = &exec.Cmd{}
+	c.snap.Running, c.snap.Playing, c.snap.Path = true, true, "a.mkv"
+	c.Stop()
+	if s := c.Snapshot(); s.Running {
+		t.Errorf("still running: %+v", s)
+	}
+}
+
 // The player closed while a handover was armed: the disc doesn't open again.
 func TestHandoffDroppedOnStop(t *testing.T) {
 	got := make(chan string, 1)
