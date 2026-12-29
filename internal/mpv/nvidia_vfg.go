@@ -192,12 +192,12 @@ func nvidiaInterpRate(want, w, h int, fps, displayFps float64, dovi bool) int {
 
 // evenRate is nvidiaInterpRate to the display's rate: the most frames that go
 // evenly into it, so that each stays as long as the next; where none does, the
-// most that fit. Up to about 150 a second, which is as much as 4x of the
-// quicker films asks.
+// most that fit. Up to 5 times, the most that was tried on a real card without
+// a frame dropped at an even pace, and about 150 a second.
 func evenRate(small bool, fps, displayFps float64) int {
 	most := 2
 	if small {
-		most = 8
+		most = 5
 	}
 	if fps <= 0 || displayFps <= 0 {
 		return 2
