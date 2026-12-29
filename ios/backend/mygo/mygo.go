@@ -360,6 +360,15 @@ type ScreenModule struct{}
 
 func (ScreenModule) CursorScreenPoint() Point { return Point{} }
 
+// Display is a screen of a computer.
+type Display struct {
+	WorkArea    Rectangle
+	ScaleFactor float64
+}
+
+// DisplayMatching: there are no windows to be on one.
+func (ScreenModule) DisplayMatching(Rectangle) Display { return Display{} }
+
 var Screen ScreenModule
 
 func (*Page) Eval(string) (any, error) { return nil, errNone }

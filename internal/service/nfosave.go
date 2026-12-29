@@ -149,7 +149,7 @@ func (q *nfoQueue) start() {
 	q.sync()
 }
 
-func (q *nfoQueue) on() bool { return q.a.store.Snapshot().Settings.SaveNfo }
+func (q *nfoQueue) on() bool { return q.a.store.Snapshot().Settings.SaveNfo && !nfoNever }
 
 // nfoSync follows the switch, wherever it was changed.
 func (a *AppAPI) nfoSync() {

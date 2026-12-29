@@ -124,6 +124,8 @@ var zhTW = map[string]string{
 	"drive.name.tianyi":             "天翼雲盤",
 	"drive.name.guangyapan":         "光鴨雲盤",
 	"drive.name.uc":                 "UC 網盤",
+	"drive.name.thunder":            "迅雷雲盤",
+	"drive.name.pikpak":             "PikPak",
 	"drive.review.title":            "驗證登入",
 	"drive.err.review":              "驗證沒有完成，請重新登入",
 	"drive.err.reviewAgain":         "網盤仍要求驗證，請稍後再試",
