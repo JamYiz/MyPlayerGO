@@ -523,9 +523,13 @@ var reDiscInside = regexp.MustCompile(`(?i)^(?:bdmv|certificate|aacs|video_ts|au
 // other, and Put looks once more before it adds a name.
 const besideTTL = time.Minute
 
+// besideFillTTL is how old one may be that doesn't have the film, when many
+// follow each other: a folder's films may all have been moved away.
+const besideFillTTL = 2 * time.Second
+
 // place finds key's folder; ok is false when nothing is written there: the
 // inside of a disc, extras, a film that is gone, a folder that only reads.
-func (sc *Scraper) place(key string) (p besidePlace, ok bool, err error) {
+func (sc *Scraper) place(key string, op BesideOp) (p besidePlace, ok bool, err error) {
 	_, at, _ := strings.Cut(key, "|")
 	last, dirs := splitPath(at)
 	if sc.Locate == nil || slices.ContainsFunc(append([]string{last}, dirs...), reDiscInside.MatchString) {
@@ -541,6 +545,17 @@ func (sc *Scraper) place(key string) (p besidePlace, ok bool, err error) {
 		return p, false, err
 	}
 	p.n = indexNames(es)
+	if _, there := p.n[normName(file)]; file != "" && !there {
+		// Listed before the film came (an episode that was just downloaded)?
+		since = sc.now()
+		if op == BesideFill {
+			since = since.Add(-besideFillTTL)
+		}
+		if es, err = sc.list(dir, since); err != nil {
+			return p, false, err
+		}
+		p.n = indexNames(es)
+	}
 	if e, there := p.n[normName(file)]; file != "" && !there {
 		return p, false, nil
 	} else if there && e.Dir {
@@ -757,8 +772,8 @@ func (sc *Scraper) addPictures(u besideUnit, k ownMark, pics map[string]besidePi
 	for _, kind := range kinds {
 		pic := pics[kind]
 		name := artFile(u.base, kind, pic.ext)
-		if err := sc.putBeside(u, name, pic.data, false); errors.Is(err, fs.ErrExist) {
-			continue
+		if err := sc.putBeside(u, name, pic.data, false); errors.Is(err, fs.ErrExist) || errors.Is(err, fs.ErrInvalid) {
+			continue // (invalid: too long, though the NFO's name just fits)
 		} else if err != nil {
 			return err
 		}
@@ -812,7 +827,7 @@ func (sc *Scraper) WriteBeside(key string, op BesideOp) error {
 		}
 		op = BesideDrop // what is there is of the match before
 	}
-	p, ok, err := sc.place(key)
+	p, ok, err := sc.place(key, op)
 	if err != nil || !ok {
 		return err
 	}

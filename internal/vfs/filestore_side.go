@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"syscall"
@@ -24,8 +25,18 @@ import (
 
 // Put writes the file name in the folder. With replace it takes the place of
 // one that is there; without, one that is there stays (fs.ErrExist). The
-// folder is never made: a film's folder that is gone stays gone.
+// folder is never made: a film's folder that is gone stays gone. A name that
+// can't be used there is fs.ErrInvalid.
 func (f SideFolder) Put(name string, data []byte, replace bool) error {
+	err := f.put(name, data, replace)
+	var ue *UserError
+	if isBadName(err) || errors.As(err, &ue) && ue.badName {
+		return fmt.Errorf("%q: %w", name, fs.ErrInvalid)
+	}
+	return err
+}
+
+func (f SideFolder) put(name string, data []byte, replace bool) error {
 	if err := f.checkName(name); err != nil {
 		return err
 	}
@@ -139,6 +150,7 @@ func (f SideFolder) davURL(name string) string {
 // checkName refuses names that aren't one, and on SMB and Windows those the
 // file system can't hold (fs.ErrInvalid): a server shows such a file under a
 // name it made up, and one named after that would belong to nothing.
+// Samba's are short ones: "_RA56N~2.MKV".
 func (f SideFolder) checkName(name string) error {
 	bad := name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`)
 	if f.kind == "smb" || f.kind == "local" && runtime.GOOS == "windows" {
@@ -146,12 +158,18 @@ func (f SideFolder) checkName(name string) error {
 			// Samba and macOS put what is forbidden at U+F001…U+F0FF.
 			return r < 0x20 || strings.ContainsRune(`<>:"|?*`, r) || r >= 0xF001 && r <= 0xF0FF
 		})
+		bad = bad || f.kind == "smb" && reMangled.MatchString(name)
 	}
+	// SFTP and FTP servers don't say that a name is too long.
+	bad = bad || f.kind == "rfs" && len(name) > 255
 	if bad {
 		return fmt.Errorf("%q: %w", name, fs.ErrInvalid)
 	}
 	return nil
 }
+
+// reMangled is the start of a name made after one of Samba's short ones.
+var reMangled = regexp.MustCompile(`^(?:[0-9A-Z_]{6}~[0-9A-Z]|[0-9A-Z_]{5}~[0-9A-Z]{2})[.-]`)
 
 // sideTempName is the temp file of name, always the same on one computer:
 // what a lost connection left behind is written over the next time. It is

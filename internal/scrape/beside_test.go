@@ -417,6 +417,25 @@ func TestBesideStaleListing(t *testing.T) {
 	}
 }
 
+// A film that came since its folder was listed gets its files all the same.
+func TestBesideNewFilm(t *testing.T) {
+	disk := newMem(lala)
+	f := newFake(t, keyV3)
+	sc := onDisk(t, f, disk)
+	auto(t, sc, lalaKey)
+	write(t, sc, BesideWrite, lalaKey)
+	const film = "La.La.Land.2016.1080p"
+	dir := path.Dir(lala)
+	key := strings.TrimSuffix(lalaKey, path.Base(lala)) + film + ".mkv"
+	disk.files[path.Join(dir, film+".mkv")] = "v"
+	m, _ := sc.store.Get(lalaKey)
+	put(t, sc, key, m)
+	write(t, sc, BesideWrite, key)
+	if disk.files[path.Join(dir, film+".nfo")] == "" {
+		t.Errorf("nothing written for it:\n%s", disk.added(nil))
+	}
+}
+
 // A computer whose sources know nothing of a film keeps what another one
 // wrote.
 func TestBesideNothingFound(t *testing.T) {

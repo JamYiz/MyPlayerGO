@@ -14,6 +14,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/hirochachacha/go-smb2"
+
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/rfstest"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/store"
 )
@@ -103,19 +105,45 @@ func TestSideFolderPut(t *testing.T) {
 // is written; other servers take them.
 func TestSideFolderNames(t *testing.T) {
 	smb := SideFolder{kind: "smb", srv: store.MountServer{Protocol: "SMB", Host: "127.0.0.1", Port: 1}, path: "s/d"}
-	for _, bad := range []string{"What? Film.nfo", "A: B.nfo", `"x".nfo`, "a|b.nfo", "a*.nfo", "a<b>.nfo", "a\x01.nfo", "a.nfo ", "a.", "What\uf025 Film.nfo"} {
+	for _, bad := range []string{"What? Film.nfo", "A: B.nfo", `"x".nfo`, "a|b.nfo", "a*.nfo", "a<b>.nfo", "a\x01.nfo", "a.nfo ", "a.", "What\uf025 Film.nfo", "_RA56N~2.nfo", "_RA56N~2-poster.jpg", "FILM1~A7.nfo"} {
 		if err := smb.Put(bad, nil, true); !errors.Is(err, fs.ErrInvalid) {
 			t.Errorf("%q: %v", bad, err)
 		}
 		if err := (SideFolder{kind: "rfs"}).checkName(bad); err != nil {
 			t.Errorf("%q elsewhere: %v", bad, err)
 		}
-		if err := (SideFolder{kind: "local"}).checkName(bad); (err != nil) != (runtime.GOOS == "windows") {
+		if err := (SideFolder{kind: "local"}).checkName(bad); (err != nil) != (runtime.GOOS == "windows" && !strings.Contains(bad, "~")) {
 			t.Errorf("%q on this PC: %v", bad, err)
 		}
 	}
-	if err := smb.checkName("片名 & #1 100% [x].nfo"); err != nil {
+	for _, good := range []string{"片名 & #1 100% [x].nfo", "Movie~2.nfo", "A~1.nfo", "Episode 1~2.nfo"} {
+		if err := smb.checkName(good); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// A name that is too long says so, however the server words it.
+func TestSideFolderLongNames(t *testing.T) {
+	long := strings.Repeat("长", 90) + ".nfo"
+	if err := (SideFolder{kind: "rfs"}).checkName(long); !errors.Is(err, fs.ErrInvalid) {
 		t.Error(err)
+	}
+	if runtime.GOOS == "linux" {
+		dir := t.TempDir()
+		if err := (SideFolder{kind: "local", path: dir}).Put(long, []byte("x"), false); !errors.Is(err, fs.ErrInvalid) {
+			t.Errorf("on this PC: %v", err)
+		}
+		if es, _ := os.ReadDir(dir); len(es) != 0 {
+			t.Errorf("left behind: %v", es)
+		}
+	}
+	for _, code := range []uint32{statusObjectNameInvalid, statusNameTooLong} {
+		err := writeErr(store.MountServer{Protocol: "SMB", Host: "nas"}, &smb2.ResponseError{Code: code})
+		var ue *UserError
+		if !errors.As(err, &ue) || !ue.badName || WriteRefused(err) || IsNotFound(err) {
+			t.Errorf("%x: %+v", code, err)
+		}
 	}
 }
 
