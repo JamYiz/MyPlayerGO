@@ -63,6 +63,7 @@ const (
 	nfoStrikes = 3 // failures in a row that count as a server that is away
 	nfoFolders = 3 // folders in a row that refuse and count as all of a place
 	nfoNamed   = 3 // folders the settings page names at most
+	nfoAgain   = 5 // more tries for one that fails while others don't
 )
 
 // Shorter in tests.
@@ -97,6 +98,7 @@ type nfoQueue struct {
 	waits   map[string]bool     // the same keys
 	writing map[string]string   // by server: the key being written
 	failed  map[string][]string // by server: those that failed since the last that didn't
+	again   map[string]int      // how often one was put off since it failed among others
 	busy    map[string]bool     // servers with a worker
 	refused map[string]string   // places that can't be written to, and their names
 	locked  map[string]string   // folders that can't, and theirs
@@ -110,7 +112,7 @@ type nfoQueue struct {
 
 func (a *AppAPI) newNfoQueue(sc *scrape.Scraper) *nfoQueue {
 	q := &nfoQueue{a: a, sc: sc, path: filepath.Join(a.store.DataDir, "meta", "beside.json"), off: a.isInstance() || a.store.ReadOnly, plays: a.playsFrom,
-		order: map[string][]string{}, waits: map[string]bool{}, writing: map[string]string{}, failed: map[string][]string{}, busy: map[string]bool{}, refused: map[string]string{},
+		order: map[string][]string{}, waits: map[string]bool{}, writing: map[string]string{}, failed: map[string][]string{}, again: map[string]int{}, busy: map[string]bool{}, refused: map[string]string{},
 		locked: map[string]string{}, inRow: map[string]int{}, took: map[string]int{}}
 	if q.off {
 		return q
@@ -169,6 +171,7 @@ func (q *nfoQueue) sync() {
 	clear(q.order)
 	clear(q.waits)
 	clear(q.failed)
+	clear(q.again)
 	clear(q.refused)
 	clear(q.locked)
 	clear(q.inRow)
@@ -317,6 +320,7 @@ func (q *nfoQueue) work(id string) {
 		}
 		q.mu.Lock()
 		if len(q.order[id]) == 0 {
+			q.laterLocked(id)
 			delete(q.order, id)
 			q.busy[id] = false
 			q.tellLocked()
@@ -369,7 +373,8 @@ func (q *nfoQueue) work(id string) {
 		case refused:
 			// It stays in the file: the next start tries it once more.
 		case err != nil:
-			// So does this one, unless the server is only away.
+			// So does this one, unless the server is only away or it goes
+			// through later.
 			q.failed[id] = append(q.failed[id], key)
 			if strikes++; strikes >= nfoStrikes {
 				strikes = 0
@@ -377,8 +382,9 @@ func (q *nfoQueue) work(id string) {
 			}
 		default:
 			strikes = 0
-			delete(q.failed, id)
+			delete(q.again, key)
 			delete(q.st.Queue, key)
+			q.laterLocked(id)
 			if op == scrape.BesideFill {
 				q.fills--
 			}
@@ -398,6 +404,28 @@ func (q *nfoQueue) awayLocked(id string) {
 	waiting := append(q.order[id], q.failed[id]...)
 	q.order[id] = nil
 	delete(q.failed, id)
+	q.putOffLocked(waiting)
+}
+
+// laterLocked gives those that failed another turn while the server is there:
+// they were in a bad moment, or always fail. After a few tries they wait for
+// the next start.
+func (q *nfoQueue) laterLocked(id string) {
+	var later []string
+	for _, k := range q.failed[id] {
+		if q.again[k]++; q.again[k] <= nfoAgain {
+			later = append(later, k)
+		}
+	}
+	delete(q.failed, id)
+	q.putOffLocked(later)
+}
+
+// putOffLocked lines keys up again after a while.
+func (q *nfoQueue) putOffLocked(waiting []string) {
+	if len(waiting) == 0 {
+		return
+	}
 	for _, k := range waiting {
 		delete(q.waits, k)
 	}

@@ -342,6 +342,44 @@ func TestNfoQueueSomeAlwaysFail(t *testing.T) {
 	})
 }
 
+// One that fails while the others are written gets its turn again, but not
+// for ever.
+func TestNfoQueueOneFails(t *testing.T) {
+	nfoSpeed(t)
+	nas := newNfoShare(t, "nas")
+	pc := newTestPC(t, "Alice", 1)
+	pc.run(func(a *AppAPI) {
+		_ = a.store.Update(func(s *store.State) { s.Servers = []store.MountServer{nas.srv} })
+		ms := a.meta()
+		for i, name := range []string{"a-bad", "b", "c"} {
+			_ = ms.store.Put(nas.film(t, name+"/Inception (2010).mkv"), inception(i+1))
+		}
+		nas.only.Store("a-bad")
+		nas.refuse.Store(502)
+		saveNfo(t, a, true)
+		until(t, "the good ones", func() bool { return nas.nfos() == 2 })
+		nas.refuse.Store(0)
+		until(t, "the bad one", func() bool { return nas.nfos() == 3 })
+		ms.nfo.idle(t)
+		if n := ms.nfo.left(); n != 0 {
+			t.Errorf("%d left", n)
+		}
+		// Alone, with no other to come after it: a few tries, then no more.
+		nas.refuse.Store(502)
+		key := nas.film(t, "a-bad2/Inception (2010).mkv")
+		_ = ms.store.Put(key, inception(9))
+		ms.nfo.add(key, scrape.BesideWrite)
+		until(t, "its tries", func() bool {
+			ms.nfo.mu.Lock()
+			defer ms.nfo.mu.Unlock()
+			return ms.nfo.again[key] > nfoAgain && !ms.nfo.busy["nas"]
+		})
+		if n := ms.nfo.left(); n != 1 {
+			t.Errorf("%d kept for the next start", n)
+		}
+	})
+}
+
 // A folder that can't be written to is skipped and named; the rest of its
 // share isn't.
 func TestNfoQueueLockedFolder(t *testing.T) {
