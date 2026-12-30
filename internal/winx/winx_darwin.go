@@ -792,3 +792,6 @@ func ObserveFullScreen(parent uintptr, cb func(phase string)) func() {
 		})
 	}
 }
+
+// SetComposed is for Windows, whose desktop has a Dolby Vision mode.
+func (v *VideoHost) SetComposed(bool) {}

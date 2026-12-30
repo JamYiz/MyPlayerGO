@@ -1136,6 +1136,8 @@ export interface SoftwareSettings {
   screenshotButton: boolean;
   /** No HDR format mark when an HDR film starts. */
   hideHdrSplash?: boolean;
+  /** A display in the desktop's Dolby Vision mode stays in it while HDR plays (Windows). */
+  keepDolbyVision?: boolean;
   /** No 观影票根 offered when a finished film's player closes. */
   ticketPromptOff?: boolean;
   /** 跳过片头/片尾 (episodes): skip without asking; the outro's button

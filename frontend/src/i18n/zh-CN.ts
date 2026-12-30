@@ -2099,6 +2099,8 @@ export const zhCN = {
       rememberSpeedDesc: '下一部影片沿用上次的速度，音乐和直播除外',
       hdrSplashLabel: '显示 HDR 格式标牌',
       hdrSplashDesc: 'HDR 影片开始时在右上角显示杜比视界、HDR10+ 等标志；SDR 输出时不显示',
+      keepDolbyLabel: '保持杜比视界输出',
+      keepDolbyDesc: '显示器处于杜比视界模式时，播放 HDR 影片不切回 HDR10',
       multiInstanceLabel: '允许同时打开多个播放器',
       multiInstanceDesc: '正在播放时再从媒体库打开一个文件，会新开一个播放器窗口，原来的继续播放。额外打开的播放器不记录播放进度',
       hideChromeLabel: '全屏时隐藏播放器界面',

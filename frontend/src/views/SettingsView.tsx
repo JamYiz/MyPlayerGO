@@ -2379,6 +2379,14 @@ export const SettingsView: React.FC = () => {
                   control={<Switch checked={!settings.hideHdrSplash} onChange={(on) => updateSettings({ hideHdrSplash: !on })} ariaLabel={tr('settings.playback.hdrSplashLabel')} />}
                 />
               )}
+              {!notWindows() && (
+                <SettingRow
+                  icon="monitor"
+                  label={tr('settings.playback.keepDolbyLabel')}
+                  description={tr('settings.playback.keepDolbyDesc')}
+                  control={<Switch checked={Boolean(settings.keepDolbyVision)} onChange={(keepDolbyVision) => updateSettings({ keepDolbyVision })} ariaLabel={tr('settings.playback.keepDolbyLabel')} />}
+                />
+              )}
               <SettingRow
                 icon="ticket"
                 label={tr('ticket.settingLabel')}

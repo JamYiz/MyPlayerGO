@@ -70,7 +70,7 @@ var settingScopes = map[string]Scope{
 	"fileAssociation": ScopeMachine, "standaloneOnOpen": ScopeMachine, "hwdecMode": ScopeMachine,
 	"cacheSizeMb": ScopeMachine, "prefetchThreads": ScopeMachine, "fallbackFont": ScopeMachine, "javaHomePath": ScopeMachine,
 	"screenshotFolder": ScopeMachine, "screenshotFormat": ScopeMachine, "closeToTray": ScopeMachine, "multiInstance": ScopeMachine, "tmdbKey": ScopeMachine,
-	"assrtKey": ScopeMachine, "openSubKey": ScopeMachine, "playerVolume": ScopeMachine, "audioDevice": ScopeMachine, "audioDeviceName": ScopeMachine, "audioPassthrough": ScopeMachine, "audioExclusive": ScopeMachine, "audioChannels": ScopeMachine, "rememberSpeed": ScopeMachine, "playerSpeed": ScopeMachine,
+	"assrtKey": ScopeMachine, "openSubKey": ScopeMachine, "playerVolume": ScopeMachine, "audioDevice": ScopeMachine, "audioDeviceName": ScopeMachine, "audioPassthrough": ScopeMachine, "keepDolbyVision": ScopeMachine, "audioExclusive": ScopeMachine, "audioChannels": ScopeMachine, "rememberSpeed": ScopeMachine, "playerSpeed": ScopeMachine,
 	"tmdbApiUrl": ScopeMachine, "tmdbImageUrl": ScopeMachine, "bangumiApiUrl": ScopeMachine, "bangumiImageUrl": ScopeMachine, // this PC's network
 	"proxyMode": ScopeMachine, "proxyUrl": ScopeMachine,
 	"danmakuServer":  ScopeMachine, // its address holds a token

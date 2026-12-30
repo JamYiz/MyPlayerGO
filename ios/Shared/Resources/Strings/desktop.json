@@ -1917,6 +1917,8 @@
 "settings.playback.rememberSpeedDesc":["下一部影片沿用上次的速度，音乐和直播除外","Play the next films at the last speed, not music or live TV","下一部影片沿用上次的速度，音樂和直播除外"],
 "settings.playback.hdrSplashLabel":["显示 HDR 格式标牌","Show HDR Format Badge","顯示 HDR 格式標誌"],
 "settings.playback.hdrSplashDesc":["HDR 影片开始时在右上角显示杜比视界、HDR10+ 等标志；SDR 输出时不显示","Briefly displays Dolby Vision, HDR10+, etc. when HDR playback starts (hidden on SDR output)","HDR 影片開始時在右上角顯示杜比視界、HDR10+ 等標誌；SDR 輸出時不顯示"],
+"settings.playback.keepDolbyLabel":["保持杜比视界输出","Keep Dolby Vision Output","保持杜比視界輸出"],
+"settings.playback.keepDolbyDesc":["显示器处于杜比视界模式时，播放 HDR 影片不切回 HDR10","A display in Dolby Vision mode is not switched to HDR10 for HDR films","顯示器處於杜比視界模式時，播放 HDR 影片不切回 HDR10"],
 "settings.playback.multiInstanceLabel":["允许同时打开多个播放器","Allow Multiple Players","允許同時開啟多個播放器"],
 "settings.playback.multiInstanceDesc":["正在播放时再从媒体库打开一个文件，会新开一个播放器窗口，原来的继续播放。额外打开的播放器不记录播放进度","Opening another file from the library while one plays opens a new player window and keeps the first one playing. Extra players do not remember progress","播放時再從媒體庫開啟另一個檔案，會開新的播放器視窗，原本的繼續播放。額外開啟的播放器不記錄播放進度"],
 "settings.playback.hideChromeLabel":["全屏时隐藏播放器界面","Hide Player Controls in Full Screen","全螢幕時隱藏播放器介面"],

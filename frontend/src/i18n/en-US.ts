@@ -2100,6 +2100,8 @@ export const enUS = {
       rememberSpeedDesc: 'Play the next films at the last speed, not music or live TV',
       hdrSplashLabel: 'Show HDR Format Badge',
       hdrSplashDesc: 'Briefly displays Dolby Vision, HDR10+, etc. when HDR playback starts (hidden on SDR output)',
+      keepDolbyLabel: 'Keep Dolby Vision Output',
+      keepDolbyDesc: 'A display in Dolby Vision mode is not switched to HDR10 for HDR films',
       multiInstanceLabel: 'Allow Multiple Players',
       multiInstanceDesc: 'Opening another file from the library while one plays opens a new player window and keeps the first one playing. Extra players do not remember progress',
       hideChromeLabel: 'Hide Player Controls in Full Screen',

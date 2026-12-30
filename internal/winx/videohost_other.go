@@ -42,3 +42,6 @@ func (v *VideoHost) Destroy() {}
 
 // ObserveFullScreen is a no-op on non-macOS platforms.
 func ObserveFullScreen(parent uintptr, cb func(phase string)) func() { return func() {} }
+
+// SetComposed is for Windows, whose desktop has a Dolby Vision mode.
+func (v *VideoHost) SetComposed(bool) {}
