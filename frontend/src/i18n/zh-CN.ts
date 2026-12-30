@@ -472,6 +472,7 @@ export const zhCN = {
       reqRate: '请求频率',
       reqParallel: '同时请求',
       rescan: '检查新影片',
+      autoIs: '自动（{v}）',
       perSec: '每秒 {n} 次',
       perTwoSec: '每 2 秒 1 次',
       noLimit: '不限制',

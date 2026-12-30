@@ -79,12 +79,13 @@ const AccessLimits: React.FC<{ draft: MountServer; drive: string | null; patch: 
   // A cloud drive locks out who asks too often.
   const quick = drive ? {} : { '5m': t('servers.editor.rescan5m'), '15m': t('servers.editor.rescan15m') };
   const rescans = { start: t('servers.editor.rescanStart'), ...quick, '30m': t('servers.editor.rescan30m'), '1h': t('servers.editor.rescan1h'), '6h': t('servers.editor.rescan6h'), '12h': t('servers.editor.rescan12h'), '24h': t('servers.editor.rescan24h'), '7d': t('servers.editor.rescan7d'), manual: t('servers.editor.rescanManual') };
-  // What isn't set is shown as what it comes to, and picking that sets nothing.
+  const auto = (v: string) => t('servers.editor.autoIs', { v });
+  // What isn't set comes to these: they are listed once, as the default.
   const usual = { rate: slow ? 2 : drive ? 5 : -1, many: drive ? 2 : -1, rescan: drive ? '12h' : 'start' };
-  const pick = (label: string, value: string, onChange: (v: string) => void, options: { value: string; label: string }[]) => (
+  const pick = (label: string, usually: string, value: string, onChange: (v: string) => void, options: { value: string; label: string }[]) => (
     <label className="block min-w-0">
       <span className="field-label">{label}</span>
-      <Select field ariaLabel={label} value={value} onChange={onChange} options={options} />
+      <Select field ariaLabel={label} value={value} onChange={onChange} options={[...options.filter((o) => o.value === usually), ...options.filter((o) => o.value !== usually)]} />
     </label>
   );
   return (
@@ -93,9 +94,9 @@ const AccessLimits: React.FC<{ draft: MountServer; drive: string | null; patch: 
         {t('servers.editor.sectionLimits')}
       </span>
       <div className="grid grid-cols-3 gap-2.5">
-        {pick(t('servers.editor.rescan'), draft.rescan || usual.rescan, (v) => patch({ rescan: (v === usual.rescan ? '' : v) as MountServer['rescan'] }), Object.entries(rescans).map(([value, label]) => ({ value, label })))}
-        {pick(t('servers.editor.reqRate'), String(draft.reqRate || usual.rate), (v) => patch({ reqRate: Number(v) === usual.rate ? 0 : Number(v) }), (slow ? [2, 1, 0.5] : [-1, 5, 2, 1, 0.5]).map((n) => ({ value: String(n), label: rate(n) })))}
-        {pick(t('servers.editor.reqParallel'), String(draft.reqParallel || usual.many), (v) => patch({ reqParallel: Number(v) === usual.many ? 0 : Number(v) }), [-1, 4, 2, 1].map((n) => ({ value: String(n), label: many(n) })))}
+        {pick(t('servers.editor.rescan'), usual.rescan, draft.rescan || usual.rescan, (v) => patch({ rescan: (v === usual.rescan ? '' : v) as MountServer['rescan'] }), Object.entries(rescans).map(([value, label]) => ({ value, label: value === usual.rescan ? auto(label) : label })))}
+        {pick(t('servers.editor.reqRate'), String(usual.rate), String(draft.reqRate || usual.rate), (v) => patch({ reqRate: Number(v) === usual.rate ? 0 : Number(v) }), (slow ? [2, 1, 0.5] : [-1, 5, 2, 1, 0.5]).map((n) => ({ value: String(n), label: n === usual.rate ? auto(rate(n)) : rate(n) })))}
+        {pick(t('servers.editor.reqParallel'), String(usual.many), String(draft.reqParallel || usual.many), (v) => patch({ reqParallel: Number(v) === usual.many ? 0 : Number(v) }), [-1, 4, 2, 1].map((n) => ({ value: String(n), label: n === usual.many ? auto(many(n)) : many(n) })))}
       </div>
     </section>
   );
