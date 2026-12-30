@@ -375,6 +375,8 @@ export interface PlayerPrefs {
   /** The music screen's look: '' the record player, 'cover' the cover. */
   musicStyle?: '' | 'cover';
   pictureDisplay?: boolean;
+  /** Files go by their whole name (显示刮削后的片名 is off). */
+  fileNames?: boolean;
 }
 
 /** Where the film data comes from ('' = the source's own address). */

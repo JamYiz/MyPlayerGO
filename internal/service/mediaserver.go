@@ -180,10 +180,12 @@ func (a *AppAPI) MSSetPlayed(serverID, id string, played bool) error {
 	if err != nil {
 		return err
 	}
+	// The accounts it is told to are those of now, not of when it is done.
+	to := a.outsideDirs()
 	if err := vfs.MediaServerSetPlayed(srv, id, played); err != nil {
 		return err
 	}
-	go a.markElsewhere(srv, id, played)
+	go a.markElsewhere(to, srv, id, played)
 	return nil
 }
 

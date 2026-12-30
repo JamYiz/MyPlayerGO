@@ -18,7 +18,7 @@ import { MSLibraryCard, MSPosterCard, MSThumbCard } from '../components/ms/MSCar
 import { useMSHomes } from '../lib/msHome';
 import { formatDuration } from '../data/mockData';
 import { isMediaServerProtocol, prettyTitle, serverType } from '../lib/servers';
-import { findBackdrops, metaKey, metaOf, metaToDetail, useMetaList, withMeta } from '../lib/meta';
+import { findBackdrops, metaKey, metaOf, metaToDetail, playedFileName, useMetaList, withMeta } from '../lib/meta';
 import { HERO_MAX, heroFiles, notFirst, pickHero, playedTimes, shuffled, stillThere } from '../lib/heroPicks';
 import { openLocalDetail } from '../lib/detail';
 import { workKey } from '../lib/workKey';
@@ -807,7 +807,7 @@ const WelcomeHome: React.FC<{ onOpenAddServer: () => void; empty?: boolean }> = 
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={{ background: 'var(--ctl-base)', color: 'var(--ink-2)' }}>
                   <Icon name="play" size={15} />
                 </span>
-                <span className="t-base min-w-0 flex-1 truncate font-medium">{prettyTitle(h.title)}</span>
+                <span className="t-base min-w-0 flex-1 truncate font-medium">{(!isMediaServerProtocol(servers.find((s) => s.id === h.serverId)?.protocol) && playedFileName(h.path, h.serverId)) || prettyTitle(h.title)}</span>
                 {h.durationSec > 0 && h.positionSec < h.durationSec - 20 && (
                   <span className="t-xs t-num shrink-0" style={{ color: 'var(--ink-3)' }}>
                     {Math.round((h.positionSec / h.durationSec) * 100)}%

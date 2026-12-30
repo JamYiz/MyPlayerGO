@@ -15,7 +15,7 @@ import { CopyName, Overview } from './ms/MSPages';
 import { useImmersive } from './ms/msCore';
 import { useFullBackdrop } from '../lib/backdrop';
 import { useLogo } from '../lib/logo';
-import { metaKey, showsScrapedTitle, useMeta, withMeta } from '../lib/meta';
+import { metaKey, ownTitle, showsScrapedTitle, useMeta, withMeta } from '../lib/meta';
 import { resumeSec } from '../lib/resume';
 import { openLocalDetail, useLocalDetail } from '../lib/detail';
 import { workKey } from '../lib/workKey';
@@ -487,14 +487,16 @@ const EpisodeRow: React.FC<{ item: MediaItem; seed: MetaView; progress: number; 
   const menus = useItemMenus();
   // Follows later changes (a match corrected from this row's menu).
   const m = useMeta(raw) ?? seed;
-  const item = useMemo(() => withMeta(raw, m), [raw, m]);
+  const scraped = showsScrapedTitle();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const item = useMemo(() => withMeta(raw, m), [raw, m, scraped]);
   const open = () => openLocalDetail(raw);
   const img = m.stillUrl || m.backdropUrl;
   const dur = item.durationSec || (m.runtimeMin ? m.runtimeMin * 60 : 0);
   const done = progress >= DONE;
   const partial = progress > 0.02 && !done;
-  const name = (showsScrapedTitle() && m.episodeTitle) || raw.title;
-  const overview = showsScrapedTitle() ? m.episodeOverview : '';
+  const name = (scraped && m.episodeTitle) || ownTitle(raw);
+  const overview = scraped ? m.episodeOverview : '';
   return (
     <div
       role="button"
@@ -531,7 +533,7 @@ const EpisodeRow: React.FC<{ item: MediaItem; seed: MetaView; progress: number; 
       <div className="min-w-0 flex-1 py-1">
         <div className="flex items-center gap-2">
           <span className="t-base truncate font-semibold" title={name}>
-            {m.episode ? `${m.episode}. ` : ''}
+            {scraped && m.episode ? `${m.episode}. ` : ''}
             {name}
           </span>
           {done && (

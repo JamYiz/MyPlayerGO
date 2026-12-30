@@ -11,6 +11,7 @@ import { desktopBridge, hasModKey, isLinux, isMacOS, modKbd } from '../../lib/br
 import { actionForEvent, actionForSpec, mouseSpec, primaryKbd, wheelPixels, wheelSpec } from '../../lib/shortcuts';
 import { featuresFromSnapshot } from '../../lib/features';
 import { useLogo } from '../../lib/logo';
+import { playedFileName } from '../../lib/meta';
 import { FeatureBadges } from '../FeatureBadges';
 import { StatsOverlay } from './StatsOverlay';
 import { DanmakuLayer } from './DanmakuLayer';
@@ -1331,7 +1332,7 @@ export const PlayerChrome: React.FC<{
   const volIcon: IconName = s.muted || volume === 0 ? 'volume-off' : 'volume';
   // A picture's size isn't a film's format: of its marks only HDR stays.
   const features = useMemo(() => featuresFromSnapshot(s).filter((f) => !s.image || ['dv', 'hdr10plus', 'hdr10', 'hlg'].includes(f.kind)), [s]);
-  const title = s.title || tr('player.openingEllipsis');
+  const title = (!s.live && !s.audio && !s.image && playedFileName(s.path, s.serverId)) || s.title || tr('player.openingEllipsis');
   const tipMode = remote ? 'remote' : undefined;
   const hover = {
     onPointerEnter: () => (hoveringChrome.current = true),

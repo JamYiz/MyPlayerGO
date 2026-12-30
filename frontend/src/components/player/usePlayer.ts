@@ -7,6 +7,7 @@ import { isAudioPath } from './MusicStage';
 import { fmtTime } from './Scrubber';
 import { normalizeLocale, setLocale, t } from '../../i18n';
 import { applyBlurOff } from '../../lib/blurPref';
+import { setShowScrapedTitle } from '../../lib/meta';
 import type {
   AnalysisMode,
   AnalysisOverlays,
@@ -346,6 +347,7 @@ export function useMpvPlayer(): PlayerController {
       setPrefs({ ...DEFAULT_PREFS, ...p });
       if (p.language) setLocale(normalizeLocale(p.language));
       applyBlurOff(Boolean(p.blurOff));
+      setShowScrapedTitle(!p.fileNames);
     };
     void desktopBridge.playerPrefs().then(takePrefs).catch(() => {});
     const off1 = onDesktopEvent<MpvLiveSnapshot>('myplayergo:mpv-state', apply);

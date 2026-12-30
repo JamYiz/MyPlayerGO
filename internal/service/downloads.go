@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -91,6 +92,9 @@ type DownloadItem struct {
 	FilesDone int     `json:"filesDone,omitempty"`
 	// Disc: a folder download holding a Blu-ray (BDMV), played as a disc.
 	Disc bool `json:"disc,omitempty"`
+	// Version is which of a media server's files of this item it is
+	// (vfs.VersionOf), "" when unknown.
+	Version string `json:"version,omitempty"`
 }
 
 // DownloadsState is every download, with the folder they go to (event
@@ -309,6 +313,9 @@ func (d *downloads) load() {
 			e.State = "queued"
 		}
 		e.Speed = 0
+		if e.Version == "" {
+			e.Version = vfs.VersionOf(e.StreamURL)
+		}
 		d.items = append(d.items, e)
 	}
 	if !d.deps.readOnly && d.pruneMissingLocked() {
@@ -896,7 +903,10 @@ func (d *downloads) fetch(ctx context.Context, srv store.MountServer, e dlEntry,
 		if err != nil {
 			return 0, err
 		}
-		target := fmt.Sprintf("%s/Items/%s/Download?api_key=%s", vfs.MediaServerBase(srv), url.PathEscape(e.RemoteID), url.QueryEscape(tok))
+		target := vfs.MediaServerVersionURL(srv, tok, e.RemoteID, e.Version)
+		if target == "" {
+			target = fmt.Sprintf("%s/Items/%s/Download?api_key=%s", vfs.MediaServerBase(srv), url.PathEscape(e.RemoteID), url.QueryEscape(tok))
+		}
 		reauth := func() (bool, error) {
 			if !dlTokenRefreshes.allow(srv.ID) {
 				return false, nil
@@ -907,7 +917,7 @@ func (d *downloads) fetch(ctx context.Context, srv store.MountServer, e dlEntry,
 	case "Plex":
 		// The item's file, looked up afresh (its part can change when the
 		// server re-scans), signed with the server's token.
-		target, err := vfs.PlexDownloadURL(srv, e.RemoteID)
+		target, err := vfs.PlexDownloadURL(srv, e.RemoteID, e.Version)
 		if err != nil {
 			if vfs.IsNotFound(err) {
 				return 0, permanent(dlUserErr("dl.err.remoteMissing"))
@@ -1293,6 +1303,24 @@ func dlID(serverID, p string) string {
 	return "dl-" + hex.EncodeToString(sum[:])[:16]
 }
 
+// otherVersion: both are known to be files of an item, and not the same one.
+func otherVersion(a, b string) bool { return a != "" && b != "" && a != b }
+
+// idFor is the ID of what req downloads: that of the download there is, or
+// a new one. Two versions of a film have the same path but are two downloads.
+func (d *downloads) idFor(req DownloadRequest) string {
+	id := dlID(req.ServerID, req.Path)
+	v := vfs.VersionOf(req.StreamURL)
+	if v == "" {
+		return id
+	}
+	own := dlID(req.ServerID, req.Path+"\n"+v)
+	if e := d.find(id); d.find(own) != nil || e != nil && otherVersion(e.Version, v) {
+		return own
+	}
+	return id
+}
+
 var winReserved = regexp.MustCompile(`(?i)^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])$`)
 
 // sanitizeName makes s a valid Windows file name: no reserved characters,
@@ -1513,7 +1541,7 @@ func (d *downloads) estimate(reqs []DownloadRequest) (DownloadEstimate, error) {
 		if d.deps.readOnly {
 			d.load()
 		}
-		have := d.find(dlID(req.ServerID, req.Path)) != nil
+		have := d.find(d.idFor(req)) != nil
 		d.mu.Unlock()
 		if have {
 			est.Already++
@@ -1571,7 +1599,7 @@ func (d *downloads) add(reqs []DownloadRequest) (DownloadsState, error) {
 	var fresh []int
 	seen := map[string]bool{}
 	for i, req := range reqs {
-		id := dlID(req.ServerID, req.Path)
+		id := d.idFor(req)
 		if d.find(id) != nil || seen[id] {
 			continue
 		}
@@ -1597,7 +1625,7 @@ func (d *downloads) add(reqs []DownloadRequest) (DownloadsState, error) {
 		return false
 	}
 	for _, req := range reqs {
-		if e := d.find(dlID(req.ServerID, req.Path)); e != nil && (e.State == "failed" || e.State == "paused") {
+		if e := d.find(d.idFor(req)); e != nil && (e.State == "failed" || e.State == "paused") {
 			e.State, e.Error = "queued", ""
 		}
 	}
@@ -1608,7 +1636,7 @@ func (d *downloads) add(reqs []DownloadRequest) (DownloadsState, error) {
 		root, local := dlLayout(dir, srv, req, taken)
 		e := &dlEntry{
 			DownloadItem: DownloadItem{
-				ID: dlID(req.ServerID, req.Path), ServerID: req.ServerID, Path: req.Path, RemoteID: req.RemoteID, MediaID: req.MediaID,
+				ID: d.idFor(req), Version: vfs.VersionOf(req.StreamURL), ServerID: req.ServerID, Path: req.Path, RemoteID: req.RemoteID, MediaID: req.MediaID,
 				Title: req.Title, OriginalTitle: req.OriginalTitle, Year: req.Year, Kind: req.Kind, EpisodeLabel: req.EpisodeLabel,
 				PosterURL: req.PosterURL, BackdropURL: req.BackdropURL, DurationSec: req.DurationSec, Folder: req.Folder,
 				LocalPath: local, State: "queued", Total: max(req.SizeBytes, 0), AddedAt: now,
@@ -2036,7 +2064,8 @@ func (d *downloads) removeWatched(id string) {
 
 // matchLocalCopy finds the finished download of what req plays: the same
 // server and address (or a file inside a downloaded folder), or the same
-// media-server item. It returns the local path and the download's ID.
+// media-server item in the same version. It returns the local path and the
+// download's ID.
 func matchLocalCopy(items []dlEntry, req mpv.PlayRequest, exists func(string) bool) (string, string, bool) {
 	if req.Live || req.ServerID == "" || req.ServerID == "local" {
 		return "", "", false
@@ -2051,8 +2080,22 @@ func matchLocalCopy(items []dlEntry, req mpv.PlayRequest, exists func(string) bo
 		a, b = strings.TrimRight(a, "/"), strings.TrimRight(b, "/")
 		return a == b || strings.HasPrefix(strings.ToLower(a), "smb://") && strings.EqualFold(a, b)
 	}
+	version := vfs.VersionOf(req.Path)
+	if req.LocalCopy { // it plays a download already: that one
+		for _, e := range items {
+			if e.State == "done" && e.ServerID == req.ServerID && e.LocalPath != "" && e.LocalPath == req.Path && exists(e.LocalPath) {
+				return e.LocalPath, e.ID, true
+			}
+		}
+	}
+	// The very version first; one that doesn't say which it is may be it.
+	if version != "" && slices.ContainsFunc(items, func(e dlEntry) bool {
+		return e.State == "done" && e.ServerID == req.ServerID && e.RemoteID == req.ReportItemID && e.Version == version && exists(e.LocalPath)
+	}) {
+		items = slices.DeleteFunc(slices.Clone(items), func(e dlEntry) bool { return e.Version != version })
+	}
 	for _, e := range items {
-		if e.State != "done" || e.ServerID != req.ServerID || e.LocalPath == "" {
+		if e.State != "done" || e.ServerID != req.ServerID || e.LocalPath == "" || otherVersion(e.Version, version) {
 			continue
 		}
 		for _, c := range cands {

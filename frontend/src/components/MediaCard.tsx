@@ -8,7 +8,7 @@ import { formatDuration } from '../data/mockData';
 import { formatBytes } from '../lib/servers';
 import { useContextMenu, type MenuEntry } from './ui/ContextMenu';
 import { isLocalPath, useItemMenus } from './menus';
-import { useMeta, withMeta } from '../lib/meta';
+import { showsScrapedTitle, useMeta, withMeta } from '../lib/meta';
 import { openLocalDetail } from '../lib/detail';
 import { watchProgress } from '../lib/resume';
 import { useVerifiedHdr } from '../lib/facts';
@@ -165,7 +165,8 @@ function useCardItem(raw: MediaItem, onOpen?: () => void): [MediaItem, (() => vo
   const item = useMemo(() => {
     const it = withMeta(raw, meta);
     return it.progress === progress ? it : { ...it, progress };
-  }, [raw, meta, progress]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [raw, meta, progress, showsScrapedTitle()]);
   return [item, onOpen ?? (meta ? () => openLocalDetail(raw) : undefined)];
 }
 

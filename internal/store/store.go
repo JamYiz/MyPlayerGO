@@ -70,6 +70,9 @@ type MountServer struct {
 	// NeedsLogin: the server came from the account's sync, which never
 	// carries credentials; the user still has to enter them on this PC.
 	NeedsLogin bool `json:"needsLogin,omitempty"`
+	// SyncKey tells the logins of one address apart in the account's sync,
+	// "" for the first of them.
+	SyncKey string `json:"syncKey,omitempty"`
 }
 
 // ServerLine is one address of a server.
