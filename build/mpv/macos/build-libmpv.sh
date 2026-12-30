@@ -182,7 +182,7 @@ fi
 echo "==> Checking out libplacebo commit $LIBPLACEBO_COMMIT..."
 git -C "$PLACEBO_SRC_DIR" fetch origin "$LIBPLACEBO_COMMIT" 2>/dev/null || git -C "$PLACEBO_SRC_DIR" fetch origin
 git -C "$PLACEBO_SRC_DIR" reset --hard "$LIBPLACEBO_COMMIT"
-git -C "$PLACEBO_SRC_DIR" submodule update -q --init 3rdparty/jinja 3rdparty/markupsafe 3rdparty/fast_float
+git -C "$PLACEBO_SRC_DIR" submodule update -q --init 3rdparty/jinja 3rdparty/markupsafe 3rdparty/fast_float 3rdparty/Vulkan-Headers
 git -C "$PLACEBO_SRC_DIR" apply --check "$PATCH_PLACEBO_HOOKS"
 git -C "$PLACEBO_SRC_DIR" apply "$PATCH_PLACEBO_HOOKS"
 
@@ -248,7 +248,7 @@ pkg-config = '${PKG_CONFIG_BIN}'
 c_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-I${OUT_DIR}/include', '-I${DEPS_PREFIX}/include']
 c_link_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-L${OUT_DIR}/lib', '-L${DEPS_PREFIX}/lib']
 cpp_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-I${OUT_DIR}/include', '-I${DEPS_PREFIX}/include']
-cpp_link_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-L${OUT_DIR}/lib', '-L${DEPS_PREFIX}/lib']
+cpp_link_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}']
 objc_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-I${OUT_DIR}/include', '-I${DEPS_PREFIX}/include']
 objc_link_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-L${OUT_DIR}/lib', '-L${DEPS_PREFIX}/lib']
 
@@ -276,7 +276,7 @@ pkg-config = '${PKG_CONFIG_BIN}'
 c_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-I${OUT_DIR}/include', '-I${DEPS_PREFIX}/include']
 c_link_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-L${OUT_DIR}/lib', '-L${DEPS_PREFIX}/lib']
 cpp_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-I${OUT_DIR}/include', '-I${DEPS_PREFIX}/include']
-cpp_link_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-L${OUT_DIR}/lib', '-L${DEPS_PREFIX}/lib']
+cpp_link_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}']
 objc_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-I${OUT_DIR}/include', '-I${DEPS_PREFIX}/include']
 objc_link_args = ['-arch', '${TARGET_ARCH}', '-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}', '-L${OUT_DIR}/lib', '-L${DEPS_PREFIX}/lib']
 EOF
@@ -295,7 +295,6 @@ meson setup "$PLACEBO_MESON_DIR" "$PLACEBO_SRC_DIR" \
   -Dd3d11=disabled \
   -Dvulkan=enabled \
   -Dvk-proc-addr=enabled \
-  -Dvulkan-registry="$DEPS_PREFIX/share/vulkan/registry/vk.xml" \
   -Dshaderc=enabled \
   -Dglslang=disabled \
   -Dlcms=enabled \
@@ -307,6 +306,11 @@ meson setup "$PLACEBO_MESON_DIR" "$PLACEBO_SRC_DIR" \
   "${MESON_MACHINE_ARGS[@]}"
 meson compile -C "$PLACEBO_MESON_DIR"
 meson install -C "$PLACEBO_MESON_DIR"
+for p in "$OUT_DIR/lib/libplacebo."*.dylib; do
+  [ -f "$p" ] && [ ! -L "$p" ] || continue
+  install_name_tool -id "$p" "$p"
+  codesign --force --sign - "$p" 2>/dev/null
+done
 mkdir -p "$OUT_DIR/share/licenses"
 cp "$PLACEBO_SRC_DIR/LICENSE" "$OUT_DIR/share/licenses/libplacebo.txt"
 PLACEBO_PREFIX="$("$PKG_CONFIG_BIN" --variable=prefix libplacebo)"
@@ -479,7 +483,7 @@ fi
 
 echo "==> libmpv dynamic dependencies:"
 otool -L "$DYLIB"
-for target in "$DYLIB" "$OUT_DIR/bin/mpv" "$OUT_DIR/lib/libbluray."*.dylib "$OUT_DIR/lib/libav"*.dylib "$OUT_DIR/lib/libsw"*.dylib; do
+for target in "$DYLIB" "$OUT_DIR/bin/mpv" "$OUT_DIR/lib/libplacebo."*.dylib "$OUT_DIR/lib/libbluray."*.dylib "$OUT_DIR/lib/libav"*.dylib "$OUT_DIR/lib/libsw"*.dylib; do
   [ -f "$target" ] && [ ! -L "$target" ] || continue
   GOT_ARCHS="$(lipo -archs "$target")"
   if [ "$GOT_ARCHS" != "$TARGET_ARCH" ]; then
