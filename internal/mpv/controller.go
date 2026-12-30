@@ -412,8 +412,12 @@ type Controller struct {
 	convMu   sync.Mutex
 	// hdr is the HDR look in use; vfClip the clip point sent to mpv (a
 	// format filter capping the film's peak); target* what mpv maps to.
-	hdr         store.HdrToneMappingSettings
-	vfClip      int
+	hdr    store.HdrToneMappingSettings
+	vfClip int
+	// What mpv scales with (scaling.go), and the film's own frame rate.
+	scaleMu     sync.Mutex
+	scaling     scaling
+	fileFPS     float64
 	targetGamma string
 	targetPeak  float64
 	toneSent    string
@@ -1011,6 +1015,7 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 	c.styleOverride = ""
 	c.shOpts = map[string]string{}
 	c.vfClip = 0
+	c.fileFPS, c.scaling = 0, scaling{}
 	c.doviELDisabled = false
 	c.dolbyOn, c.dolbyLibIn, c.dolbyMonitor = len(dolby) > 0, dolbyLib, dolbyMonitor
 	c.discStreams = indexDiscStreams(req.DiscStreams)
@@ -1631,6 +1636,7 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 		s.Muted = rawBool(raw)
 	case "speed":
 		s.Speed = rawFloat(raw)
+		go c.applyScaling()
 	case "aid":
 		s.AudioID = rawTrackID(raw)
 	case "sid":
@@ -1726,9 +1732,11 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 			s.FPS = f
 		}
 	case "container-fps":
+		c.fileFPS = rawFloat(raw)
 		if s.FPS == 0 {
-			s.FPS = rawFloat(raw)
+			s.FPS = c.fileFPS
 		}
+		go c.applyScaling()
 	case "video-bitrate":
 		s.BitrateMbps = rawFloat(raw) / 1_000_000.0
 	case "video-params":
@@ -1768,6 +1776,7 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 			s.SigPeak, s.MaxCll, s.MaxFall = vp.SigPeak, vp.MaxCll, vp.MaxFall
 			s.SrcPeak = srcPeakOf(vp.MaxCll, vp.MaxLuma, vp.SigPeak, s.Transfer)
 			go c.applyTone()
+			go c.applyScaling()
 			go c.syncAnalysisParams()
 			go c.syncPluginShaders()
 			c.setHdrFormat(s)
@@ -1810,6 +1819,7 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 		var d osdDims
 		if json.Unmarshal(raw, &d) == nil && d != c.osd {
 			c.osd = d
+			go c.applyScaling()
 			if c.islandBlur {
 				go c.resendIslandBlur()
 			}
