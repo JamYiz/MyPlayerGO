@@ -53,8 +53,6 @@ interface AppContextValue {
   isDesktop: boolean;
   mpvVersion: string;
   mpvAvailable: boolean;
-  /** Windows has the Dolby Vision Extensions. */
-  dolbyExtension: boolean;
   portableDir: string;
   /** The local gateway's base URL (frame thumbnails, posters). */
   gatewayBase: string;
@@ -286,7 +284,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [booted, setBooted] = useState(!isDesktop);
   const [mpvVersion, setMpvVersion] = useState('mpv');
   const [mpvAvailable, setMpvAvailable] = useState(false);
-  const [dolbyExtension, setDolbyExtension] = useState(false);
   const [portableDir, setPortableDir] = useState('');
   const [gatewayBase, setGatewayBase] = useState('');
 
@@ -367,7 +364,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const apply = (st: BackendStatePayload) => {
       setMpvVersion(st.mpvVersion || 'mpv');
       setMpvAvailable(st.mpvAvailable);
-      setDolbyExtension(Boolean(st.dolbyExtension));
       setPortableDir(st.portableDir || '');
       setGatewayBase(st.gatewayBase || '');
       setServers(st.servers || []);
@@ -1562,7 +1558,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     isDesktop,
     mpvVersion,
     mpvAvailable,
-    dolbyExtension,
     portableDir,
     gatewayBase,
     booted,

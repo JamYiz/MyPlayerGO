@@ -1469,6 +1469,44 @@ const ExtRow: React.FC<{ ext: ExtensionItem; last: boolean; sub: React.ReactNode
   );
 };
 
+/** 杜比视界: the films need an extension of Windows, which the row offers while
+ * it is missing. Back from the Store, it looks again. */
+const DolbyRow: React.FC = () => {
+  const tr = useT();
+  const { isDesktop, settings, updateSettings, showToast } = useApp();
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    if (!isDesktop) return;
+    let alive = true;
+    const look = () => void desktopBridge.dolbyExtension().then((ok) => alive && setMissing(!ok)).catch(() => {});
+    look();
+    window.addEventListener('focus', look);
+    return () => {
+      alive = false;
+      window.removeEventListener('focus', look);
+    };
+  }, [isDesktop]);
+  return (
+    <SettingRow
+      icon="monitor"
+      label={tr('settings.playback.keepDolbyLabel')}
+      description={tr(missing ? 'settings.playback.keepDolbyNoExt' : 'settings.playback.keepDolbyDesc')}
+      control={
+        <div className="flex items-center gap-3">
+          {missing && (
+            <span className="anim-fade">
+              <Button size="sm" icon="external-link" onClick={() => void desktopBridge.getDolbyExtension().catch((e) => showToast(errorMessage(e)))}>
+                {tr('settings.playback.keepDolbyGet')}
+              </Button>
+            </span>
+          )}
+          <Switch checked={Boolean(settings.keepDolbyVision)} onChange={(keepDolbyVision) => updateSettings({ keepDolbyVision })} ariaLabel={tr('settings.playback.keepDolbyLabel')} />
+        </div>
+      }
+    />
+  );
+};
+
 /** The extension list: 未安装 (download) and 已安装 (switches, settings, updates). */
 const ExtensionList: React.FC<{ list: ExtensionItem[] }> = ({ list }) => {
   const tr = useT();
@@ -2380,12 +2418,7 @@ export const SettingsView: React.FC = () => {
                 />
               )}
               {!notWindows() && (
-                <SettingRow
-                  icon="monitor"
-                  label={tr('settings.playback.keepDolbyLabel')}
-                  description={tr(settings.keepDolbyVision && !app.dolbyExtension ? 'settings.playback.keepDolbyNoExt' : 'settings.playback.keepDolbyDesc')}
-                  control={<Switch checked={Boolean(settings.keepDolbyVision)} onChange={(keepDolbyVision) => updateSettings({ keepDolbyVision })} ariaLabel={tr('settings.playback.keepDolbyLabel')} />}
-                />
+                <DolbyRow />
               )}
               <SettingRow
                 icon="ticket"

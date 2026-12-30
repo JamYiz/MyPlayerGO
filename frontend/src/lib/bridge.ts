@@ -199,7 +199,6 @@ export interface BackendStatePayload {
   gatewayBase: string;
   mpvVersion: string;
   mpvAvailable: boolean;
-  dolbyExtension?: boolean;
   portableDir: string;
 }
 
@@ -503,6 +502,9 @@ export const desktopBridge = {
   bangumiServers: (on: boolean) => rpc<void>('BangumiServers', on),
   traktSyncNow: () => rpc<TraktState>('TraktSyncNow'),
   openExternal: (url: string) => rpc<void>('OpenExternal', url),
+  /** Whether Windows has the Dolby Vision Extensions, and their page in the Store. */
+  dolbyExtension: () => rpc<boolean>('DolbyExtension'),
+  getDolbyExtension: () => rpc<void>('GetDolbyExtension'),
   // Scraping
   metaLookup: (reqs: { key: string; name: string }[]) => rpc<Record<string, MetaView>>('MetaLookup', reqs),
   /** The first max of the files (in order) that are matched, of different works and with a backdrop; nothing is scraped. */

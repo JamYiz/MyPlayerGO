@@ -44,9 +44,7 @@ type BackendStatePayload struct {
 	GatewayBase          string                       `json:"gatewayBase"`
 	MpvVersion           string                       `json:"mpvVersion"`
 	MpvAvailable         bool                         `json:"mpvAvailable"`
-	// Windows has the Dolby Vision Extensions (winx.DolbyExtension).
-	DolbyExtension bool   `json:"dolbyExtension"`
-	PortableDir    string `json:"portableDir"`
+	PortableDir          string                       `json:"portableDir"`
 }
 
 type AppAPI struct {
@@ -184,7 +182,6 @@ func (a *AppAPI) GetState() BackendStatePayload {
 		GatewayBase:          a.gateway.BaseURL,
 		MpvVersion:           a.mpv.Version(),
 		MpvAvailable:         a.mpv.Available(),
-		DolbyExtension:       winx.DolbyExtension(),
 		PortableDir:          a.store.DataDir,
 	}
 }

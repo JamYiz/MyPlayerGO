@@ -9,6 +9,7 @@ import (
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/i18n"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/store"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/vfs"
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/winx"
 )
 
 // The Jellyfin / Emby pages: home rows, libraries, series, user data.
@@ -150,6 +151,19 @@ func (a *AppAPI) OpenExternal(url string) error {
 		return errors.New(i18n.T("svc.err.webUrlOnly"))
 	}
 	return mygo.Shell.OpenExternal(url)
+}
+
+// DolbyExtension reports whether Windows has the Dolby Vision Extensions.
+func (a *AppAPI) DolbyExtension() bool { return winx.DolbyExtension() }
+
+// GetDolbyExtension opens their page in the Microsoft Store (free), in the
+// browser where the Store app is missing.
+func (a *AppAPI) GetDolbyExtension() error {
+	const id = "9PLTG1LWPHLF"
+	if mygo.Shell.OpenExternal("ms-windows-store://pdp/?ProductId="+id) == nil {
+		return nil
+	}
+	return mygo.Shell.OpenExternal("https://apps.microsoft.com/detail/" + id)
 }
 
 // SetCaptionDark draws the library window's caption buttons for a dark
