@@ -1,9 +1,24 @@
 package shaders
 
 import (
+	"bytes"
 	"fmt"
+	"os"
 	"strings"
 )
+
+// EnsureVrProjection refreshes the generated shader only when missing or stale.
+func (p Paths) EnsureVrProjection() error {
+	want := []byte(vrProjectionGLSL())
+	got, err := os.ReadFile(p.VrProjection)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if bytes.Equal(got, want) {
+		return nil
+	}
+	return os.WriteFile(p.VrProjection, want, 0o644)
+}
 
 // vrProjectionGLSL renders 180° / 360° / fisheye / cylindrical / EAC VR
 // videos as a rectilinear viewport on a flat monitor.

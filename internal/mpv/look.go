@@ -967,6 +967,11 @@ func (c *Controller) syncShaders() error {
 	if key == prev {
 		return nil
 	}
+	if vrOn {
+		if err := sp.EnsureVrProjection(); err != nil {
+			return err
+		}
+	}
 	if len(plugins) > 0 {
 		c.hearShaders()
 	}

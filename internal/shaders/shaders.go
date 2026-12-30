@@ -37,8 +37,8 @@ mp.add_key_binding('f', 'myplayergo-toggle-falsecolor', function()
 end)
 `
 
-// Paths are the files the app writes at launch. HDR 分析's shader is not
-// one of them: it comes as an extension (HDRAnalysisFile).
+// Paths holds the built-in runtime asset paths. VR is written on demand.
+// HDR 分析's shader comes as an extension (HDRAnalysisFile).
 type Paths struct {
 	SplitCompare string
 	IslandBlur   string
@@ -276,10 +276,6 @@ func EnsureRuntimeAssets(portableRoot string) (Paths, error) {
 	_ = os.WriteFile(p.SplitCompare, []byte(splitCompareGLSL), 0o644)
 	_ = os.WriteFile(p.IslandBlur, []byte(islandBlurGLSL()), 0o644)
 	_ = os.WriteFile(p.ToneAdjust, []byte(toneAdjustGLSL()), 0o644)
-	if err := os.WriteFile(p.VrProjection, []byte(vrProjectionGLSL()), 0o644); err != nil {
-		// Keep ordinary playback available and report the missing shader on VR activation.
-		p.VrProjection = ""
-	}
 	_ = os.WriteFile(p.KeysScript, []byte(mpvKeysLua), 0o644)
 	return p, nil
 }

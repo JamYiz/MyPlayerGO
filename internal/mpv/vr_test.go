@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"math"
 	"net"
+	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/shaders"
 )
 
 func TestDetectVrFormat(t *testing.T) {
@@ -291,6 +294,80 @@ func TestVrCameraCoalescingAndReset(t *testing.T) {
 	}
 	move(1, 0.01)
 	expect("vrYaw=0.01000")
+}
+
+func TestVrShaderOnDemand(t *testing.T) {
+	root := t.TempDir()
+	paths, err := shaders.EnsureRuntimeAssets(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := paths.VrProjection
+	client, server := net.Pipe()
+	defer client.Close()
+	defer server.Close()
+	go func() {
+		dec, enc := json.NewDecoder(server), json.NewEncoder(server)
+		var req struct {
+			ID int64 `json:"request_id"`
+		}
+		for dec.Decode(&req) == nil {
+			if enc.Encode(map[string]any{"request_id": req.ID, "error": "success"}) != nil {
+				return
+			}
+		}
+	}()
+	c := &Controller{cmdc: newCmdConn(client), shaderPaths: paths, portableRoot: root}
+	if err := c.syncShaders(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("expected no VR shader during flat playback, stat: %v", err)
+	}
+
+	// A failed write must leave flat playback usable and allow a retry.
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	on := VrMode{Enabled: true, Geometry: "360"}
+	if err := c.SetVrMode(on); err == nil || c.VrEnabled() {
+		t.Fatalf("expected failed activation and rollback, got %v", err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	activate := func() string {
+		t.Helper()
+		if err := c.SetVrMode(on); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.SetVrMode(DefaultVrMode(100)); err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	want := activate()
+	if !strings.Contains(want, "//!DESC MyPlayerGO VR") {
+		t.Fatal("missing projection shader")
+	}
+	stamp := time.Unix(1700000000, 0)
+	if err := os.Chtimes(path, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	activate()
+	if info, err := os.Stat(path); err != nil || !info.ModTime().Equal(stamp) {
+		t.Fatalf("unchanged shader was not reused: %v, %v", info, err)
+	}
+	if err := os.WriteFile(path, []byte("old shader"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if activate() != want {
+		t.Fatal("stale shader was not replaced")
+	}
 }
 
 func TestVrActivationFailure(t *testing.T) {
