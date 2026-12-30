@@ -934,6 +934,7 @@ func (c *Controller) syncShaders() {
 	c.mu.Lock()
 	mode := c.analysisMode
 	analysis := mode != "off" && mode != "" || c.analysisOv.any()
+	vrOn := c.vr.Enabled
 	split := c.splitCompare
 	sp := c.shaderPaths
 	prev := c.shaderList
@@ -944,6 +945,9 @@ func (c *Controller) syncShaders() {
 	// real and is gone; a setting saved on still does nothing.
 	_ = split
 	list := []string{}
+	if vrOn && sp.VrProjection != "" {
+		list = append(list, sp.VrProjection)
+	}
 	if sp.ToneAdjust != "" {
 		list = append(list, sp.ToneAdjust)
 	}

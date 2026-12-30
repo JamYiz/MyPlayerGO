@@ -17,7 +17,10 @@ import type {
   PlayerSession,
   PlayerWindowState,
   SubtitleStyleSettings,
+  VrCamera,
+  VrMode,
 } from '../../types/app';
+import { EMPTY_VR_MODE } from './vrView';
 
 export type WindowAction = 'minimize' | 'maximize' | 'close' | 'fullscreen' | 'exit-fullscreen' | 'library' | 'start-drag' | 'background' | 'ontop';
 
@@ -212,6 +215,12 @@ export interface PlayerController {
   prefs: PlayerPrefs;
   /** fit, fill, stretch, original, or a ratio such as 16:9. */
   setAspect: (mode: string) => void;
+  /** VR panoramic projection controls. */
+  setVrMode: (mode: VrMode, remember?: boolean) => void;
+  setVrCamera: (cam: VrCamera) => void;
+  resetVrCamera: () => void;
+  redetectVr: () => void;
+  setVrInvertMouse: (invert: boolean) => void;
   setAudioOptions: (device: string, passthrough: boolean, delayMs: number) => void;
   toggleStats: () => void;
   openBlurayMenu: () => void;
@@ -275,6 +284,7 @@ export const EMPTY_SNAPSHOT: MpvLiveSnapshot = {
   analysisMode: 'off',
   analysisOverlays: NO_OVERLAYS,
   splitCompare: false,
+  vr: EMPTY_VR_MODE,
   matchedFonts: [],
   startSec: 0,
   updatedAt: 0,
@@ -282,7 +292,7 @@ export const EMPTY_SNAPSHOT: MpvLiveSnapshot = {
 
 const EMPTY_WIN: PlayerWindowState = { fullscreen: false, maximized: false, onTop: false, focused: true };
 
-export const DEFAULT_PREFS: PlayerPrefs = { showNetSpeed: false, screenshotButton: false, seekForwardSec: 10, seekBackSec: 10, holdSpeed: 2.5, keyframeSeek: false, hdrSplash: true, language: 'zh-CN', hideChrome: '3', lyrics: true };
+export const DEFAULT_PREFS: PlayerPrefs = { showNetSpeed: false, screenshotButton: false, seekForwardSec: 10, seekBackSec: 10, holdSpeed: 2.5, keyframeSeek: false, hdrSplash: true, language: 'zh-CN', hideChrome: '3', lyrics: true, vrExtOn: true, vrDefaultFov: 100 };
 
 /** Browser preview: ?hide=edge. */
 const PREVIEW_PREFS: PlayerPrefs = typeof window === 'undefined' ? DEFAULT_PREFS : { ...DEFAULT_PREFS, hideChrome: (new URLSearchParams(window.location.search).get('hide') as PlayerPrefs['hideChrome']) ?? '3' };
@@ -542,6 +552,25 @@ export function useMpvPlayer(): PlayerController {
         optimisticSet({ aspectMode: mode });
         void desktopBridge.mpvSetAspect(mode).catch(() => {});
       },
+      setVrMode: (mode, remember = true) => {
+        optimisticSet({ vr: mode });
+        void desktopBridge.mpvSetVrMode(mode, remember).catch(() => {});
+      },
+      setVrCamera: (cam) => {
+        void desktopBridge.mpvSetVrCamera(cam).catch(() => {});
+      },
+      resetVrCamera: () => {
+        const cur = snap.vr ?? EMPTY_VR_MODE;
+        optimisticSet({ vr: { ...cur, fov: prefs.vrDefaultFov || 100 } });
+        void desktopBridge.mpvResetVrCamera().catch(() => {});
+      },
+      redetectVr: () => {
+        void desktopBridge.mpvRedetectVr().catch(() => {});
+      },
+      setVrInvertMouse: (vrInvertMouse) => {
+        setPrefs((p) => ({ ...p, vrInvertMouse }));
+        void desktopBridge.playerSetVrInvertMouse(vrInvertMouse).catch(() => {});
+      },
       setAudioOptions: (device, passthrough, delayMs) => {
         optimisticSet({ audioDevice: device, audioPassthrough: passthrough, audioDelayMs: delayMs });
         void desktopBridge.mpvSetAudioOptions(device, passthrough, delayMs).catch(() => {});
@@ -588,6 +617,8 @@ export function useSimPlayer(d: SimDeps): PlayerController {
   const [sub2, setSub2] = useState(0);
   const [netPinned, setNetPinned] = useState(false);
   const [aspect, setAspect] = useState('fit');
+  const [simVr, setSimVr] = useState<VrMode>(EMPTY_VR_MODE);
+  const [simVrInvert, setSimVrInvert] = useState(false);
   const [simOverlays, setSimOverlays] = useState<AnalysisOverlays>(NO_OVERLAYS);
   const clock = useMemo(() => new PlaybackClock(), []);
   useEffect(() => {
@@ -662,6 +693,7 @@ export function useSimPlayer(d: SimDeps): PlayerController {
     analysisOverlays: simOverlays,
     splitCompare: d.hdrMap.splitCompare,
     aspectMode: aspect,
+    vr: simVr,
     audio: isAudioPath(media.path),
     updatedAt: Date.now(),
   };
@@ -719,8 +751,15 @@ export function useSimPlayer(d: SimDeps): PlayerController {
     setNetSpeedPinned: setNetPinned,
     setLyrics: () => {},
     setMusicStyle: () => {},
-    prefs: PREVIEW_PREFS,
+    prefs: { ...PREVIEW_PREFS, vrInvertMouse: simVrInvert },
     setAspect,
+    setVrMode: (mode) => setSimVr(mode),
+    setVrCamera: (cam) => {
+      if (cam.fov > 0) setSimVr((v) => ({ ...v, fov: cam.fov }));
+    },
+    resetVrCamera: () => setSimVr((v) => ({ ...v, fov: 100 })),
+    redetectVr: () => setSimVr(EMPTY_VR_MODE),
+    setVrInvertMouse: setSimVrInvert,
     setAudioOptions: (device, passthrough, delayMs) => d.updatePlayer({ audioDevice: device, audioPassthrough: passthrough, audioDelayMs: delayMs }),
     toggleStats: () => setStatsOpen(!statsOpen()),
     openBlurayMenu: () => d.updatePlayer({ showBlurayMenu: true }),

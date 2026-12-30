@@ -43,6 +43,7 @@ type Paths struct {
 	SplitCompare string
 	IslandBlur   string
 	ToneAdjust   string
+	VrProjection string
 	KeysScript   string
 }
 
@@ -263,6 +264,7 @@ func EnsureRuntimeAssets(portableRoot string) (Paths, error) {
 		SplitCompare: filepath.Join(shaderDir, "hdr-split-compare.glsl"),
 		IslandBlur:   filepath.Join(shaderDir, "island-blur.glsl"),
 		ToneAdjust:   filepath.Join(shaderDir, "tone-adjust.glsl"),
+		VrProjection: filepath.Join(shaderDir, "vr-projection.glsl"),
 		KeysScript:   filepath.Join(scriptDir, "myplayergo-keys.lua"),
 	}
 
@@ -274,6 +276,7 @@ func EnsureRuntimeAssets(portableRoot string) (Paths, error) {
 	_ = os.WriteFile(p.SplitCompare, []byte(splitCompareGLSL), 0o644)
 	_ = os.WriteFile(p.IslandBlur, []byte(islandBlurGLSL()), 0o644)
 	_ = os.WriteFile(p.ToneAdjust, []byte(toneAdjustGLSL()), 0o644)
+	_ = os.WriteFile(p.VrProjection, []byte(vrProjectionGLSL()), 0o644)
 	_ = os.WriteFile(p.KeysScript, []byte(mpvKeysLua), 0o644)
 	return p, nil
 }

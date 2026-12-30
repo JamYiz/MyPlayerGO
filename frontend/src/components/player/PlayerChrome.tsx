@@ -24,6 +24,7 @@ import { MusicStage } from './MusicStage';
 import { lyricsMissing } from './lyrics';
 import { SongHeart } from './SongHeart';
 import { usePictureView } from './pictureView';
+import { EMPTY_VR_MODE, VR_WHEEL_FOV_STEP, nextVrPreset, useVrView, vrBadge, vrSummary } from './vrView';
 import { useScreenLight } from './screenLight';
 import { isEpisode, usePlaylist } from '../../lib/playlist';
 import { useBarFit } from './barFit';
@@ -183,10 +184,16 @@ export const PlayerChrome: React.FC<{
     if (close && inR(close, 6)) return 'close';
     return inR(panel, 0) ? 'panel' : '';
   };
+  const vrActionRef = useRef<{ freeLook: () => void; openCard: () => void }>({ freeLook: () => {}, openCard: () => {} });
   const onPopupMessage = useCallback((m: PopupMessage) => {
     if (m.type === 'stats-rect') statsRect.current = { panel: m.panel, close: m.close };
     else if (m.type === 'card-closed') setCard(null);
-    else if (m.type === 'key') window.dispatchEvent(new KeyboardEvent('keydown', { key: m.key, code: m.code, shiftKey: m.shiftKey, ctrlKey: m.ctrlKey, altKey: m.altKey, metaKey: m.metaKey, cancelable: true }));
+    else if (m.type === 'vr-freelook') {
+      setCard(null);
+      vrActionRef.current.freeLook();
+    } else if (m.type === 'open-vr') {
+      vrActionRef.current.openCard();
+    } else if (m.type === 'key') window.dispatchEvent(new KeyboardEvent('keydown', { key: m.key, code: m.code, shiftKey: m.shiftKey, ctrlKey: m.ctrlKey, altKey: m.altKey, metaKey: m.metaKey, cancelable: true }));
   }, []);
   const popup = usePopupSender(remote, origin, onPopupMessage);
   // A card belongs to the layout it opened in: entering or leaving full
@@ -524,9 +531,18 @@ export const PlayerChrome: React.FC<{
       setVisible(false);
     }, EDGE_GRACE);
   };
+  // VR panoramic state for this surface (declared early so pointer/chrome effects can read it).
+  const [vrFreeLook, setVrFreeLook] = useState(false);
+  const vrState = s.vr ?? EMPTY_VR_MODE;
+  const vrExtOn = ctl.prefs.vrExtOn !== false;
+  const vrEligible = vrExtOn && !s.audio && !s.image && !s.discMenuActive;
+  const vrActive = vrEligible && Boolean(vrState.enabled);
+  const vrButtonVisible = vrEligible && (vrActive || Boolean(vrState.detected) || card?.kind === 'vr');
+
   // In a disc's menu the pointer picks the menu's buttons: only near the
   // top or bottom edge does it bring the bars up.
   const pokeFromPointer = (e: React.PointerEvent) => {
+    if (vrFreeLook) return;
     if (ctlRef.current.prefs.hideChrome === 'edge') {
       wakeCursor();
       if (!inEdge(e.clientY)) return leaveEdge();
@@ -543,7 +559,7 @@ export const PlayerChrome: React.FC<{
   const onRootPointerLeave = () => {
     if (ctlRef.current.prefs.hideChrome === 'edge') leaveEdge();
   };
-  const chromeShown = !overlayLayout || visible || (!s.playing && !s.discMenuActive && ctl.prefs.hideChrome !== 'edge') || card !== null || s.loading || Boolean(s.error);
+  const chromeShown = !vrFreeLook && (!overlayLayout || visible || (!s.playing && !s.discMenuActive && ctl.prefs.hideChrome !== 'edge') || card !== null || s.loading || Boolean(s.error));
   useEffect(() => {
     if (!chromeShown) setCard(null);
   }, [chromeShown]);
@@ -844,11 +860,47 @@ export const PlayerChrome: React.FC<{
   /** Opens a menu from the keyboard, out of its button. */
   const toggleCardByKey = useCallback(
     (kind: CardKind) => {
-      const el = document.querySelector<HTMLElement>(`[data-card="${kind}"]`);
+      const el =
+        document.querySelector<HTMLElement>(`[data-card="${kind}"]`) ??
+        (kind === 'vr' ? document.querySelector<HTMLElement>('[data-card="aspect"], [data-card="enhance"]') : null);
       if (el) toggleCard(kind, el);
     },
     [toggleCard],
   );
+
+  /* ---------- VR panoramic view ---------- */
+  const vr = useVrView(
+    ctl,
+    vrEligible && !transitioning && (surface !== 'window' || !fullscreen),
+    useCallback((on: boolean) => {
+      setVrFreeLook(on);
+      if (on) {
+        setCard(null);
+        setVisible(false);
+        flash(t('player.vr.freeLookOn'), 'globe');
+      } else {
+        flash(t('player.vr.freeLookOff'), 'globe');
+      }
+    }, [flash]),
+  );
+  const vrRef = useRef(vr);
+  vrRef.current = vr;
+  const openVrCard = useCallback(() => {
+    const el = document.querySelector<HTMLElement>('[data-card="vr"], [data-card="aspect"], [data-card="enhance"]');
+    if (el) setCard({ kind: 'vr', anchor: plain(el.getBoundingClientRect()) });
+  }, []);
+  const startVrFreeLook = useCallback(() => {
+    if (!ctlRef.current.snap.vr?.enabled) return;
+    vrRef.current.toggleFreeLook(videoBoxRef.current ?? rootRef.current);
+  }, []);
+  vrActionRef.current = { freeLook: startVrFreeLook, openCard: openVrCard };
+  const cycleVrPreset = useCallback(() => {
+    const c = ctlRef.current;
+    if (c.prefs.vrExtOn === false || c.snap.audio || c.snap.image || c.snap.discMenuActive) return;
+    const next = nextVrPreset(c.snap.vr, c.prefs.vrDefaultFov || 100);
+    c.setVrMode(next, true);
+    flash(vrSummary(next), 'globe');
+  }, [flash]);
 
   /* ---------- A picture (看图) ---------- */
   const pictureBox = useCallback(() => (overlayLayout ? rootRef.current : videoBoxRef.current)?.getBoundingClientRect() ?? null, [overlayLayout]);
@@ -964,6 +1016,33 @@ export const PlayerChrome: React.FC<{
         }
         case 'panelPicture': toggleCardByKey('picture'); return true;
         case 'panelAspect': toggleCardByKey('aspect'); return true;
+        case 'vrPanel':
+          if (c.prefs.vrExtOn === false || c.snap.audio || c.snap.image || c.snap.discMenuActive) return false;
+          toggleCardByKey('vr');
+          return true;
+        case 'vrCycle':
+          if (c.prefs.vrExtOn === false || c.snap.audio || c.snap.image || c.snap.discMenuActive) return false;
+          cycleVrPreset();
+          return true;
+        case 'vrToggle': {
+          if (c.prefs.vrExtOn === false || c.snap.audio || c.snap.image || c.snap.discMenuActive) return false;
+          const cur = c.snap.vr ?? EMPTY_VR_MODE;
+          const next = cur.enabled
+            ? { ...cur, enabled: false, geometry: 'flat' as const }
+            : { ...cur, enabled: true, geometry: cur.geometry === 'flat' ? ('180' as const) : cur.geometry, stereo: cur.geometry === 'flat' ? ('sbs' as const) : cur.stereo };
+          c.setVrMode(next, true);
+          flash(vrSummary(next), 'globe');
+          return true;
+        }
+        case 'vrReset':
+          if (!c.snap.vr?.enabled) return false;
+          vrRef.current.reset();
+          flash(t('player.vr.viewReset'), 'globe');
+          return true;
+        case 'vrFreeLook':
+          if (!c.snap.vr?.enabled) return false;
+          vrRef.current.toggleFreeLook(videoBoxRef.current ?? rootRef.current);
+          return true;
         case 'panelPlaylist':
           if (c.snap.live) return false;
           toggleCardByKey('playlist');
@@ -981,7 +1060,7 @@ export const PlayerChrome: React.FC<{
           return false;
       }
     },
-    [actions, flash, t, toggleCardByKey],
+    [actions, cycleVrPreset, flash, t, toggleCardByKey],
   );
 
   /* ---------- Mouse buttons (middle / side buttons bound as shortcuts) ---------- */
@@ -994,6 +1073,12 @@ export const PlayerChrome: React.FC<{
       const c = ctlRef.current;
       if (c.snap.discMenuActive) return;
       const act = actionForSpec(c.prefs.playerKeys, spec);
+      if (!act && spec === 'MouseMiddle' && c.snap.vr?.enabled && !c.snap.audio && !c.snap.image) {
+        e.preventDefault();
+        e.stopPropagation();
+        vrRef.current.toggleFreeLook(videoBoxRef.current ?? rootRef.current);
+        return;
+      }
       if (!act || !runAction(act)) return;
       e.preventDefault();
       e.stopPropagation();
@@ -1147,7 +1232,11 @@ export const PlayerChrome: React.FC<{
         // a key of the user's or a default one (lib/shortcuts)
       } else if ((k === 'Enter' && e.altKey) || (k === 'Enter' && el.tagName !== 'BUTTON')) actions.fullscreen();
       else if (k === 'Escape') {
-        if (card) setCard(null);
+        if (vrRef.current.freeLook) {
+          vrRef.current.exitFreeLook();
+        } else if (performance.now() - vrRef.current.freeLookExitedAt() < 180) {
+          // Pointer Lock just exited on this Escape: keep fullscreen intact.
+        } else if (card) setCard(null);
         else if (c.win.fullscreen) c.windowAction('exit-fullscreen');
         else handled = false;
       } else if (k === 'PrintScreen') void actions.screenshot();
@@ -1217,6 +1306,34 @@ export const PlayerChrome: React.FC<{
     window.addEventListener('pointerup', done);
     window.addEventListener('pointercancel', done);
   };
+  const dragVr = (e: React.PointerEvent) => {
+    let x = e.clientX;
+    let y = e.clientY;
+    let far = false;
+    const onMove = (ev: PointerEvent) => {
+      if (!far && Math.hypot(ev.clientX - x, ev.clientY - y) < 4) return;
+      if (!far) setDragging(true);
+      far = true;
+      vrRef.current.drag(ev.clientX - x, ev.clientY - y);
+      x = ev.clientX;
+      y = ev.clientY;
+    };
+    const done = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', done);
+      window.removeEventListener('pointercancel', done);
+      if (far) suppressClickUntil.current = performance.now() + 350;
+      setDragging(false);
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* a click forwarded by the host has no live pointer */
+    }
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', done);
+    window.addEventListener('pointercancel', done);
+  };
   const onPicturePointerDown = (e: React.PointerEvent) => {
     if (ctlRef.current.snap.discMenuActive) return;
     if (statsHit(e.clientX, e.clientY)) return;
@@ -1225,6 +1342,15 @@ export const PlayerChrome: React.FC<{
     // The popup layer's 跳过 pill, likewise.
     if (remote && pillHitAt(ctlRef.current, e.clientX - origin().x, e.clientY - origin().y, false)) return;
     if (ctlRef.current.snap.image && picRef.current.loose && e.button === 0) return dragPicture(e);
+    if (ctlRef.current.snap.vr?.enabled && !ctlRef.current.snap.audio && !ctlRef.current.snap.image && e.button === 0 && !card) {
+      if (e.ctrlKey) {
+        suppressClickUntil.current = performance.now() + 350;
+        vrRef.current.toggleFreeLook(videoBoxRef.current ?? rootRef.current);
+        return;
+      }
+      if (vrRef.current.freeLook) return;
+      return dragVr(e);
+    }
     if (!desktopWin || fullscreen || e.button !== 0 || card) return;
     const x0 = e.clientX;
     const y0 = e.clientY;
@@ -1293,6 +1419,11 @@ export const PlayerChrome: React.FC<{
     if (ctlRef.current.snap.image && !(act && PICTURE_ACTIONS.has(act))) {
       // Two fingers apart on a trackpad come as a wheel with Ctrl held, in small steps.
       picRef.current.zoomBy(-Math.max(-1, Math.min(1, (px / 100) * (e.ctrlKey ? 5 : 1))) * ZOOM_STEP, e.clientX, e.clientY);
+      return;
+    }
+    if (ctlRef.current.snap.vr?.enabled && !ctlRef.current.snap.audio && !act) {
+      const fov = vrRef.current.zoomFov(px < 0 ? -VR_WHEEL_FOV_STEP : VR_WHEEL_FOV_STEP);
+      flash(t('player.vr.fovToast', { deg: fov }), 'globe');
       return;
     }
     {
@@ -1606,6 +1737,31 @@ export const PlayerChrome: React.FC<{
             {!s.discMenuMode && s.hasBlurayMenu && (
               <IconButton icon="home" label={tr('player.backToDiscMenu')} kbd={modKbd('M')} onClick={() => ctl.openBlurayMenu()} />
             )}
+            {vrButtonVisible && (
+              <button
+                type="button"
+                data-card="vr"
+                data-tip={`${tr('player.cards.vr')} · ${vrSummary(vrState, tr)}`}
+                data-tip-kbd={[primaryKbd(ctl.prefs.playerKeys, 'vrCycle'), primaryKbd(ctl.prefs.playerKeys, 'vrPanel')].filter(Boolean).join('  ')}
+                aria-expanded={card?.kind === 'vr'}
+                onClick={(e) => toggleCard('vr', e.currentTarget)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  cycleVrPreset();
+                }}
+                className="btn pod-btn app-no-drag flex h-[34px] items-center gap-1.5 px-2.5"
+                style={{
+                  background: card?.kind === 'vr' || vrActive ? 'color-mix(in srgb, var(--accent) 30%, transparent)' : undefined,
+                  color: '#fff',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                <Icon name="globe" size={14} still color="currentColor" />
+                <span>{vrBadge(vrState)}</span>
+              </button>
+            )}
             <MenuButton kind="enhance" icon="sparkles" label={tr('player.cards.enhance')} open={card?.kind === 'enhance'} onToggle={toggleCard} lit={enhanceLit} />
           </div>
           <div className={`pod ${overlayLayout ? 'glass' : ''}`}>
@@ -1730,11 +1886,18 @@ export const PlayerChrome: React.FC<{
     <>
       <BusySpinner busy={busy} />
       <ScrubBubble preview={preview} />
-      <PlayerCard kind={card?.kind ?? null} anchor={cardAnchor} ctl={ctl} onClose={() => setCard(null)} />
+      <PlayerCard
+        kind={card?.kind ?? null}
+        anchor={cardAnchor}
+        ctl={ctl}
+        onClose={() => setCard(null)}
+        onVrFreeLook={startVrFreeLook}
+        onOpenVr={openVrCard}
+      />
     </>
   ) : null;
 
-  const pictureCursor = s.image && pic.loose && chromeShown ? { cursor: dragging ? 'grabbing' : 'grab' } : undefined;
+  const pictureCursor = vrFreeLook ? { cursor: 'none' } : (s.image && pic.loose && chromeShown) || (vrActive && chromeShown) ? { cursor: dragging ? 'grabbing' : 'grab' } : undefined;
 
   /* ---------- Layouts ---------- */
   if (overlayLayout) {
