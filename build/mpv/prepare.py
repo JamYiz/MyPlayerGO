@@ -4,7 +4,7 @@
     prepare.py <mpv-winbuild-cmake dir>
 
 - every patch in patches/ and windows/patches/mpv/ is applied to mpv, those in
-  windows/patches/libplacebo/ to libplacebo (git am, like the build's own
+  windows/patches/libplacebo/ and patches/libplacebo/ to libplacebo (git am, like the build's own
   patched packages);
 - libbluray is pinned to the release whose BD-J jars the 蓝光菜单 extension
   ships (the jars and the native library must match).
@@ -45,7 +45,7 @@ def patch(name, patches, before):
 
 patches = sorted((here / "patches").glob("*.patch")) + sorted((here / "windows/patches/mpv").glob("*.patch"))
 patch("mpv", patches, "CONFIGURE_COMMAND")
-placebo = sorted((here / "windows/patches/libplacebo").glob("*.patch"))
+placebo = sorted((here / "windows/patches/libplacebo").glob("*.patch")) + sorted((here / "patches/libplacebo").glob("*.patch"))
 patch("libplacebo", placebo, "CONFIGURE_COMMAND")
 
 
