@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -137,23 +141,108 @@ func (a *AppAPI) isRemoteFSPath(serverID, p string) bool {
 	return ok
 }
 
-// resolveStrm finds what a .strm item of an Emby or Jellyfin server plays
-// from. The history keeps the item's own address (DisplayPath).
+// resolveStrm finds what a .strm item plays from — either an Emby/Jellyfin
+// media-server item or a standalone .strm file on disk or a mounted share.
+// DisplayPath always keeps the .strm's own stable address for history,
+// subtitles, scraping and VR detection.
 func (a *AppAPI) resolveStrm(req mpv.PlayRequest) (mpv.PlayRequest, error) {
-	srv, ok := a.serverByID(req.ServerID)
-	if !ok || !store.IsMediaStream(req.Path) {
+	if srv, ok := a.serverByID(req.ServerID); ok && store.IsMediaStream(req.Path) {
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		t, ok, err := vfs.ResolveStrm(ctx, srv, req.Path)
+		if !ok || err != nil {
+			return req, err
+		}
+		if req.DisplayPath == "" {
+			req.DisplayPath = store.StripMediaToken(req.Path)
+		}
+		req.Path, req.UserAgent, req.Referrer = t.URL, t.UserAgent, t.Referrer
+		streamua.Note(t.URL, t.UserAgent)
 		return req, nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	defer cancel()
-	t, ok, err := vfs.ResolveStrm(ctx, srv, req.Path)
-	if !ok || err != nil {
-		return req, err
+	if !vfs.IsStrmFile(req.Path) && !vfs.IsStrmFile(req.DisplayPath) {
+		return req, nil
 	}
+	return a.resolveStrmFile(req)
+}
+
+func (a *AppAPI) resolveStrmFile(req mpv.PlayRequest) (mpv.PlayRequest, error) {
 	if req.DisplayPath == "" {
-		req.DisplayPath = store.StripMediaToken(req.Path)
+		req.DisplayPath = req.Path
 	}
-	req.Path, req.UserAgent, req.Referrer = t.URL, t.UserAgent, t.Referrer
-	streamua.Note(t.URL, t.UserAgent)
-	return req, nil
+	cur := req.Path
+	seen := map[string]bool{}
+	for hop := 0; hop < 2; hop++ {
+		if seen[cur] {
+			return req, &vfs.UserError{Message: i18n.T("vfs.err.strmNoVideo"), Detail: i18n.T("vfs.err.strmUnsupported")}
+		}
+		seen[cur] = true
+		data, baseDir, err := a.readStrmSource(cur)
+		if err != nil {
+			return req, err
+		}
+		t, err := vfs.ParseStrmContent(data, baseDir)
+		if err != nil {
+			return req, err
+		}
+		if t.LocalPath {
+			fi, err := os.Stat(t.URL)
+			if err != nil || fi.IsDir() {
+				return req, &vfs.UserError{Message: i18n.T("vfs.err.strmNoVideo"), Detail: i18n.T("vfs.err.strmMissingTarget")}
+			}
+			if vfs.IsStrmFile(t.URL) {
+				cur = t.URL
+				continue
+			}
+		}
+		req.Path = t.URL
+		if t.UserAgent != "" {
+			req.UserAgent = t.UserAgent
+			streamua.Note(t.URL, t.UserAgent)
+		}
+		if t.Referrer != "" {
+			req.Referrer = t.Referrer
+		}
+		return req, nil
+	}
+	return req, &vfs.UserError{Message: i18n.T("vfs.err.strmNoVideo"), Detail: i18n.T("vfs.err.strmUnsupported")}
+}
+
+// readStrmSource reads up to vfs.StrmMaxBytes+1 bytes from either our local
+// gateway (SMB, WebDAV, NFS, SFTP, FTP, cloud drives) or a local file on disk.
+func (a *AppAPI) readStrmSource(src string) (data []byte, baseLocalDir string, err error) {
+	if strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") {
+		if a.gateway == nil || !strings.HasPrefix(src, a.gateway.BaseURL+"/") {
+			return nil, "", &vfs.UserError{Message: i18n.T("vfs.err.strmNoVideo"), Detail: i18n.T("vfs.err.strmUnsupported")}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, src, nil)
+		if err != nil {
+			return nil, "", err
+		}
+		resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(httpReq)
+		if err != nil {
+			return nil, "", &vfs.UserError{Message: i18n.T("vfs.err.strmNoVideo"), Detail: err.Error()}
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode >= 400 {
+			return nil, "", &vfs.UserError{Message: i18n.T("vfs.err.strmNoVideo"), Detail: fmt.Sprintf("HTTP %d", resp.StatusCode)}
+		}
+		b, err := io.ReadAll(io.LimitReader(resp.Body, vfs.StrmMaxBytes+1))
+		if err != nil {
+			return nil, "", &vfs.UserError{Message: i18n.T("vfs.err.strmNoVideo"), Detail: err.Error()}
+		}
+		return b, "", nil
+	}
+	f, err := os.Open(src)
+	if err != nil {
+		return nil, "", &vfs.UserError{Message: i18n.T("vfs.err.strmNoVideo"), Detail: err.Error()}
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, vfs.StrmMaxBytes+1))
+	if err != nil {
+		return nil, "", &vfs.UserError{Message: i18n.T("vfs.err.strmNoVideo"), Detail: err.Error()}
+	}
+	return b, filepath.Dir(src), nil
 }
