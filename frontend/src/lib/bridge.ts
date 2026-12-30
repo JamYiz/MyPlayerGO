@@ -560,6 +560,8 @@ export const desktopBridge = {
   scanFolder: (folderPath: string, shortcutId: string) => rpc<MediaItem[]>('ScanFolder', folderPath, shortcutId),
   scanAllSources: () => rpc<MediaItem[]>('ScanAllSources'),
   rescanAllSources: () => rpc<MediaItem[]>('RescanAllSources'),
+  /** The library after the servers due by now were read again, null when none was. */
+  rescanDueSources: () => rpc<MediaItem[] | null>('RescanDueSources'),
   getCachedLibrary: () => rpc<MediaItem[]>('GetCachedLibrary'),
 
   addFontFolder: (folderPath: string) => rpc<FontFolder>('AddFontFolder', folderPath),

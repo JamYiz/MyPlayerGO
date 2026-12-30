@@ -659,6 +659,8 @@ func (a *AppAPI) RescanAllSources() []vfs.MediaItem { return a.scanSources(true)
 // switch meanwhile leaves the result in that account's cache, and the caller,
 // who shows the new account by now, gets that one's library.
 func (a *AppAPI) scanSources(byUser bool) []vfs.MediaItem {
+	scansRunning.Add(1)
+	defer scansRunning.Add(-1)
 	st, dir := a.accountState()
 	old := a.cachedLibrary(dir)
 	known := scanNotes(dir)
@@ -760,6 +762,12 @@ func rescanAge(srv store.MountServer) time.Duration {
 	switch srv.Rescan {
 	case "start":
 		return 0
+	case "30m":
+		return 30 * time.Minute
+	case "1h":
+		return time.Hour
+	case "6h":
+		return 6 * time.Hour
 	case "12h":
 		return 12 * time.Hour
 	case "24h":

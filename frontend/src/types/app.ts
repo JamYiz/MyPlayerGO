@@ -248,7 +248,7 @@ export interface MountServer {
   reqRate?: number;
   reqParallel?: number;
   /** When the home folders are read again; '' is the app's choice. */
-  rescan?: '' | 'start' | '12h' | '24h' | '7d' | 'manual';
+  rescan?: '' | 'start' | '30m' | '1h' | '6h' | '12h' | '24h' | '7d' | 'manual';
   /** Came from the account's sync without its login: the user still has to enter it. */
   needsLogin?: boolean;
 }

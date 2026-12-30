@@ -3,6 +3,7 @@ import type { PluginInfo } from '../../types/app';
 import { accentInUse, LOOK_VARS, lookVars, pluginText, themeInUse } from '../pluginLook';
 import type { CalendarEpisode, CalendarItem, CalendarSource, HistoryEntry, MediaItem, MetaView } from '../../types/app';
 import { dateText, monthDays, moveTime, timeText, withDate, withTime } from '../../components/ticket/timeEdit';
+import { nextUp } from '../nextUp';
 import { heroFiles, notFirst, pickHero, playedTimes, shuffled, stillThere } from '../heroPicks';
 import { shouldAsk } from '../metaMiss';
 import { shelfUnits } from '../shelf';
@@ -33,8 +34,14 @@ export function run(): number {
   // The home's big picture
   const paths = (l: MediaItem[]) => l.map((m) => m.path);
   const show = shelfUnits([file('/s/1.mkv', { showPath: '/s', modTime: 5 }), file('/s/2.mkv', { showPath: '/s', modTime: 9 }), file('/s/3.mkv', { showPath: '/s', modTime: 1 })])[0];
-  eq('an unseen show: the first, the newest', paths(heroFiles(show, new Map())), ['/s/1.mkv', '/s/2.mkv']);
-  eq('a show being watched: where one is', paths(heroFiles(show, playedTimes([{ path: '/s/3.mkv', playedAt: 7 }, { path: '/s/1.mkv', playedAt: 3 }] as HistoryEntry[])))[0], '/s/3.mkv');
+  const far = (of: Record<string, number>) => (m: MediaItem) => of[m.path] ?? 0;
+  eq('an unseen show: the first, the newest', paths(heroFiles(show, new Map(), far({}))), ['/s/1.mkv', '/s/2.mkv']);
+  const once = playedTimes([{ path: '/s/1.mkv', playedAt: 7 }] as HistoryEntry[]);
+  eq('an episode finished: the one after it', paths(heroFiles(show, once, far({ '/s/1.mkv': 1 })))[0], '/s/2.mkv');
+  eq('all of them finished: from the start', paths(heroFiles(show, once, far({ '/s/1.mkv': 1, '/s/2.mkv': 1, '/s/3.mkv': 1 })))[0], '/s/1.mkv');
+  eq('two left half way: the one played last', nextUp([0.4, 1, 0.3, 0], (i) => [9, 20, 5, 0][i]), 0);
+  eq('a glance is not a start', nextUp([1, 0.01, 0], () => 1), 1);
+  eq('a show being watched: where one is', paths(heroFiles(show, playedTimes([{ path: '/s/3.mkv', playedAt: 7 }, { path: '/s/1.mkv', playedAt: 3 }] as HistoryEntry[]), far({ '/s/3.mkv': 0.5, '/s/1.mkv': 0.5 })))[0], '/s/3.mkv');
   const works: Record<string, string> = { '/1': 'a', '/2': 'a', '/3': '', '/4': 'b', '/5': 'c' };
   const work = (m: MediaItem) => works[m.path] ?? '';
   const picks = pickHero([[file('/3')], [file('/1')], [file('/2')], [file('/3'), file('/4')], [file('/5')]], work, 3);
