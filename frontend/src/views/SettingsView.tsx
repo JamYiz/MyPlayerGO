@@ -2383,7 +2383,7 @@ export const SettingsView: React.FC = () => {
                 <SettingRow
                   icon="monitor"
                   label={tr('settings.playback.keepDolbyLabel')}
-                  description={tr('settings.playback.keepDolbyDesc')}
+                  description={tr(settings.keepDolbyVision && !app.dolbyExtension ? 'settings.playback.keepDolbyNoExt' : 'settings.playback.keepDolbyDesc')}
                   control={<Switch checked={Boolean(settings.keepDolbyVision)} onChange={(keepDolbyVision) => updateSettings({ keepDolbyVision })} ariaLabel={tr('settings.playback.keepDolbyLabel')} />}
                 />
               )}

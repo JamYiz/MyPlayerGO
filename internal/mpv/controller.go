@@ -132,16 +132,18 @@ type LiveSnapshot struct {
 	FPS              float64       `json:"fps"`
 	BitrateMbps      float64       `json:"bitrateMbps"`
 	// NetSpeed is how fast the demuxer cache fills, in bytes a second.
-	NetSpeed       float64         `json:"netSpeed"`
-	HdrFormat      string          `json:"hdrFormat"`
-	Primaries      string          `json:"primaries"`
-	Transfer       string          `json:"transfer"`
-	SigPeak        float64         `json:"sigPeak"`
-	MaxCll         float64         `json:"maxCll"`
-	MaxFall        float64         `json:"maxFall"`
-	DoviProfile    int             `json:"doviProfile"`
-	DoviEL         string          `json:"doviEl,omitempty"`
-	DoviELDisabled bool            `json:"doviElDisabled,omitempty"`
+	NetSpeed       float64 `json:"netSpeed"`
+	HdrFormat      string  `json:"hdrFormat"`
+	Primaries      string  `json:"primaries"`
+	Transfer       string  `json:"transfer"`
+	SigPeak        float64 `json:"sigPeak"`
+	MaxCll         float64 `json:"maxCll"`
+	MaxFall        float64 `json:"maxFall"`
+	DoviProfile    int     `json:"doviProfile"`
+	DoviEL         string  `json:"doviEl,omitempty"`
+	DoviELDisabled bool    `json:"doviElDisabled,omitempty"`
+	// Windows' Dolby Vision Extensions map the film and show their own mark.
+	DolbyMapped    bool            `json:"dolbyMapped,omitempty"`
 	HwdecCurrent   string          `json:"hwdecCurrent"`
 	Buffering      bool            `json:"buffering"`
 	CacheEnd       float64         `json:"cacheEnd"`
@@ -162,11 +164,11 @@ type LiveSnapshot struct {
 	// (the 蓝光菜单 extension is missing or off); the player shows it once.
 	DiscNotice string `json:"discNotice,omitempty"`
 	// Notice is a line to show once.
-	Notice       *PlayerNotice `json:"notice,omitempty"`
+	Notice *PlayerNotice `json:"notice,omitempty"`
 	// InterpOff is why the 插帧 chosen isn't at work: "stopped" (its program
 	// gave up), "memory" (too little is free), "failed" (it didn't start).
-	InterpOff string `json:"interpOff,omitempty"`
-	AnalysisMode string        `json:"analysisMode"`
+	InterpOff    string `json:"interpOff,omitempty"`
+	AnalysisMode string `json:"analysisMode"`
 	// AnalysisOverlays are HDR 分析's measuring overlays.
 	AnalysisOverlays AnalysisOverlays `json:"analysisOverlays"`
 	SplitCompare     bool             `json:"splitCompare"`
@@ -420,6 +422,10 @@ type Controller struct {
 	// dovi is what the playing file's Dolby Vision RPUs say (dovi_play.go).
 	dovi           doviState
 	doviELDisabled bool
+	// The display stays in Dolby Vision mode (dolby.go): the filter's library
+	// while it is in, and the display it maps for.
+	dolbyOn                  bool
+	dolbyLibIn, dolbyMonitor string
 	// Disc direct/EDL playback state: MPLS stream languages keyed by PID and
 	// temporary FFMETADATA chapters file cleaned up when playback changes.
 	discStreams      map[int]DiscStreamMeta
@@ -717,7 +723,7 @@ var observed = []string{
 	"container-fps", "video-bitrate", "video-params", "hwdec-current",
 	"paused-for-cache", "demuxer-cache-state", "seeking", "eof-reached",
 	"media-title", "path", "idle-active", "cache-speed", "secondary-sid", "play-direction",
-	"osd-dimensions", "video-target-params", "disc-menu-active", "sub-text/ass",
+	"osd-dimensions", "video-target-params", "display-names", "disc-menu-active", "sub-text/ass",
 	"current-edition",
 }
 
@@ -812,6 +818,8 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 	if req.BlurayMenu {
 		args = append(args, "--keep-open-pause=no")
 	}
+	dolby, dolbyLib, dolbyMonitor := c.dolbyArgs(st.Settings.KeepDolbyVision, wid)
+	args = append(args, dolby...)
 	args = append(args, hdrArgs(st.DefaultHdrMap, hdrPresetInstalled(c.dataDir(), st.DefaultHdrMap.Preset))...)
 	// The tone lift and the island blur stay loaded for the whole session:
 	// loading a shader rebuilds mpv's pipeline (and restarts its HDR peak
@@ -1004,6 +1012,7 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 	c.shOpts = map[string]string{}
 	c.vfClip = 0
 	c.doviELDisabled = false
+	c.dolbyOn, c.dolbyLibIn, c.dolbyMonitor = len(dolby) > 0, dolbyLib, dolbyMonitor
 	c.discStreams = indexDiscStreams(req.DiscStreams)
 	c.discLangApplied = false
 	c.chaptersTempFile = req.ChaptersFile
@@ -1422,6 +1431,7 @@ func (c *Controller) snapshotLocked() LiveSnapshot {
 	s.AudioExclusive, s.ExclusiveOff = c.exclusive, c.exclusiveOff
 	s.SleepAt, s.SleepEnd = c.sleepAt, c.sleepEnd
 	s.DoviELDisabled = c.doviELDisabled
+	s.DolbyMapped = c.dolbyMaps()
 	s.AspectMode = c.aspectMode
 	if s.AspectMode == "" {
 		s.AspectMode = "fit"
@@ -1681,6 +1691,9 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 			}
 			s.Tracks = out
 			c.setHdrFormat(s)
+			if c.dolbyMaps() {
+				go c.applyTone()
+			}
 			go c.syncPluginShaders()
 			if len(c.discStreams) > 0 && !c.discLangApplied && len(out) > 0 {
 				c.discLangApplied = true
@@ -1760,7 +1773,13 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 			c.setHdrFormat(s)
 		}
 	case "hwdec-current":
+		was := c.dolbyMaps()
 		s.HwdecCurrent = rawString(raw)
+		if c.dolbyMaps() != was {
+			go c.applyTone()
+		}
+	case "display-names":
+		go c.followMonitor()
 	case "paused-for-cache":
 		s.Buffering = rawBool(raw)
 	case "demuxer-cache-state":

@@ -2103,6 +2103,7 @@ export const zhTW = {
       hdrSplashDesc: 'HDR 影片開始時在右上角顯示杜比視界、HDR10+ 等標誌；SDR 輸出時不顯示',
       keepDolbyLabel: '保持杜比視界輸出',
       keepDolbyDesc: '顯示器處於杜比視界模式時，播放 HDR 影片不切回 HDR10',
+      keepDolbyNoExt: '系統未安裝 Dolby Vision Extensions，杜比視界影片按 HDR10 映射',
       multiInstanceLabel: '允許同時開啟多個播放器',
       multiInstanceDesc: '播放時再從媒體庫開啟另一個檔案，會開新的播放器視窗，原本的繼續播放。額外開啟的播放器不記錄播放進度',
       hideChromeLabel: '全螢幕時隱藏播放器介面',

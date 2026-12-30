@@ -846,6 +846,7 @@ func (c *Controller) applyTone() {
 	tpeak := c.targetPeak
 	src := c.snap.SrcPeak
 	prevClip := c.vfClip
+	mapped := c.dolbyMaps()
 	c.mu.Unlock()
 	if tpeak <= 0 {
 		tpeak = 203
@@ -857,7 +858,7 @@ func (c *Controller) applyTone() {
 		if targetHDR && !presetOn {
 			curve = "clip"
 		}
-	} else if src <= 0 || float64(h.ClipPeak) < src {
+	} else if !mapped && (src <= 0 || float64(h.ClipPeak) < src) {
 		clip = h.ClipPeak
 	}
 	// The display's peak: a preset's on an HDR display, the setting's

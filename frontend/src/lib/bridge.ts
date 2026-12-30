@@ -199,6 +199,7 @@ export interface BackendStatePayload {
   gatewayBase: string;
   mpvVersion: string;
   mpvAvailable: boolean;
+  dolbyExtension?: boolean;
   portableDir: string;
 }
 

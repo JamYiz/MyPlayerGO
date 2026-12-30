@@ -215,10 +215,11 @@ export function usePopupSender(enabled: boolean, origin: () => Origin, onMessage
  * sits in its menu. When a film started is shared by the player windows
  * (page storage), so one that opens later, such as the full screen page,
  * doesn't show the mark again. */
-export function splashFormat(s: { loading: boolean; running: boolean; discMenuMode?: boolean; hdrFormat: string; path: string; targetHdr?: boolean }, enabled = true): string {
+export function splashFormat(s: { loading: boolean; running: boolean; discMenuMode?: boolean; hdrFormat: string; path: string; targetHdr?: boolean; dolbyMapped?: boolean }, enabled = true): string {
   const KEY = 'myplayergo.splash-at';
-  // Off in the settings, or an HDR film shown on an SDR output: no mark.
-  if (!enabled || (!s.loading && s.running && s.targetHdr === false)) return '';
+  // Off in the settings, an HDR film shown on an SDR output, or Dolby's own
+  // mark in the picture: no mark.
+  if (!enabled || s.dolbyMapped || (!s.loading && s.running && s.targetHdr === false)) return '';
   if (s.loading || !s.running || s.discMenuMode || !s.path) {
     // Opening (again): the film's next first frame starts the clock anew.
     if (s.loading) {

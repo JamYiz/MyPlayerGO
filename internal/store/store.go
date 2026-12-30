@@ -418,7 +418,7 @@ type SoftwareSettings struct {
 	// HideHdrSplash turns off the HDR format mark shown as an HDR film starts.
 	HideHdrSplash bool `json:"hideHdrSplash"`
 	// KeepDolbyVision leaves a display in the desktop's Dolby Vision mode while
-	// HDR plays (Windows; winx.SetComposed).
+	// HDR plays (Windows; internal/mpv/dolby.go).
 	KeepDolbyVision bool `json:"keepDolbyVision,omitempty"`
 	// FullscreenHideChrome is when the player's bars hide in full screen:
 	// "1", "2", "3" or "5" (seconds after the pointer stops), "never", or

@@ -216,9 +216,7 @@ func (a *AppAPI) ensurePlayerWindow(title string) (*mygo.Window, *winx.VideoHost
 	var host *winx.VideoHost
 	var herr error
 	mygo.RunOnMain(func() {
-		if host, herr = winx.NewVideoHost(w.NativeHandle()); herr == nil {
-			host.SetComposed(a.store.Snapshot().Settings.KeepDolbyVision)
-		}
+		host, herr = winx.NewVideoHost(w.NativeHandle())
 	})
 	if herr != nil {
 		w.Close()
@@ -1397,22 +1395,10 @@ func (a *AppAPI) MpvSeekKeyframe(dir int) error {
 
 // emitPlayerPrefs tells the player pages the settings changed.
 func (a *AppAPI) emitPlayerPrefs() {
-	a.applyComposed()
+	go a.mpv.KeepDolby(a.store.Snapshot().Settings.KeepDolbyVision)
 	p := a.PlayerPrefs()
 	for _, w := range a.playerWindows() {
 		_ = PlayerPrefsEvent.Emit(w, p)
-	}
-}
-
-// applyComposed follows the setting KeepDolbyVision in an open player.
-func (a *AppAPI) applyComposed() {
-	ps := a.playerShell()
-	ps.mu.Lock()
-	host := ps.host
-	ps.mu.Unlock()
-	if host != nil {
-		on := a.store.Snapshot().Settings.KeepDolbyVision
-		go mygo.RunOnMain(func() { host.SetComposed(on) })
 	}
 }
 

@@ -477,6 +477,3 @@ func (v *x11Host) Destroy() {
 
 // ObserveFullScreen is a no-op: GTK reports full screen by itself.
 func ObserveFullScreen(parent uintptr, cb func(phase string)) func() { return func() {} }
-
-// SetComposed is for Windows, whose desktop has a Dolby Vision mode.
-func (v *VideoHost) SetComposed(bool) {}

@@ -41,9 +41,6 @@ var (
 	procGetCursorPos     = user32.NewProc("GetCursorPos")
 	procGetAsyncKeyState = user32.NewProc("GetAsyncKeyState")
 	procGetSystemMetrics = user32.NewProc("GetSystemMetrics")
-	procGetWindowLongW   = user32.NewProc("GetWindowLongW")
-	procSetWindowLongW   = user32.NewProc("SetWindowLongW")
-	procSetLayeredAttrs  = user32.NewProc("SetLayeredWindowAttributes")
 )
 
 const (
@@ -54,9 +51,6 @@ const (
 	wsClipChildren = 0x02000000
 
 	wsExNoActivate = 0x08000000
-	wsExLayered    = 0x00080000
-	gwlExStyle     = 0xFFFFFFEC // -20
-	lwaAlpha       = 2
 
 	swpNoSize         = 0x0001
 	swpNoMove         = 0x0002
@@ -361,28 +355,6 @@ func (v *VideoHost) Hide() {
 	if h != 0 {
 		procShowWindow.Call(h, swHide)
 	}
-}
-
-// SetComposed makes Windows draw the picture into the desktop itself, never
-// hand it to the display past it. A display in the desktop's Dolby Vision mode
-// is switched to HDR10 for an HDR picture of its own; one blended into the
-// desktop leaves it as it is. The surface is one step short of opaque for
-// that, over the black of its own. Call it on the UI thread.
-func (v *VideoHost) SetComposed(on bool) {
-	h := v.HWND()
-	if h == 0 {
-		return
-	}
-	ex, _, _ := procGetWindowLongW.Call(h, gwlExStyle)
-	if on == (ex&wsExLayered != 0) {
-		return
-	}
-	if !on {
-		procSetWindowLongW.Call(h, gwlExStyle, ex&^wsExLayered)
-		return
-	}
-	procSetWindowLongW.Call(h, gwlExStyle, ex|wsExLayered)
-	procSetLayeredAttrs.Call(h, 0, 254, lwaAlpha)
 }
 
 // Destroy removes the surface. Call it on the UI thread.

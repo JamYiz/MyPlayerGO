@@ -6,10 +6,14 @@ These run as separate programs that MyPlayerGO starts. They are shipped unmodifi
 |---|---|---|---|
 | mpv (with FFmpeg, libplacebo, libass, libbluray and the other libraries of the mpv-winbuild-cmake build) | 0.42.0-297-gfe599d89b, FFmpeg N-130332-g6dcf0b21b | GPL-3.0-or-later as built (mpv GPL-2.0-or-later, built with its GPL features; FFmpeg configured with `--enable-gpl --enable-version3`) | https://github.com/mpv-player/mpv, https://ffmpeg.org, build recipe https://github.com/shinchiro/mpv-winbuild-cmake |
 | Vulkan loader (`runtime\mpv\vulkan\vulkan-1.dll`, LunarG's Vulkan Runtime) | 1.4.370.0 | Apache-2.0 and MIT (`runtime\mpv\vulkan\LICENSE.txt`) | https://github.com/KhronosGroup/Vulkan-Loader, https://vulkan.lunarg.com |
+| libdovi (`runtime\mpv\dolby\dovi.dll`) | 3.5.0 | MIT (`runtime\mpv\dolby\LICENSES.txt`) | https://github.com/quietvoid/dovi_tool |
+| DVPlayer's composer shader (inside `runtime\mpv\dolby\mpg-dolby.dll`, changed) | as of December 2026 | MIT (`runtime\mpv\dolby\LICENSES.txt`) | https://github.com/edi-spack/DVPlayer |
 | MediaInfo CLI (MediaInfoLib) | 26.10 | BSD-2-Clause (`runtime\mediainfo\LICENSE`) | https://mediaarea.net/en/MediaInfo |
 | libcurl (`LIBCURL.DLL`, shipped with MediaInfo) | as shipped with MediaInfo 26.10 | curl license (below) | https://curl.se |
 | libbluray BD-J (`libbluray-j2se-1.5.1.jar`, `libbluray-awt-j2se-1.5.1.jar`) | 1.5.1 | LGPL-2.1-or-later | https://code.videolan.org/videolan/libbluray |
 | Eclipse Temurin JRE | 17.0.21.1+2 | GPL-2.0 with the Classpath Exception, plus the notices in `runtime\bdj\jre\legal\` and `runtime\bdj\jre\NOTICE` | https://adoptium.net |
+
+The Windows mpv has the changes in `build/mpv/patches` and `build/mpv/windows/patches`. `mpg-dolby.dll` is part of MyPlayerGO (`build/tools/dolby`); it uses the Dolby Vision Extensions installed in Windows, driven as the notes of DVLC (https://github.com/eliasailenei/DVLC, LGPL-2.1-or-later) describe. Nothing of Dolby's is included, and MyPlayerGO is not certified by or affiliated with Dolby Laboratories.
 
 The GNU GPL and LGPL require that the corresponding source code of these binaries be available. It is at the source addresses above; for the exact mpv build, use the mpv-winbuild-cmake revision of the date shown by `mpv --version`.
 Downloaded on request (not bundled): Anime4K GLSL shaders v4.0.1, MIT License, https://github.com/bloc97/Anime4K (the app writes their license beside them).

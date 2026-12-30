@@ -78,7 +78,8 @@ func (c *Controller) SetDoviEL(enabled bool) error {
 	c.mu.Unlock()
 	_ = c.send("vf", "remove", "@mpgel")
 	if !enabled {
-		return c.send("vf", "add", "@mpgel:format=enhancement-layer=no")
+		// First: the layers are paired before the dolbyvision filter.
+		return c.send("vf", "pre", "@mpgel:format=enhancement-layer=no")
 	}
 	return nil
 }

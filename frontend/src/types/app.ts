@@ -1370,6 +1370,8 @@ export interface MpvLiveSnapshot {
   doviProfile: number;
   doviEl?: string;
   doviElDisabled?: boolean;
+  /** Windows' Dolby Vision Extensions map the film and show their own mark. */
+  dolbyMapped?: boolean;
   hwdecCurrent: string;
   buffering: boolean;
   cacheEnd: number;
