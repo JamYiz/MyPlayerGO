@@ -4,7 +4,7 @@ MyPlayerGO is licensed under the GNU General Public License, version 3 or (at yo
 These run as separate programs that MyPlayerGO starts. They are shipped unmodified in `runtime\`.
 | Component | Version | License | Source |
 |---|---|---|---|
-| mpv (with FFmpeg, libplacebo, libass, libbluray and the other libraries of the mpv-winbuild-cmake build) | 0.42.0-297-gfe599d89b, FFmpeg N-130332-g6dcf0b21b | GPL-3.0-or-later as built (mpv GPL-2.0-or-later, built with its GPL features; FFmpeg configured with `--enable-gpl --enable-version3`) | https://github.com/mpv-player/mpv, https://ffmpeg.org, build recipe https://github.com/shinchiro/mpv-winbuild-cmake |
+| mpv (with FFmpeg, libplacebo, libass, libbluray and the other libraries of the mpv-winbuild-cmake build) | 0.42.0-298-gddd12b3d4, FFmpeg N-130332-g6dcf0b21b | GPL-3.0-or-later as built (mpv GPL-2.0-or-later, built with its GPL features; FFmpeg configured with `--enable-gpl --enable-version3`) | https://github.com/mpv-player/mpv, https://ffmpeg.org, build recipe https://github.com/shinchiro/mpv-winbuild-cmake |
 | Vulkan loader (`runtime\mpv\vulkan\vulkan-1.dll`, LunarG's Vulkan Runtime) | 1.4.370.0 | Apache-2.0 and MIT (`runtime\mpv\vulkan\LICENSE.txt`) | https://github.com/KhronosGroup/Vulkan-Loader, https://vulkan.lunarg.com |
 | libdovi (`runtime\mpv\dolby\dovi.dll`) | 3.5.0 | MIT (`runtime\mpv\dolby\LICENSES.txt`) | https://github.com/quietvoid/dovi_tool |
 | DVPlayer's composer shader (inside `runtime\mpv\dolby\mpg-dolby.dll`, changed) | as of December 2026 | MIT (`runtime\mpv\dolby\LICENSES.txt`) | https://github.com/edi-spack/DVPlayer |
