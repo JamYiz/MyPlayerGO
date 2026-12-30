@@ -136,6 +136,9 @@ kubai = os.environ.get("KUBAI_LICENSE") or os.path.join(root, "frontend/node_mod
 add("Kubai Icons", "MIT", "https://www.npmjs.com/package/kubai-icons-react", read(kubai))
 cipher = [l[3:] if l.startswith("// ") else "" for l in read(root, "internal/clouddrive/m115.go").splitlines() if l.startswith("//")]
 add("115driver", "MIT", "https://github.com/SheltonZhu/115driver", "\n".join(cipher[cipher.index("") + 1:cipher.index("SOFTWARE.") + 1]) + "\n")
+add("OpenList", "AGPL-3.0", "https://github.com/OpenListTeam/OpenList", "The cloud drives of the iOS app (internal/clouddrive) were written after the source of OpenList v4.2.10 by the OpenList Team, a fork of AList by Xhofe, and are under the same licence.\n\n" + read(root, "internal/clouddrive/LICENSE"))
+# The tables of pinyin and Traditional characters (Search/cjk.txt).
+add("Unihan (Unicode Character Database)", "Unicode-3.0", "https://www.unicode.org/charts/unihan.html", read(here, "tools/LICENSE-Unicode.txt"))
 
 # The Go modules the archive is made of.
 env = dict(os.environ, GOOS="ios", GOARCH="arm64", CGO_ENABLED="1")
@@ -154,7 +157,7 @@ def kind(t):
     sys.exit("unknown licence: " + t[:200])
 
 for line in sorted(set(mods.split("\n"))):
-    if not line or line.startswith("github.com/WhiteBr1ck/") or line.startswith("github.com/egoist/mygo "):
+    if not line or line.startswith("github.com/WhiteBr1ck/"):  # mygo is ios/backend/mygo, with its licence
         continue
     path, version, folder = line.split(" ", 2)
     f = next((x for x in sorted(os.listdir(folder)) if re.match(r"(?i)(licen[cs]e|copying)", x)), None)

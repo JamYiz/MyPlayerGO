@@ -1,3 +1,7 @@
+// Written after the source of OpenList v4.2.10, drivers/189_tv: the signatures
+// and the session follow it.
+// https://github.com/OpenListTeam/OpenList, GNU AGPL v3.0: LICENSE in this folder.
+
 package clouddrive
 
 import (

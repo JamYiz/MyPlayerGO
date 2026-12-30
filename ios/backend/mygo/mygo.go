@@ -6,6 +6,10 @@
 //
 // ios/backend/go.mod puts it in mygo's place; the Windows and macOS apps
 // never see it.
+//
+// The names of its types, fields and constants and the signatures of its
+// functions are those of mygo v0.10.0, which is under the MIT License (LICENSE
+// in this folder); what the functions do here is our own.
 package mygo
 
 import (

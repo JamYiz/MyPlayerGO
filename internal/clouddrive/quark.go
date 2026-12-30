@@ -1,3 +1,11 @@
+// Written after the source of OpenList v4.2.10, drivers/quark_uc.
+// https://github.com/OpenListTeam/OpenList, GNU AGPL v3.0: LICENSE in this folder.
+//
+// The addresses and values of Quark's sign-in by a code were first learnt from
+// QuarkApi.java of AndroidCatVodSpider
+// (https://git.nixnet.services/dongge/AndroidCatVodSpider) and then checked
+// against the script of Quark's own page. None of its code is here.
+
 package clouddrive
 
 import (
