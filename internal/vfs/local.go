@@ -110,6 +110,7 @@ var videoExts = map[string]bool{
 	".wmv":  true,
 	".iso":  true,
 	".m4v":  true,
+	".strm": true,
 }
 
 // IsVideoFile reports whether name ends in a video (or disc image) extension.
