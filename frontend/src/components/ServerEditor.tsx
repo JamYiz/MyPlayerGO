@@ -69,7 +69,9 @@ const AccessLimits: React.FC<{ draft: MountServer; drive: string | null; patch: 
   const rate = (n: number) => (n < 0 ? t('servers.editor.noLimit') : n < 1 ? t('servers.editor.perTwoSec') : t('servers.editor.perSec', { n }));
   const many = (n: number) => (n < 0 ? t('servers.editor.noLimit') : String(n));
   const auto = (v: string) => t('servers.editor.autoIs', { v });
-  const rescans = { start: t('servers.editor.rescanStart'), '30m': t('servers.editor.rescan30m'), '1h': t('servers.editor.rescan1h'), '6h': t('servers.editor.rescan6h'), '12h': t('servers.editor.rescan12h'), '24h': t('servers.editor.rescan24h'), '7d': t('servers.editor.rescan7d'), manual: t('servers.editor.rescanManual') };
+  // A cloud drive locks out who asks too often.
+  const quick = drive ? {} : { '5m': t('servers.editor.rescan5m'), '15m': t('servers.editor.rescan15m') };
+  const rescans = { start: t('servers.editor.rescanStart'), ...quick, '30m': t('servers.editor.rescan30m'), '1h': t('servers.editor.rescan1h'), '6h': t('servers.editor.rescan6h'), '12h': t('servers.editor.rescan12h'), '24h': t('servers.editor.rescan24h'), '7d': t('servers.editor.rescan7d'), manual: t('servers.editor.rescanManual') };
   const pick = (label: string, value: string, onChange: (v: string) => void, options: { value: string; label: string }[]) => (
     <label className="block min-w-0">
       <span className="field-label">{label}</span>

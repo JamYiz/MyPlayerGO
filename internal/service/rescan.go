@@ -20,6 +20,10 @@ var rescanTries = struct {
 	at map[string]time.Time
 }{at: map[string]time.Time{}}
 
+// rescanning: RescanDueSources is at work. A big library takes longer to read
+// than the shortest time that can be set.
+var rescanning atomic.Bool
+
 const rescanRetry = 30 * time.Minute
 
 // timed says whether srv's folders are read again after a time, not only at
@@ -33,9 +37,10 @@ func timed(srv store.MountServer) bool {
 // while the app stays open. It returns the library as it is then, nil when no
 // server was read. What is playing keeps its server to itself.
 func (a *AppAPI) RescanDueSources() []vfs.MediaItem {
-	if scansRunning.Load() > 0 {
-		return nil // a scan of everything is under way
+	if scansRunning.Load() > 0 || !rescanning.CompareAndSwap(false, true) {
+		return nil // a scan is under way
 	}
+	defer rescanning.Store(false)
 	st, dir := a.accountState()
 	known, now := scanNotes(dir), time.Now()
 	playing := ""

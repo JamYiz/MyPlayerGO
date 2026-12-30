@@ -480,6 +480,8 @@ export const zhCN = {
       perTwoSec: '每 2 秒 1 次',
       noLimit: '不限制',
       rescanStart: '每次打开',
+      rescan5m: '每 5 分钟',
+      rescan15m: '每 15 分钟',
       rescan30m: '每 30 分钟',
       rescan1h: '每小时',
       rescan6h: '每 6 小时',

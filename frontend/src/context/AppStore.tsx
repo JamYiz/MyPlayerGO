@@ -438,7 +438,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .rescanDueSources()
         .then((found) => found && !cancelled && gen === libraryGen && setMedia(found))
         .catch(() => {});
-    }, 5 * 60_000);
+    }, 60_000);
     // Another account became active: the page follows it as a whole.
     const offSwitched = onDesktopEvent<BackendStatePayload>('myplayergo:account-switched', (st) => {
       if (!st) return;

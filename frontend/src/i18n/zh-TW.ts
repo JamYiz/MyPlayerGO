@@ -482,6 +482,8 @@ export const zhTW = {
       perTwoSec: '每 2 秒 1 次',
       noLimit: '不限制',
       rescanStart: '每次開啟',
+      rescan5m: '每 5 分鐘',
+      rescan15m: '每 15 分鐘',
       rescan30m: '每 30 分鐘',
       rescan1h: '每小時',
       rescan6h: '每 6 小時',

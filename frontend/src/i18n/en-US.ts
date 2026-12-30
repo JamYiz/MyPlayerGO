@@ -481,6 +481,8 @@ export const enUS = {
       perTwoSec: '1 per 2 seconds',
       noLimit: 'No limit',
       rescanStart: 'On launch',
+      rescan5m: '5 minutes',
+      rescan15m: '15 minutes',
       rescan30m: '30 minutes',
       rescan1h: '1 hour',
       rescan6h: '6 hours',

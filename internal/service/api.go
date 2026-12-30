@@ -762,6 +762,10 @@ func rescanAge(srv store.MountServer) time.Duration {
 	switch srv.Rescan {
 	case "start":
 		return 0
+	case "5m":
+		return 5 * time.Minute
+	case "15m":
+		return 15 * time.Minute
 	case "30m":
 		return 30 * time.Minute
 	case "1h":
