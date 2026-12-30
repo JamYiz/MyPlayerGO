@@ -376,7 +376,7 @@ func historyRec(h store.HistoryEntry, sid string) syncHistoryRec {
 func collectHistory(c *syncCtx) (map[string]localItem, bool) {
 	out := map[string]localItem{}
 	for _, h := range c.st.History {
-		if h.Path == "" {
+		if h.Path == "" || addressHasSecret(h.Path) {
 			continue
 		}
 		sid, ok := c.sidFor(h.ServerID, h.Path)
@@ -475,7 +475,7 @@ func applyHistory(c *syncCtx, ch syncChanges) map[string]bool {
 func collectFavorites(c *syncCtx) (map[string]localItem, bool) {
 	out := map[string]localItem{}
 	for _, id := range c.st.FavoriteIDs {
-		if id != "" {
+		if id != "" && !addressHasSecret(id) {
 			out[id] = localItem{V: json.RawMessage("true")}
 		}
 	}
@@ -492,7 +492,9 @@ func applyFavorites(c *syncCtx, ch syncChanges) map[string]bool {
 func collectWatched(c *syncCtx) (map[string]localItem, bool) {
 	out := map[string]localItem{}
 	for _, id := range c.st.Watched {
-		out[id] = localItem{V: json.RawMessage("true")}
+		if !addressHasSecret(id) {
+			out[id] = localItem{V: json.RawMessage("true")}
+		}
 	}
 	return out, true
 }
@@ -1007,12 +1009,36 @@ func urlHasSecret(raw string) bool {
 		return true
 	}
 	for k := range u.Query() {
-		switch strings.ToLower(strings.NewReplacer("-", "", "_", "").Replace(k)) {
-		case "password", "passwd", "pass", "pwd", "token", "accesstoken", "key", "apikey", "auth", "authorization", "secret", "sign", "signature", "sid", "session":
+		k = strings.ToLower(strings.NewReplacer("-", "", "_", "").Replace(k))
+		switch k {
+		case "passwd", "pass", "pwd", "key", "auth", "authorization", "sig", "sign", "sid", "session":
 			return true
+		}
+		// "X-Emby-Token", "X-Amz-Signature", "client_secret"…
+		for _, end := range []string{"password", "token", "apikey", "accesskey", "secret", "signature", "credential"} {
+			if strings.HasSuffix(k, end) {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+// addressHasSecret: what was played or kept lies at an address that signs in
+// by itself. It stays on this device: the sync carries logins only in their
+// own, encrypted section. A path that isn't a web address has none, but for a
+// login before its host.
+func addressHasSecret(p string) bool {
+	p = strings.TrimPrefix(p, "file:")
+	scheme, rest, ok := strings.Cut(p, "://")
+	if !ok {
+		return false
+	}
+	host, _, _ := strings.Cut(rest, "/")
+	if strings.Contains(host, "@") {
+		return true
+	}
+	return strings.HasPrefix(strings.ToLower(scheme), "http") && strings.Contains(rest, "?") && urlHasSecret(p)
 }
 
 func iptvKey(u string) string {
