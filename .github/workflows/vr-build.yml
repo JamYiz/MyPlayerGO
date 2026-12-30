@@ -1,0 +1,73 @@
+name: VR Build & Check
+
+on:
+  push:
+    branches: [vr-build]
+  workflow_dispatch:
+
+concurrency:
+  group: vr-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-and-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Frontend build & tests
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          node src/lib/test/run.mjs
+          node src/lib/search/test/run.mjs
+
+      - name: Go vet
+        run: go vet ./...
+
+      - name: Go tests
+        run: go test -count=1 ./internal/...
+
+      - name: Build Windows GUI executable
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $Version = (Get-Content -Raw VERSION).Trim()
+          $LdFlags = "-H=windowsgui -s -w -X github.com/WhiteBr1ck/MyPlayerGO/internal/buildinfo.Version=$Version-vr"
+          go run ./build/tools/winres
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          go build -trimpath -ldflags $LdFlags -o dist/MyPlayerGO.exe ./cmd/myplayergo
+          Get-Item dist/MyPlayerGO.exe | Select-Object Name, Length
+
+      - name: Upload Windows executable
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyPlayerGO-windows-amd64-vr
+          path: dist/MyPlayerGO.exe
+          if-no-files-found: error
+
+      - name: Build macOS binary & cross-check
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          go build -o myplayergo-ci ./cmd/myplayergo
+          GOOS=windows GOARCH=amd64 go build -o /dev/null ./cmd/myplayergo
