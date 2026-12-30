@@ -1509,6 +1509,25 @@ const VrSheet: React.FC<{ open: boolean; onClose: () => void; ext?: ExtensionIte
         control={<Switch checked={Boolean(settings.vrInvertMouse)} onChange={(vrInvertMouse) => updateSettings({ vrInvertMouse })} ariaLabel={tr('settings.lab.vr.invertMouseLabel')} />}
       />
       <SettingRow
+        icon="gauge"
+        label={tr('settings.lab.vr.sensitivityLabel')}
+        description={tr('settings.lab.vr.sensitivityDesc')}
+        control={
+          <div className="flex w-[190px] items-center gap-2.5">
+            <Slider
+              ariaLabel={tr('settings.lab.vr.sensitivityLabel')}
+              min={3}
+              max={30}
+              value={Math.round((settings.vrSensitivity && settings.vrSensitivity >= 0.3 && settings.vrSensitivity <= 3 ? settings.vrSensitivity : 1) * 10)}
+              onChange={(v) => updateSettings({ vrSensitivity: Math.round(v) / 10 })}
+            />
+            <span className="t-xs t-num w-9 text-right" style={{ color: 'var(--ink-2)' }}>
+              {(settings.vrSensitivity && settings.vrSensitivity >= 0.3 && settings.vrSensitivity <= 3 ? settings.vrSensitivity : 1).toFixed(1)}×
+            </span>
+          </div>
+        }
+      />
+      <SettingRow
         icon="tag"
         label={tr('settings.lab.vr.keywordsLabel')}
         description={tr('settings.lab.vr.keywordsDesc')}

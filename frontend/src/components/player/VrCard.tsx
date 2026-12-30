@@ -98,6 +98,7 @@ export const VrCard: React.FC<{
 
   const fovVal = Math.round(vr.fov || defaultFov);
   const invertMouse = Boolean(ctl.prefs.vrInvertMouse);
+  const sensVal = ctl.prefs.vrSensitivity && ctl.prefs.vrSensitivity >= 0.3 && ctl.prefs.vrSensitivity <= 3 ? ctl.prefs.vrSensitivity : 1;
 
   return (
     <div className="flex flex-col" style={{ maxHeight: maxH }}>
@@ -233,6 +234,23 @@ export const VrCard: React.FC<{
               <div className="flex items-center justify-between px-0.5 py-0.5">
                 <span className="t-xs text-white/75">{tr('player.vr.invertMouse')}</span>
                 <Switch size="sm" checked={invertMouse} onChange={(on) => ctl.setVrInvertMouse(on)} ariaLabel={tr('player.vr.invertMouse')} />
+              </div>
+              <div className="px-0.5">
+                <div className="t-xs mb-1 flex items-center justify-between text-white/60">
+                  <span>{tr('player.vr.sensitivity')}</span>
+                  <span className="t-num font-medium text-white/85">{sensVal.toFixed(1)}×</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="t-num text-[11px] text-white/40">0.3×</span>
+                  <FlatSlider
+                    ariaLabel={tr('player.vr.sensitivity')}
+                    value={Math.round((sensVal - 0.3) * 10)}
+                    max={27}
+                    onChange={(v) => ctl.setVrSensitivity(Math.round((0.3 + v / 10) * 10) / 10)}
+                    className="flex-1"
+                  />
+                  <span className="t-num text-[11px] text-white/40">3.0×</span>
+                </div>
               </div>
             </div>
           </>

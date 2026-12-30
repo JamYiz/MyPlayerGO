@@ -587,6 +587,7 @@ type SoftwareSettings struct {
 	VrAuto2to1      bool     `json:"vrAuto2to1,omitempty"`
 	VrDefaultFov    float64  `json:"vrDefaultFov,omitempty"`
 	VrInvertMouse   bool     `json:"vrInvertMouse,omitempty"`
+	VrSensitivity   float64  `json:"vrSensitivity,omitempty"`
 	VrKeywords      []string `json:"vrKeywords,omitempty"`
 }
 

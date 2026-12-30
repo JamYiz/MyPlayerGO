@@ -381,6 +381,7 @@ export interface PlayerPrefs {
   vrExtOn?: boolean;
   vrInvertMouse?: boolean;
   vrDefaultFov?: number;
+  vrSensitivity?: number;
 }
 
 /** Where the film data comes from ('' = the source's own address). */
@@ -688,6 +689,7 @@ export const desktopBridge = {
   mpvResetVrCamera: () => rpc<void>('MpvResetVrCamera'),
   mpvRedetectVr: () => rpc<void>('MpvRedetectVr'),
   playerSetVrInvertMouse: (invert: boolean) => rpc<void>('PlayerSetVrInvertMouse', invert),
+  playerSetVrSensitivity: (sens: number) => rpc<void>('PlayerSetVrSensitivity', sens),
   /** `floats`: how many of the first rects float (cards, menus, prompts) rather than being islands; HDR 分析's panels make room only for islands. */
   mpvSetIslandBlur: (b: { mode: 'show' | 'hide' | 'off'; rects?: number[]; title?: number[]; level?: number; floats?: number }) =>
     rpc<void>('MpvSetIslandBlur', { rects: [], title: [], level: 1, floats: 0, ...b, seq: nextBlurSeq() }),

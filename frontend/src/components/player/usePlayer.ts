@@ -217,10 +217,11 @@ export interface PlayerController {
   setAspect: (mode: string) => void;
   /** VR panoramic projection controls. */
   setVrMode: (mode: VrMode, remember?: boolean) => void;
-  setVrCamera: (cam: VrCamera) => void;
+  setVrCamera: (cam: VrCamera) => Promise<void> | void;
   resetVrCamera: () => void;
   redetectVr: () => void;
   setVrInvertMouse: (invert: boolean) => void;
+  setVrSensitivity: (sens: number) => void;
   setAudioOptions: (device: string, passthrough: boolean, delayMs: number) => void;
   toggleStats: () => void;
   openBlurayMenu: () => void;
@@ -292,7 +293,7 @@ export const EMPTY_SNAPSHOT: MpvLiveSnapshot = {
 
 const EMPTY_WIN: PlayerWindowState = { fullscreen: false, maximized: false, onTop: false, focused: true };
 
-export const DEFAULT_PREFS: PlayerPrefs = { showNetSpeed: false, screenshotButton: false, seekForwardSec: 10, seekBackSec: 10, holdSpeed: 2.5, keyframeSeek: false, hdrSplash: true, language: 'zh-CN', hideChrome: '3', lyrics: true, vrExtOn: true, vrDefaultFov: 100 };
+export const DEFAULT_PREFS: PlayerPrefs = { showNetSpeed: false, screenshotButton: false, seekForwardSec: 10, seekBackSec: 10, holdSpeed: 2.5, keyframeSeek: false, hdrSplash: true, language: 'zh-CN', hideChrome: '3', lyrics: true, vrExtOn: true, vrDefaultFov: 100, vrSensitivity: 1 };
 
 /** Browser preview: ?hide=edge. */
 const PREVIEW_PREFS: PlayerPrefs = typeof window === 'undefined' ? DEFAULT_PREFS : { ...DEFAULT_PREFS, hideChrome: (new URLSearchParams(window.location.search).get('hide') as PlayerPrefs['hideChrome']) ?? '3' };
@@ -556,9 +557,7 @@ export function useMpvPlayer(): PlayerController {
         optimisticSet({ vr: mode });
         void desktopBridge.mpvSetVrMode(mode, remember).catch(() => {});
       },
-      setVrCamera: (cam) => {
-        void desktopBridge.mpvSetVrCamera(cam).catch(() => {});
-      },
+      setVrCamera: (cam) => desktopBridge.mpvSetVrCamera(cam).catch(() => {}),
       resetVrCamera: () => {
         const cur = snap.vr ?? EMPTY_VR_MODE;
         optimisticSet({ vr: { ...cur, fov: prefs.vrDefaultFov || 100 } });
@@ -570,6 +569,11 @@ export function useMpvPlayer(): PlayerController {
       setVrInvertMouse: (vrInvertMouse) => {
         setPrefs((p) => ({ ...p, vrInvertMouse }));
         void desktopBridge.playerSetVrInvertMouse(vrInvertMouse).catch(() => {});
+      },
+      setVrSensitivity: (vrSensitivity) => {
+        const clamped = Math.max(0.3, Math.min(3.0, Math.round(vrSensitivity * 10) / 10));
+        setPrefs((p) => ({ ...p, vrSensitivity: clamped }));
+        void desktopBridge.playerSetVrSensitivity(clamped).catch(() => {});
       },
       setAudioOptions: (device, passthrough, delayMs) => {
         optimisticSet({ audioDevice: device, audioPassthrough: passthrough, audioDelayMs: delayMs });
@@ -619,6 +623,7 @@ export function useSimPlayer(d: SimDeps): PlayerController {
   const [aspect, setAspect] = useState('fit');
   const [simVr, setSimVr] = useState<VrMode>(EMPTY_VR_MODE);
   const [simVrInvert, setSimVrInvert] = useState(false);
+  const [simVrSens, setSimVrSens] = useState(1);
   const [simOverlays, setSimOverlays] = useState<AnalysisOverlays>(NO_OVERLAYS);
   const clock = useMemo(() => new PlaybackClock(), []);
   useEffect(() => {
@@ -751,7 +756,7 @@ export function useSimPlayer(d: SimDeps): PlayerController {
     setNetSpeedPinned: setNetPinned,
     setLyrics: () => {},
     setMusicStyle: () => {},
-    prefs: { ...PREVIEW_PREFS, vrInvertMouse: simVrInvert },
+    prefs: { ...PREVIEW_PREFS, vrInvertMouse: simVrInvert, vrSensitivity: simVrSens },
     setAspect,
     setVrMode: (mode) => setSimVr(mode),
     setVrCamera: (cam) => {
@@ -760,6 +765,7 @@ export function useSimPlayer(d: SimDeps): PlayerController {
     resetVrCamera: () => setSimVr((v) => ({ ...v, fov: 100 })),
     redetectVr: () => setSimVr(EMPTY_VR_MODE),
     setVrInvertMouse: setSimVrInvert,
+    setVrSensitivity: setSimVrSens,
     setAudioOptions: (device, passthrough, delayMs) => d.updatePlayer({ audioDevice: device, audioPassthrough: passthrough, audioDelayMs: delayMs }),
     toggleStats: () => setStatsOpen(!statsOpen()),
     openBlurayMenu: () => d.updatePlayer({ showBlurayMenu: true }),

@@ -140,3 +140,11 @@ func TestVrModeNormalizedUnsupportedPair(t *testing.T) {
 		t.Fatalf("unexpected normalized mode: %+v", m)
 	}
 }
+
+func TestVrCamDeltaOpt(t *testing.T) {
+	got := vrCamDeltaOpt(VrMode{Fov: 90}, VrCamera{Yaw: 0.5, Pitch: -0.25, Roll: 0, Fov: 0})
+	want := "vrFov=1.57080,vrYaw=0.50000,vrPitch=-0.25000,vrRoll=0.00000"
+	if got != want {
+		t.Fatalf("vrCamDeltaOpt = %q, want %q", got, want)
+	}
+}

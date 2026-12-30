@@ -139,3 +139,18 @@ func (a *AppAPI) PlayerSetVrInvertMouse(invert bool) error {
 	a.playerSetting()
 	return err
 }
+
+// PlayerSetVrSensitivity updates VR mouse drag/free-look sensitivity (0.3..3.0).
+func (a *AppAPI) PlayerSetVrSensitivity(sens float64) error {
+	if sens < 0.3 {
+		sens = 0.3
+	} else if sens > 3.0 {
+		sens = 3.0
+	}
+	err := a.store.Update(func(st *store.State) {
+		st.Settings.VrSensitivity = sens
+	})
+	a.emitPlayerPrefs()
+	a.playerSetting()
+	return err
+}

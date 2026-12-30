@@ -382,6 +382,9 @@ type Controller struct {
 	aspectMode    string
 	vr            VrMode
 	vrCam         VrCamera
+	vrCamDirty    bool
+	vrCamWake     chan struct{}
+	vrCamRunning  bool
 	vrDetectedFor string
 	// islandBlur is whether the island blur shader is loaded (full screen);
 	// blurMu keeps its updates in order (they come from page events).
@@ -604,7 +607,14 @@ func (c *Controller) stop() {
 	c.plug.forget()
 	// A handover the menu armed must not open the disc again once closed.
 	c.resetDiscMenu()
+	vrWake := c.vrCamWake
 	c.mu.Unlock()
+	if vrWake != nil {
+		select {
+		case vrWake <- struct{}{}:
+		default:
+		}
+	}
 
 	if chFile != "" {
 		_ = os.Remove(chFile)
@@ -1290,7 +1300,14 @@ func (c *Controller) loadInto(req PlayRequest) error {
 	wasVr := c.resetVrForNewFileLocked()
 	aspect := c.aspectMode
 	c.resetDiscMenu()
+	vrWake := c.vrCamWake
 	c.mu.Unlock()
+	if vrWake != nil {
+		select {
+		case vrWake <- struct{}{}:
+		default:
+		}
+	}
 	if wasVr {
 		c.syncShaders()
 		_ = c.SetAspect(aspect)

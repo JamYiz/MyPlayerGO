@@ -5,6 +5,7 @@ import (
 	"math"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/vfs"
 )
@@ -199,6 +200,17 @@ func clampVrCamera(cam VrCamera, fallbackFov float64) VrCamera {
 	}
 	cam.Fov = math.Max(VrMinFovDeg, math.Min(VrMaxFovDeg, cam.Fov))
 	return cam
+}
+
+func vrCamDeltaOpt(m VrMode, cam VrCamera) string {
+	fovDeg := m.Fov
+	if cam.Fov > 0 {
+		fovDeg = cam.Fov
+	}
+	return fmt.Sprintf(
+		"vrFov=%.5f,vrYaw=%.5f,vrPitch=%.5f,vrRoll=%.5f",
+		fovDeg*math.Pi/180.0, cam.Yaw, cam.Pitch, cam.Roll,
+	)
 }
 
 func vrShaderOpts(m VrMode, cam VrCamera) map[string]string {
@@ -499,6 +511,7 @@ func (c *Controller) SetVrMode(mode VrMode) error {
 		c.vrCam.Fov = norm.Fov
 	}
 	c.vr = norm
+	c.vrCamDirty = false
 	cam := c.vrCam
 	aspect := c.aspectMode
 	connected := c.cmdc != nil
@@ -526,9 +539,9 @@ func (c *Controller) SetVrMode(mode VrMode) error {
 	return nil
 }
 
-// SetVrCamera updates yaw/pitch/roll (and optionally FOV) in real time via
-// glsl-shader-opts without rebuilding mpv's shader pipeline or broadcasting a
-// full LiveSnapshot on every pointer frame.
+// SetVrCamera records the latest yaw/pitch/roll/fov and wakes the coalescing
+// pump so stale intermediate mouse moves never queue up behind an in-flight
+// mpv IPC call.
 func (c *Controller) SetVrCamera(cam VrCamera) error {
 	c.mu.Lock()
 	if !c.vr.Enabled || c.cmdc == nil {
@@ -542,9 +555,81 @@ func (c *Controller) SetVrCamera(cam VrCamera) error {
 		c.vr.Fov = cam.Fov
 		c.dirty = true
 	}
-	m := c.vr
+	if c.shOpts == nil {
+		c.shOpts = map[string]string{}
+	}
+	fovDeg := c.vr.Fov
+	if cam.Fov > 0 {
+		fovDeg = cam.Fov
+	}
+	c.shOpts["vrFov"] = fmt.Sprintf("%.5f", fovDeg*math.Pi/180.0)
+	c.shOpts["vrYaw"] = fmt.Sprintf("%.5f", cam.Yaw)
+	c.shOpts["vrPitch"] = fmt.Sprintf("%.5f", cam.Pitch)
+	c.shOpts["vrRoll"] = fmt.Sprintf("%.5f", cam.Roll)
+	c.vrCamDirty = true
+	wake := c.ensureVrCamPumpLocked()
 	c.mu.Unlock()
-	return c.setShaderOpts(vrShaderOpts(m, cam))
+	select {
+	case wake <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
+// ensureVrCamPumpLocked starts the single latest-wins camera IPC pump for the
+// current mpv connection. Caller holds c.mu.
+func (c *Controller) ensureVrCamPumpLocked() chan struct{} {
+	if c.vrCamWake == nil {
+		c.vrCamWake = make(chan struct{}, 1)
+	}
+	if c.vrCamRunning {
+		return c.vrCamWake
+	}
+	cc := c.cmdc
+	wake := c.vrCamWake
+	c.vrCamRunning = true
+	go func() {
+		defer func() {
+			c.mu.Lock()
+			c.vrCamRunning = false
+			// If a newer update arrived while exiting, re-arm the pump.
+			if c.vrCamDirty && c.cmdc != nil && c.vr.Enabled {
+				w := c.ensureVrCamPumpLocked()
+				c.mu.Unlock()
+				select {
+				case w <- struct{}{}:
+				default:
+				}
+				return
+			}
+			c.mu.Unlock()
+		}()
+		for range wake {
+			for {
+				c.mu.Lock()
+				if c.cmdc != cc || c.cmdc == nil {
+					c.vrCamDirty = false
+					c.mu.Unlock()
+					return
+				}
+				if !c.vrCamDirty || !c.vr.Enabled {
+					c.vrCamDirty = false
+					c.mu.Unlock()
+					break
+				}
+				c.vrCamDirty = false
+				delta := vrCamDeltaOpt(c.vr, c.vrCam)
+				c.mu.Unlock()
+				// Incremental change-list avoids resending 100+ island-blur/tone
+				// shader params on every pointer frame; fall back to full set if
+				// a build rejects incremental add.
+				if _, err := cc.call(400*time.Millisecond, "change-list", "glsl-shader-opts", "add", delta); err != nil {
+					_ = c.setShaderOpts(nil)
+				}
+			}
+		}
+	}()
+	return wake
 }
 
 // ResetVrCamera recenters yaw/pitch/roll and resets FOV to the configured default.
@@ -557,6 +642,7 @@ func (c *Controller) ResetVrCamera() error {
 	fov := c.vrDefaultFovLocked()
 	c.vr.Fov = fov
 	c.vrCam = VrCamera{Fov: fov}
+	c.vrCamDirty = false
 	m, cam := c.vr, c.vrCam
 	c.dirty = true
 	c.mu.Unlock()

@@ -1238,6 +1238,7 @@ export interface SoftwareSettings {
   vrAuto2to1?: boolean;
   vrDefaultFov?: number;
   vrInvertMouse?: boolean;
+  vrSensitivity?: number;
   vrKeywords?: string[];
 }
 

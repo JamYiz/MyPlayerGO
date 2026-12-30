@@ -112,7 +112,7 @@ export function nextVrPreset(cur: VrMode | undefined, defaultFov = DEFAULT_VR_FO
 
 const PITCH_LIMIT = (85 * Math.PI) / 180;
 const BASE_DRAG_SENS = 0.0052;
-const BASE_LOOK_SENS = 0.0036;
+const BASE_LOOK_SENS = 0.0052;
 
 function normalizeYaw(a: number): number {
   let v = a;
@@ -154,39 +154,50 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
   const vr = ctl.snap.vr ?? EMPTY_VR_MODE;
   const enabled = active && Boolean(vr.enabled);
   const invert = Boolean(ctl.prefs.vrInvertMouse);
+  const sensitivity = ctl.prefs.vrSensitivity && ctl.prefs.vrSensitivity >= 0.3 && ctl.prefs.vrSensitivity <= 3 ? ctl.prefs.vrSensitivity : 1;
   const defaultFov = ctl.prefs.vrDefaultFov || DEFAULT_VR_FOV;
 
   const cam = useRef({ yaw: 0, pitch: 0, roll: 0, fov: vr.fov || defaultFov });
-  const raf = useRef(0);
+  const inFlight = useRef(false);
   const dirty = useRef(false);
   const [freeLook, setFreeLook] = useState(false);
   const freeLookRef = useRef(false);
   const freeLookExitedAtRef = useRef(0);
+  const lockSkipEvents = useRef(0);
+  const hadLock = useRef(false);
   const fallbackPos = useRef<{ x: number; y: number } | null>(null);
-  const lockedEl = useRef<HTMLElement | null>(null);
 
   const ctlRef = useRef(ctl);
   ctlRef.current = ctl;
   const invertRef = useRef(invert);
   invertRef.current = invert;
+  const sensitivityRef = useRef(sensitivity);
+  sensitivityRef.current = sensitivity;
   const defaultFovRef = useRef(defaultFov);
   defaultFovRef.current = defaultFov;
   const onFreeLookRef = useRef(onFreeLookChange);
   onFreeLookRef.current = onFreeLookChange;
 
-  const flush = useCallback(() => {
-    raf.current = 0;
-    if (!dirty.current) return;
+  // Immediate latest-wins push: dispatches immediately with zero rAF frame delay,
+  // and while one RPC is in flight coalesces all further pointer moves into a
+  // single follow-up call so camera updates never pile up or lag behind.
+  const pump = useCallback(() => {
+    if (inFlight.current || !dirty.current) return;
     dirty.current = false;
-    ctlRef.current.setVrCamera({ ...cam.current });
+    const res = ctlRef.current.setVrCamera({ ...cam.current });
+    if (res && typeof (res as Promise<void>).finally === 'function') {
+      inFlight.current = true;
+      void (res as Promise<void>).finally(() => {
+        inFlight.current = false;
+        if (dirty.current) pump();
+      });
+    }
   }, []);
 
   const schedule = useCallback(() => {
     dirty.current = true;
-    if (!raf.current) {
-      raf.current = window.requestAnimationFrame(flush);
-    }
-  }, [flush]);
+    pump();
+  }, [pump]);
 
   const setFreeLookState = useCallback((on: boolean) => {
     if (freeLookRef.current === on) return;
@@ -194,7 +205,7 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
     if (!on) {
       freeLookExitedAtRef.current = performance.now();
       fallbackPos.current = null;
-      lockedEl.current = null;
+      hadLock.current = false;
     }
     setFreeLook(on);
     onFreeLookRef.current?.(on);
@@ -247,11 +258,10 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
     }
   }, [vr.fov]);
 
-  // Cancel any pending rAF on unmount.
+  // Clear pending flag on unmount.
   useEffect(
     () => () => {
-      if (raf.current) window.cancelAnimationFrame(raf.current);
-      raf.current = 0;
+      dirty.current = false;
     },
     [],
   );
@@ -260,9 +270,17 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
   useEffect(() => {
     if (!freeLook || !enabled) return;
     const onLockChange = () => {
-      if (lockedEl.current && document.pointerLockElement !== lockedEl.current) {
+      if (document.pointerLockElement) {
+        hadLock.current = true;
+        // Guard against WebView2's occasional huge synthetic jump right on lock.
+        lockSkipEvents.current = 1;
+      } else if (hadLock.current) {
+        hadLock.current = false;
         setFreeLookState(false);
       }
+    };
+    const onLockError = () => {
+      // Pointer Lock rejected by WebView: stay in non-locked free-look fallback.
     };
     const onMove = (e: MouseEvent) => {
       if (!freeLookRef.current) return;
@@ -271,6 +289,10 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
       if (document.pointerLockElement) {
         dx = e.movementX;
         dy = e.movementY;
+        if (lockSkipEvents.current > 0) {
+          lockSkipEvents.current -= 1;
+          if (Math.abs(dx) > 200 || Math.abs(dy) > 200) return;
+        }
       } else {
         if (fallbackPos.current) {
           dx = e.clientX - fallbackPos.current.x;
@@ -280,17 +302,19 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
       }
       if (dx === 0 && dy === 0) return;
       const sign = invertRef.current ? -1 : 1;
-      const sens = BASE_LOOK_SENS * (cam.current.fov / DEFAULT_VR_FOV);
+      const sens = BASE_LOOK_SENS * sensitivityRef.current * (cam.current.fov / DEFAULT_VR_FOV);
       cam.current.yaw = normalizeYaw(cam.current.yaw + dx * sens * sign);
       cam.current.pitch = clampPitch(cam.current.pitch - dy * sens * sign);
       schedule();
     };
     const onBlur = () => exitFreeLook();
     document.addEventListener('pointerlockchange', onLockChange);
+    document.addEventListener('pointerlockerror', onLockError);
     window.addEventListener('mousemove', onMove);
     window.addEventListener('blur', onBlur);
     return () => {
       document.removeEventListener('pointerlockchange', onLockChange);
+      document.removeEventListener('pointerlockerror', onLockError);
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('blur', onBlur);
     };
@@ -300,7 +324,7 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
     (dx: number, dy: number) => {
       if (!enabled || (dx === 0 && dy === 0)) return;
       const sign = invertRef.current ? -1 : 1;
-      const sens = BASE_DRAG_SENS * (cam.current.fov / DEFAULT_VR_FOV);
+      const sens = BASE_DRAG_SENS * sensitivityRef.current * (cam.current.fov / DEFAULT_VR_FOV);
       cam.current.yaw = normalizeYaw(cam.current.yaw - dx * sens * sign);
       cam.current.pitch = clampPitch(cam.current.pitch + dy * sens * sign);
       schedule();
@@ -326,19 +350,34 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
         return false;
       }
       fallbackPos.current = null;
+      hadLock.current = false;
       const el = target ?? document.body;
       if (typeof el?.requestPointerLock === 'function') {
-        lockedEl.current = el;
+        // Ask for raw unadjusted mouse deltas to bypass Windows pointer acceleration.
+        const reqLock = (raw: boolean) => {
+          const fn = el.requestPointerLock as (opts?: { unadjustedMovement?: boolean }) => Promise<void> | void;
+          return raw ? fn.call(el, { unadjustedMovement: true }) : fn.call(el);
+        };
         try {
-          const res = el.requestPointerLock() as unknown as Promise<void> | undefined;
+          const res = reqLock(true);
           if (res && typeof res.catch === 'function') {
             void res.catch(() => {
-              // Pointer Lock denied in this WebView: stay in fallback free-look.
-              lockedEl.current = null;
+              try {
+                const retry = reqLock(false);
+                if (retry && typeof retry.catch === 'function') {
+                  void retry.catch(() => {});
+                }
+              } catch {
+                /* fall back to non-locked free-look */
+              }
             });
           }
         } catch {
-          lockedEl.current = null;
+          try {
+            reqLock(false);
+          } catch {
+            /* fall back to non-locked free-look */
+          }
         }
       }
       setFreeLookState(true);

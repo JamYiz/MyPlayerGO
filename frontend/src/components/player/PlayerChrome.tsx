@@ -1085,9 +1085,11 @@ export const PlayerChrome: React.FC<{
       if (overlayLayout) pokeFromKey();
     };
     const stopAux = (e: MouseEvent) => {
-      if (!mouseSpec(e)) return;
-      const act = actionForSpec(ctlRef.current.prefs.playerKeys, mouseSpec(e));
-      if (!act) return;
+      const spec = mouseSpec(e);
+      if (!spec) return;
+      const c = ctlRef.current;
+      const act = actionForSpec(c.prefs.playerKeys, spec);
+      if (!act && !(spec === 'MouseMiddle' && c.snap.vr?.enabled && !c.snap.audio && !c.snap.image)) return;
       e.preventDefault();
       e.stopPropagation();
     };
