@@ -588,6 +588,7 @@ type SoftwareSettings struct {
 	VrDefaultFov    float64  `json:"vrDefaultFov,omitempty"`
 	VrInvertMouse   bool     `json:"vrInvertMouse,omitempty"`
 	VrSensitivity   float64  `json:"vrSensitivity,omitempty"`
+	VrLimit180Off   bool     `json:"vrLimit180Off,omitempty"`
 	VrKeywords      []string `json:"vrKeywords,omitempty"`
 }
 
@@ -959,7 +960,7 @@ func DefaultState() State {
 //	19: 字幕自动对轴 joins them.
 //	20: 实时生成字幕 joins them.
 //	21: XeSS 插帧 joins them.
-//	22: VR 全景播放 joins them (built-in switch).
+//	22: VR 全景播放 joins them (built-in switch, off by default).
 const currentSchema = 22
 
 // VrExtensionID is VR 全景播放's extension id.
@@ -975,7 +976,7 @@ func VrExtension() ExtensionItem {
 		Size:      "内置",
 		Author:    "MyPlayerGO / mpv360",
 		Installed: true,
-		Enabled:   true,
+		Enabled:   false,
 		Tag:       "180° / 360°",
 		Kind:      "builtin",
 	}
@@ -1244,8 +1245,13 @@ func migrateState(st *State) {
 	if st.SchemaVersion < 21 && !slices.ContainsFunc(st.Extensions, func(e ExtensionItem) bool { return e.ID == "ext-xess-interp" }) {
 		st.Extensions = append(st.Extensions, XessInterpExtension())
 	}
-	if st.SchemaVersion < 22 && !slices.ContainsFunc(st.Extensions, func(e ExtensionItem) bool { return e.ID == VrExtensionID }) {
-		st.Extensions = append(st.Extensions, VrExtension())
+	if st.SchemaVersion < 22 {
+		if idx := slices.IndexFunc(st.Extensions, func(e ExtensionItem) bool { return e.ID == VrExtensionID }); idx >= 0 {
+			st.Extensions[idx].Installed = true
+			st.Extensions[idx].Kind = "builtin"
+		} else {
+			st.Extensions = append(st.Extensions, VrExtension())
+		}
 	}
 	st.SchemaVersion = currentSchema
 }

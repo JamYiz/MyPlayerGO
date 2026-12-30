@@ -148,3 +148,35 @@ func TestVrCamDeltaOpt(t *testing.T) {
 		t.Fatalf("vrCamDeltaOpt = %q, want %q", got, want)
 	}
 }
+
+func TestClampVrCamera180Limit(t *testing.T) {
+	m180 := VrMode{Enabled: true, Geometry: "180", Stereo: "sbs", Fov: 100}
+	clamped := clampVrCamera(VrCamera{Yaw: 2.4, Pitch: 0.2}, m180, 100, true)
+	if math.Abs(clamped.Yaw-math.Pi/2) > 1e-6 {
+		t.Fatalf("180° clamped yaw = %v, want pi/2", clamped.Yaw)
+	}
+	unclamped := clampVrCamera(VrCamera{Yaw: 2.4, Pitch: 0.2}, m180, 100, false)
+	if math.Abs(unclamped.Yaw-2.4) > 1e-6 {
+		t.Fatalf("180° unclamped yaw = %v, want 2.4", unclamped.Yaw)
+	}
+
+	mkx200 := VrMode{Enabled: true, Geometry: "fisheye", Stereo: "sbs", FisheyeFov: 200, Fov: 100}
+	fish := clampVrCamera(VrCamera{Yaw: -2.5}, mkx200, 100, true)
+	wantFish := -100.0 * math.Pi / 180.0
+	if math.Abs(fish.Yaw-wantFish) > 1e-6 {
+		t.Fatalf("MKX200 clamped yaw = %v, want %v", fish.Yaw, wantFish)
+	}
+
+	m360 := VrMode{Enabled: true, Geometry: "360", Stereo: "mono", Fov: 100}
+	free := clampVrCamera(VrCamera{Yaw: 2.8}, m360, 100, true)
+	if math.Abs(free.Yaw-2.8) > 1e-6 {
+		t.Fatalf("360° yaw should not clamp: got %v", free.Yaw)
+	}
+}
+
+func TestVrModeNormalizedRoll(t *testing.T) {
+	m := VrMode{Enabled: true, Geometry: "180", Stereo: "sbs", Roll: 90}.Normalized(100)
+	if m.Roll != VrMaxRollDeg {
+		t.Fatalf("Roll = %v, want %v", m.Roll, VrMaxRollDeg)
+	}
+}

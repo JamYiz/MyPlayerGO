@@ -18,6 +18,8 @@ const (
 	VrMinFovDeg            = 20.0
 	VrMaxFovDeg            = 165.0
 	VrDefaultFisheyeFovDeg = 180.0
+	VrMinRollDeg           = -45.0
+	VrMaxRollDeg           = 45.0
 )
 
 // VrMode is the VR projection setup carried in LiveSnapshot.
@@ -29,6 +31,7 @@ type VrMode struct {
 	Stereo     string  `json:"stereo"`               // "mono", "sbs", "tb"
 	Eye        string  `json:"eye"`                  // "left", "right", "both"
 	Fov        float64 `json:"fov"`                  // horizontal viewing FOV in degrees (20..165)
+	Roll       float64 `json:"roll,omitempty"`       // horizon tilt in degrees (-45..45)
 	FisheyeFov float64 `json:"fisheyeFov"`           // fisheye lens FOV in degrees (90..360)
 	Sampling   string  `json:"sampling"`             // "linear", "mitchell", "lanczos"
 	Detected   bool    `json:"detected,omitempty"`   // true when the file was recognised as VR
@@ -73,6 +76,11 @@ func (m VrMode) Normalized(defaultFov float64) VrMode {
 		m.FisheyeFov = VrDefaultFisheyeFovDeg
 	} else {
 		m.FisheyeFov = math.Max(90, math.Min(360, m.FisheyeFov))
+	}
+	if math.IsNaN(m.Roll) || math.IsInf(m.Roll, 0) {
+		m.Roll = 0
+	} else {
+		m.Roll = math.Max(VrMinRollDeg, math.Min(VrMaxRollDeg, m.Roll))
 	}
 	switch m.Geometry {
 	case "180", "360", "fisheye", "cylindrical", "eac":
@@ -187,9 +195,33 @@ func normalizeAngle(a float64) float64 {
 	return a
 }
 
-func clampVrCamera(cam VrCamera, fallbackFov float64) VrCamera {
+// vrYawLimitRad returns the symmetric horizontal yaw bound (in radians) for
+// front-hemisphere formats when 180° clamping is active, or 0 for full 360° wrap.
+func vrYawLimitRad(m VrMode, limit180 bool) float64 {
+	if !limit180 {
+		return 0
+	}
+	switch m.Geometry {
+	case "180":
+		return math.Pi / 2
+	case "fisheye":
+		fov := m.FisheyeFov
+		if fov <= 0 {
+			fov = VrDefaultFisheyeFovDeg
+		}
+		if fov < 350 {
+			return math.Min(math.Pi, fov*math.Pi/360.0)
+		}
+	}
+	return 0
+}
+
+func clampVrCamera(cam VrCamera, m VrMode, fallbackFov float64, limit180 bool) VrCamera {
 	const eps = 1e-5
 	cam.Yaw = normalizeAngle(cam.Yaw)
+	if maxYaw := vrYawLimitRad(m, limit180); maxYaw > 0 {
+		cam.Yaw = math.Max(-maxYaw, math.Min(maxYaw, cam.Yaw))
+	}
 	if math.IsNaN(cam.Pitch) || math.IsInf(cam.Pitch, 0) {
 		cam.Pitch = 0
 	}
@@ -483,6 +515,13 @@ func (c *Controller) vrDefaultFovLocked() float64 {
 	return VrDefaultFovDeg
 }
 
+func (c *Controller) vrLimit180Locked() bool {
+	if c.store != nil {
+		return !c.store.Snapshot().Settings.VrLimit180Off
+	}
+	return true
+}
+
 // resetVrForNewFile clears per-file VR state when a new file starts.
 // Returns true if mpv had VR active and needs shader/aspect cleanup.
 func (c *Controller) resetVrForNewFileLocked() bool {
@@ -503,12 +542,16 @@ func (c *Controller) SetVrMode(mode VrMode) error {
 	wasOn := c.vr.Enabled
 	prevGeom, prevStereo := c.vr.Geometry, c.vr.Stereo
 	norm := mode.Normalized(defaultFov)
-	// Keep the user's current viewing angles when adjusting FOV/eye/sampling;
+	// Keep the user's current viewing angles when adjusting FOV/roll/eye/sampling;
 	// recenter when entering VR or changing the underlying projection layout.
 	if !wasOn || !norm.Enabled || norm.Geometry != prevGeom || norm.Stereo != prevStereo {
+		norm.Roll = 0
 		c.vrCam = VrCamera{Fov: norm.Fov}
 	} else {
 		c.vrCam.Fov = norm.Fov
+		c.vrCam.Roll = norm.Roll * math.Pi / 180.0
+		c.vrCam = clampVrCamera(c.vrCam, norm, norm.Fov, c.vrLimit180Locked())
+		norm.Roll = math.Round(c.vrCam.Roll*180.0/math.Pi*10) / 10
 	}
 	c.vr = norm
 	c.vrCamDirty = false
@@ -548,11 +591,18 @@ func (c *Controller) SetVrCamera(cam VrCamera) error {
 		c.mu.Unlock()
 		return nil
 	}
+	limit180 := c.vrLimit180Locked()
 	fovChanged := cam.Fov > 0 && math.Abs(cam.Fov-c.vr.Fov) >= 0.05
-	cam = clampVrCamera(cam, c.vr.Fov)
+	cam = clampVrCamera(cam, c.vr, c.vr.Fov, limit180)
+	rollDeg := math.Round(cam.Roll*180.0/math.Pi*10) / 10
+	rollChanged := math.Abs(rollDeg-c.vr.Roll) >= 0.05
 	c.vrCam = cam
 	if fovChanged {
 		c.vr.Fov = cam.Fov
+		c.dirty = true
+	}
+	if rollChanged {
+		c.vr.Roll = rollDeg
 		c.dirty = true
 	}
 	if c.shOpts == nil {
@@ -641,6 +691,7 @@ func (c *Controller) ResetVrCamera() error {
 	}
 	fov := c.vrDefaultFovLocked()
 	c.vr.Fov = fov
+	c.vr.Roll = 0
 	c.vrCam = VrCamera{Fov: fov}
 	c.vrCamDirty = false
 	m, cam := c.vr, c.vrCam

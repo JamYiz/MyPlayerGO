@@ -382,6 +382,7 @@ export interface PlayerPrefs {
   vrInvertMouse?: boolean;
   vrDefaultFov?: number;
   vrSensitivity?: number;
+  vrLimit180?: boolean;
 }
 
 /** Where the film data comes from ('' = the source's own address). */

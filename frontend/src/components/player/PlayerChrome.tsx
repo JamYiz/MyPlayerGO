@@ -24,7 +24,7 @@ import { MusicStage } from './MusicStage';
 import { lyricsMissing } from './lyrics';
 import { SongHeart } from './SongHeart';
 import { usePictureView } from './pictureView';
-import { EMPTY_VR_MODE, VR_WHEEL_FOV_STEP, nextVrPreset, useVrView, vrBadge, vrSummary } from './vrView';
+import { EMPTY_VR_MODE, VR_WHEEL_FOV_STEP, VR_WHEEL_ROLL_STEP, nextVrPreset, useVrView, vrBadge, vrSummary } from './vrView';
 import { useScreenLight } from './screenLight';
 import { isEpisode, usePlaylist } from '../../lib/playlist';
 import { useBarFit } from './barFit';
@@ -534,7 +534,7 @@ export const PlayerChrome: React.FC<{
   // VR panoramic state for this surface (declared early so pointer/chrome effects can read it).
   const [vrFreeLook, setVrFreeLook] = useState(false);
   const vrState = s.vr ?? EMPTY_VR_MODE;
-  const vrExtOn = ctl.prefs.vrExtOn !== false;
+  const vrExtOn = Boolean(ctl.prefs.vrExtOn);
   const vrEligible = vrExtOn && !s.audio && !s.image && !s.discMenuActive;
   const vrActive = vrEligible && Boolean(vrState.enabled);
   const vrButtonVisible = vrEligible && (vrActive || Boolean(vrState.detected) || card?.kind === 'vr');
@@ -1424,6 +1424,11 @@ export const PlayerChrome: React.FC<{
       return;
     }
     if (ctlRef.current.snap.vr?.enabled && !ctlRef.current.snap.audio && !act) {
+      if (e.altKey) {
+        const deg = vrRef.current.rollBy(px < 0 ? -VR_WHEEL_ROLL_STEP : VR_WHEEL_ROLL_STEP);
+        flash(t('player.vr.rollToast', { deg: deg > 0 ? `+${deg}` : `${deg}` }), 'rotate-cw');
+        return;
+      }
       const fov = vrRef.current.zoomFov(px < 0 ? -VR_WHEEL_FOV_STEP : VR_WHEEL_FOV_STEP);
       flash(t('player.vr.fovToast', { deg: fov }), 'globe');
       return;

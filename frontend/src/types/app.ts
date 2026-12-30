@@ -1239,6 +1239,7 @@ export interface SoftwareSettings {
   vrDefaultFov?: number;
   vrInvertMouse?: boolean;
   vrSensitivity?: number;
+  vrLimit180Off?: boolean;
   vrKeywords?: string[];
 }
 
@@ -1253,6 +1254,7 @@ export interface VrMode {
   stereo: VrStereo;
   eye: VrEye;
   fov: number;
+  roll?: number;
   fisheyeFov: number;
   sampling: VrSampling;
   detected?: boolean;

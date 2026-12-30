@@ -1509,6 +1509,12 @@ const VrSheet: React.FC<{ open: boolean; onClose: () => void; ext?: ExtensionIte
         control={<Switch checked={Boolean(settings.vrInvertMouse)} onChange={(vrInvertMouse) => updateSettings({ vrInvertMouse })} ariaLabel={tr('settings.lab.vr.invertMouseLabel')} />}
       />
       <SettingRow
+        icon="eye"
+        label={tr('settings.lab.vr.limit180Label')}
+        description={tr('settings.lab.vr.limit180Desc')}
+        control={<Switch checked={!settings.vrLimit180Off} onChange={(on) => updateSettings({ vrLimit180Off: !on })} ariaLabel={tr('settings.lab.vr.limit180Label')} />}
+      />
+      <SettingRow
         icon="gauge"
         label={tr('settings.lab.vr.sensitivityLabel')}
         description={tr('settings.lab.vr.sensitivityDesc')}

@@ -8,6 +8,8 @@ export const DEFAULT_VR_FOV = 100;
 export const VR_MIN_FOV = 20;
 export const VR_MAX_FOV = 165;
 export const VR_WHEEL_FOV_STEP = 4;
+export const VR_WHEEL_ROLL_STEP = 3;
+export const VR_MAX_ROLL = 45;
 
 export const EMPTY_VR_MODE: VrMode = {
   enabled: false,
@@ -15,6 +17,7 @@ export const EMPTY_VR_MODE: VrMode = {
   stereo: 'sbs',
   eye: 'left',
   fov: DEFAULT_VR_FOV,
+  roll: 0,
   fisheyeFov: 180,
   sampling: 'linear',
 };
@@ -121,12 +124,32 @@ function normalizeYaw(a: number): number {
   return v;
 }
 
+export function vrYawLimitRad(vr: VrMode, limit180: boolean): number {
+  if (!limit180) return 0;
+  if (vr.geometry === '180') return Math.PI / 2;
+  if (vr.geometry === 'fisheye') {
+    const f = vr.fisheyeFov > 0 ? vr.fisheyeFov : 180;
+    if (f < 350) return Math.min(Math.PI, (f * Math.PI) / 360);
+  }
+  return 0;
+}
+
+function clampYaw(a: number, vr: VrMode, limit180: boolean): number {
+  const v = normalizeYaw(a);
+  const maxYaw = vrYawLimitRad(vr, limit180);
+  return maxYaw > 0 ? Math.max(-maxYaw, Math.min(maxYaw, v)) : v;
+}
+
 function clampPitch(a: number): number {
   return Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, a));
 }
 
 function clampFov(f: number): number {
   return Math.max(VR_MIN_FOV, Math.min(VR_MAX_FOV, f));
+}
+
+function clampRollDeg(deg: number): number {
+  return Math.max(-VR_MAX_ROLL, Math.min(VR_MAX_ROLL, deg));
 }
 
 export interface VrViewController {
@@ -138,6 +161,8 @@ export interface VrViewController {
   drag: (dx: number, dy: number) => void;
   /** Adjusts FOV by deltaDeg and returns the rounded new FOV. */
   zoomFov: (deltaDeg: number) => number;
+  /** Adjusts horizon roll by deltaDeg and returns the rounded new roll in degrees. */
+  rollBy: (deltaDeg: number) => number;
   /** Enters or exits free-look mode, locking pointer to target when supported. */
   toggleFreeLook: (target?: HTMLElement | null) => boolean;
   exitFreeLook: () => void;
@@ -155,9 +180,10 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
   const enabled = active && Boolean(vr.enabled);
   const invert = Boolean(ctl.prefs.vrInvertMouse);
   const sensitivity = ctl.prefs.vrSensitivity && ctl.prefs.vrSensitivity >= 0.3 && ctl.prefs.vrSensitivity <= 3 ? ctl.prefs.vrSensitivity : 1;
+  const limit180 = ctl.prefs.vrLimit180 !== false;
   const defaultFov = ctl.prefs.vrDefaultFov || DEFAULT_VR_FOV;
 
-  const cam = useRef({ yaw: 0, pitch: 0, roll: 0, fov: vr.fov || defaultFov });
+  const cam = useRef({ yaw: 0, pitch: 0, roll: ((vr.roll ?? 0) * Math.PI) / 180, fov: vr.fov || defaultFov });
   const inFlight = useRef(false);
   const dirty = useRef(false);
   const [freeLook, setFreeLook] = useState(false);
@@ -169,10 +195,14 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
 
   const ctlRef = useRef(ctl);
   ctlRef.current = ctl;
+  const vrModeRef = useRef(vr);
+  vrModeRef.current = vr;
   const invertRef = useRef(invert);
   invertRef.current = invert;
   const sensitivityRef = useRef(sensitivity);
   sensitivityRef.current = sensitivity;
+  const limit180Ref = useRef(limit180);
+  limit180Ref.current = limit180;
   const defaultFovRef = useRef(defaultFov);
   defaultFovRef.current = defaultFov;
   const onFreeLookRef = useRef(onFreeLookChange);
@@ -251,12 +281,29 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
     };
   }, [enabled, ctl.snap.path, vr.geometry, vr.stereo, exitFreeLook]);
 
-  // Keep local FOV aligned when changed from the VR card slider.
+  // Keep local FOV & roll aligned when changed from the VR card sliders.
   useEffect(() => {
     if (vr.fov > 0 && Math.abs(cam.current.fov - vr.fov) > 0.5) {
       cam.current.fov = vr.fov;
     }
   }, [vr.fov]);
+
+  useEffect(() => {
+    const targetRad = ((vr.roll ?? 0) * Math.PI) / 180;
+    if (Math.abs(cam.current.roll - targetRad) > 0.004) {
+      cam.current.roll = targetRad;
+    }
+  }, [vr.roll]);
+
+  // Clamp existing yaw immediately if 180° front limit turns on while looking back.
+  useEffect(() => {
+    if (!enabled) return;
+    const clamped = clampYaw(cam.current.yaw, vrModeRef.current, limit180);
+    if (Math.abs(clamped - cam.current.yaw) > 1e-4) {
+      cam.current.yaw = clamped;
+      schedule();
+    }
+  }, [enabled, limit180, vr.geometry, vr.fisheyeFov, schedule]);
 
   // Clear pending flag on unmount.
   useEffect(
@@ -303,7 +350,7 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
       if (dx === 0 && dy === 0) return;
       const sign = invertRef.current ? -1 : 1;
       const sens = BASE_LOOK_SENS * sensitivityRef.current * (cam.current.fov / DEFAULT_VR_FOV);
-      cam.current.yaw = normalizeYaw(cam.current.yaw + dx * sens * sign);
+      cam.current.yaw = clampYaw(cam.current.yaw + dx * sens * sign, vrModeRef.current, limit180Ref.current);
       cam.current.pitch = clampPitch(cam.current.pitch - dy * sens * sign);
       schedule();
     };
@@ -325,7 +372,7 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
       if (!enabled || (dx === 0 && dy === 0)) return;
       const sign = invertRef.current ? -1 : 1;
       const sens = BASE_DRAG_SENS * sensitivityRef.current * (cam.current.fov / DEFAULT_VR_FOV);
-      cam.current.yaw = normalizeYaw(cam.current.yaw - dx * sens * sign);
+      cam.current.yaw = clampYaw(cam.current.yaw - dx * sens * sign, vrModeRef.current, limit180Ref.current);
       cam.current.pitch = clampPitch(cam.current.pitch + dy * sens * sign);
       schedule();
     },
@@ -338,6 +385,17 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
       cam.current.fov = next;
       schedule();
       return Math.round(next);
+    },
+    [schedule],
+  );
+
+  const rollBy = useCallback(
+    (deltaDeg: number): number => {
+      const curDeg = (cam.current.roll * 180) / Math.PI;
+      const nextDeg = Math.round(clampRollDeg(curDeg + deltaDeg));
+      cam.current.roll = (nextDeg * Math.PI) / 180;
+      schedule();
+      return nextDeg;
     },
     [schedule],
   );
@@ -398,10 +456,11 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
       freeLookExitedAt: () => freeLookExitedAtRef.current,
       drag,
       zoomFov,
+      rollBy,
       toggleFreeLook,
       exitFreeLook,
       reset,
     }),
-    [freeLook, drag, zoomFov, toggleFreeLook, exitFreeLook, reset],
+    [freeLook, drag, zoomFov, rollBy, toggleFreeLook, exitFreeLook, reset],
   );
 }

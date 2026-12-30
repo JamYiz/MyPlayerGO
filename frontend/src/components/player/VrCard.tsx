@@ -2,7 +2,7 @@ import React from 'react';
 import { Switch } from '../ui/Primitives';
 import { FlatSlider } from './Scrubber';
 import { PanelHead } from './PlayerPanels';
-import { DEFAULT_VR_FOV, EMPTY_VR_MODE, VR_MAX_FOV, VR_MIN_FOV, vrSupportedStereos } from './vrView';
+import { DEFAULT_VR_FOV, EMPTY_VR_MODE, VR_MAX_FOV, VR_MAX_ROLL, VR_MIN_FOV, vrSupportedStereos } from './vrView';
 import type { PlayerController } from './usePlayer';
 import type { VrEye, VrGeometry, VrMode, VrSampling, VrStereo } from '../../types/app';
 import { useT } from '../../i18n';
@@ -97,6 +97,7 @@ export const VrCard: React.FC<{
   };
 
   const fovVal = Math.round(vr.fov || defaultFov);
+  const rollVal = Math.round(vr.roll ?? 0);
   const invertMouse = Boolean(ctl.prefs.vrInvertMouse);
   const sensVal = ctl.prefs.vrSensitivity && ctl.prefs.vrSensitivity >= 0.3 && ctl.prefs.vrSensitivity <= 3 ? ctl.prefs.vrSensitivity : 1;
 
@@ -201,6 +202,32 @@ export const VrCard: React.FC<{
               </div>
             </div>
 
+            {/* Horizon roll tilt */}
+            <div>
+              <div className="t-xs mb-1.5 flex items-center justify-between font-semibold tracking-[0.03em] text-white/45">
+                <span>{tr('player.vr.roll')}</span>
+                <button
+                  type="button"
+                  disabled={rollVal === 0}
+                  onClick={() => apply({ roll: 0 }, false)}
+                  className="t-num rounded px-1 text-[12px] font-medium text-white/85 hover:bg-white/10 disabled:pointer-events-none"
+                >
+                  {rollVal > 0 ? `+${rollVal}°` : `${rollVal}°`}
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="t-num text-[11px] text-white/40">-{VR_MAX_ROLL}°</span>
+                <FlatSlider
+                  ariaLabel={tr('player.vr.roll')}
+                  value={rollVal + VR_MAX_ROLL}
+                  max={VR_MAX_ROLL * 2}
+                  onChange={(v) => apply({ roll: v - VR_MAX_ROLL }, false)}
+                  className="flex-1"
+                />
+                <span className="t-num text-[11px] text-white/40">+{VR_MAX_ROLL}°</span>
+              </div>
+            </div>
+
             {/* Sampling quality */}
             <div>
               <div className="t-xs mb-2 font-semibold tracking-[0.03em] text-white/45">{tr('player.vr.sampling')}</div>
@@ -253,6 +280,8 @@ export const VrCard: React.FC<{
                 </div>
               </div>
             </div>
+            {/* Quick-control gesture hint */}
+            <div className="px-0.5 text-[11px] leading-snug text-white/40">{tr('player.vr.controlsHint')}</div>
           </>
         )}
 
