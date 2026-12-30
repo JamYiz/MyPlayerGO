@@ -220,10 +220,8 @@ func parseFileURL(raw string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	p, err := url.PathUnescape(u.Path)
-	if err != nil {
-		p = u.Path
-	}
+	// url.Parse already decoded the path. A remaining %20 can be literal filename text.
+	p := u.Path
 	if u.Host != "" && !strings.EqualFold(u.Host, "localhost") {
 		if runtime.GOOS == "windows" {
 			return filepath.Clean(`\\` + u.Host + filepath.FromSlash(p)), nil

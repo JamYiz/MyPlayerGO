@@ -64,7 +64,7 @@ func (a *AppAPI) ProbeMedia(serverID, path string) (mpv.ProbeResult, error) {
 	if res, ok := a.probeWithMediaInfo(req, target, name); ok {
 		return res, nil
 	}
-	res, err := a.mpv.ProbeDisc(target, req.DiscStreams)
+	res, err := a.mpv.ProbeRequest(target, req)
 	if err != nil {
 		return res, err
 	}

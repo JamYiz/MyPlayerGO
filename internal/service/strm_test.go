@@ -129,3 +129,56 @@ func TestStrmSkipsBackgroundProbes(t *testing.T) {
 		t.Errorf("sniffFile should skip .strm cleanly: f=%+v ok=%v", f, ok)
 	}
 }
+
+func TestStrmGatewayDirect(t *testing.T) {
+	tr, ok := strmGatewayClient.Transport.(*http.Transport)
+	if !ok || tr.Proxy != nil || tr.DisableKeepAlives || strmGatewayClient.Timeout <= 0 {
+		t.Fatal("STRM gateway must use a direct, reusable transport with a timeout")
+	}
+}
+
+func TestStrmOfflineDownloads(t *testing.T) {
+	web := newDLTestServer(t)
+	web.put("/dav/Pack/E1.STRM", []byte("https://example.invalid/1.mp4"))
+	web.put("/dav/Pack/E2.mkv", randBytes(4096))
+	web.put("/dav/Links/E3.strm", []byte("https://example.invalid/3.mp4"))
+	dt := newDLTest(t, web.davServer(), store.MountServer{ID: "nas", Protocol: "SMB", Host: "nas"})
+	t.Cleanup(func() { stopDownloads(t, dt.d) })
+	dt.d.start()
+	for _, req := range []DownloadRequest{
+		{ServerID: "dav", Path: web.davURL("/dav/Pack/E1.STRM")},
+		{ServerID: "nas", Path: "smb://nas/share/film.strm"},
+	} {
+		if _, err := dt.d.add([]DownloadRequest{req}); err == nil {
+			t.Fatalf("queued pointer %q", req.Path)
+		}
+	}
+	links := DownloadRequest{ServerID: "dav", Path: web.davURL("/dav/Links"), Folder: true}
+	if _, err := dt.d.estimate([]DownloadRequest{links}); err == nil {
+		t.Fatal("pointer-only folder should have no offline files")
+	}
+	pack := DownloadRequest{ServerID: "dav", Path: web.davURL("/dav/Pack"), Title: "Pack", Folder: true}
+	est, err := dt.d.estimate([]DownloadRequest{pack})
+	if err != nil || est.TotalBytes != 4096 {
+		t.Fatalf("estimate: %+v %v", est, err)
+	}
+	if _, err := dt.d.add([]DownloadRequest{pack}); err != nil {
+		t.Fatal(err)
+	}
+	it := waitState(t, dt.d, dlID("dav", pack.Path), "done")
+	if it.Files != 1 || it.Total != 4096 {
+		t.Fatalf("mixed folder: %+v", it)
+	}
+}
+
+func TestStrmDemuxRates(t *testing.T) {
+	r := demuxRates([]mpv.TrackInfo{
+		{Type: "video", Selected: true, DemuxBitrate: 123456},
+		{Type: "audio", External: true, DemuxBitrate: 1},
+		{Type: "audio"},
+		{Type: "audio", DemuxBitrate: 128000},
+	})
+	if r.Video != 123456 || len(r.Audio) != 2 || r.Audio[0] != 0 || r.Audio[1] != 128000 {
+		t.Fatalf("unexpected rates: %+v", r)
+	}
+}

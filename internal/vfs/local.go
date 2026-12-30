@@ -227,6 +227,11 @@ func BuildMediaItemFromPath(fullPath, displayName string, size int64, serverID, 
 	}
 
 	cleanTitle := PrettyTitle(displayName)
+	fileSize := FormatBytes(size)
+	if !isBDMV && IsStrmFile(fullPath) {
+		// The pointer file's length says nothing about the stream's size.
+		size, fileSize = 0, ""
+	}
 
 	sum := sha1.Sum([]byte(fullPath))
 	theme := paletteThemes[int(sum[0])%len(paletteThemes)]
@@ -244,7 +249,7 @@ func BuildMediaItemFromPath(fullPath, displayName string, size int64, serverID, 
 		Container:      container,
 		VideoCodec:     "HEVC",
 		AudioCodec:     audio,
-		FileSize:       FormatBytes(size),
+		FileSize:       fileSize,
 		SizeBytes:      size,
 		BitrateMbps:    0,
 		MaxCll:         1000,
@@ -375,7 +380,7 @@ func listLocalLike(srv store.MountServer, p string) ([]Entry, error) {
 			continue
 		}
 		m := BuildMediaItemFromPath(full, name, size, srv.ID, "", "", false)
-		out = append(out, Entry{Name: name, Path: child, Kind: kindForExt(ext), Size: size, ModTime: mod, Media: &m})
+		out = append(out, Entry{Name: name, Path: child, Kind: kindForExt(ext), Size: m.SizeBytes, ModTime: mod, Media: &m})
 	}
 	return out, nil
 }

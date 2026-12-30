@@ -196,16 +196,25 @@ func (a *AppAPI) resolveStrmFile(req mpv.PlayRequest) (mpv.PlayRequest, error) {
 			}
 		}
 		req.Path = t.URL
-		if t.UserAgent != "" {
-			req.UserAgent = t.UserAgent
-			streamua.Note(t.URL, t.UserAgent)
-		}
-		if t.Referrer != "" {
-			req.Referrer = t.Referrer
+		if !t.LocalPath {
+			if ua := streamua.Clean(t.UserAgent); ua != "" {
+				req.UserAgent = ua
+				streamua.Note(t.URL, ua)
+			}
+			if ref := streamua.Clean(t.Referrer); ref != "" {
+				req.Referrer = ref
+			}
 		}
 		return req, nil
 	}
 	return req, &vfs.UserError{Message: i18n.T("vfs.err.strmNoVideo"), Detail: i18n.T("vfs.err.strmUnsupported")}
+}
+
+// Only the in-process gateway is a valid source. Leave the proxy settings
+// for media playback untouched and share idle connections between entries.
+var strmGatewayClient = &http.Client{
+	Transport: &http.Transport{Proxy: nil, IdleConnTimeout: 90 * time.Second},
+	Timeout:   20 * time.Second,
 }
 
 // readStrmSource reads up to vfs.StrmMaxBytes+1 bytes from either our local
@@ -215,13 +224,7 @@ func (a *AppAPI) readStrmSource(src string) (data []byte, baseLocalDir string, e
 		if a.gateway == nil || !strings.HasPrefix(src, a.gateway.BaseURL+"/") {
 			return nil, "", &vfs.UserError{Message: i18n.T("vfs.err.strmNoVideo"), Detail: i18n.T("vfs.err.strmUnsupported")}
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, src, nil)
-		if err != nil {
-			return nil, "", err
-		}
-		resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(httpReq)
+		resp, err := strmGatewayClient.Get(src)
 		if err != nil {
 			return nil, "", &vfs.UserError{Message: i18n.T("vfs.err.strmNoVideo"), Detail: err.Error()}
 		}

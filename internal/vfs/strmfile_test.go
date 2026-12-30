@@ -1,6 +1,7 @@
 package vfs
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -8,12 +9,12 @@ import (
 
 func TestIsStrmFile(t *testing.T) {
 	cases := map[string]bool{
-		`D:\VR\clip.strm`:  true,
-		`D:\VR\CLIP.STRM`:  true,
-		`/media/film.strm`: true,
-		"smb://nas/share/Movie.2024.strm":                                      true,
-		"https://dav.example/movies/clip.strm":                                 true,
-		"http://127.0.0.1:5000/stream/smb/s1?path=VR%2Fclip.strm":              true,
+		`D:\VR\clip.strm`:                                         true,
+		`D:\VR\CLIP.STRM`:                                         true,
+		`/media/film.strm`:                                        true,
+		"smb://nas/share/Movie.2024.strm":                         true,
+		"https://dav.example/movies/clip.strm":                    true,
+		"http://127.0.0.1:5000/stream/smb/s1?path=VR%2Fclip.strm": true,
 		"http://127.0.0.1:5000/stream/webdav/s2?target=https%3A%2F%2Fh%2Fa.strm": true,
 		`D:\VR\clip.mkv`:  false,
 		`D:\VR\notes.txt`: false,
@@ -71,6 +72,16 @@ func TestParseStrmContentHeaders(t *testing.T) {
 	})
 }
 
+func TestStrmFileURLDecodesPathOnce(t *testing.T) {
+	got, err := ParseStrmContent([]byte("file:///media/film%2520cut%201.mkv"), "/media")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.LocalPath || filepath.Base(got.URL) != "film%20cut 1.mkv" {
+		t.Fatalf("unexpected file URL target: %+v", got)
+	}
+}
+
 func TestParseStrmContentSecurityAndLocal(t *testing.T) {
 	// Dangerous schemes and local paths must be rejected for remote .strm files.
 	for _, bad := range []string{
@@ -121,5 +132,30 @@ func TestParseStrmContentSecurityAndLocal(t *testing.T) {
 	}
 	if !gotFile.LocalPath || !strings.HasSuffix(filepath.ToSlash(gotFile.URL), "/media/videos/demo 1.mkv") {
 		t.Fatalf("unexpected file:// result: %+v", gotFile)
+	}
+}
+
+func TestStrmHidesPointerSize(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "movie.STRM"), []byte("https://example.invalid/video"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	listing, err := ListLocalFolder("test", dir, "/")
+	if err != nil || len(listing.Entries) != 1 {
+		t.Fatalf("listing: %+v %v", listing, err)
+	}
+	e := listing.Entries[0]
+	if e.Size != 0 || e.Media == nil || e.Media.FileSize != "" || e.Media.SizeBytes != 0 {
+		t.Fatalf("pointer size visible: %+v", e)
+	}
+	for _, p := range []string{"smb://nas/share/Movie.strm", "https://dav.example/Movie.STRM?token=x"} {
+		m := BuildMediaItemFromPath(p, "Movie.STRM", 120, "s", "", "", false)
+		if m.SizeBytes != 0 || m.FileSize != "" {
+			t.Errorf("pointer size visible for %s", p)
+		}
+	}
+	m := BuildMediaItemFromPath("video.mkv", "video.mkv", 1048576, "local", "", "", false)
+	if m.SizeBytes != 1048576 || m.FileSize != "1 MB" {
+		t.Fatalf("video size lost: %+v", m)
 	}
 }
