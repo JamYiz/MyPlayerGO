@@ -1,41 +1,45 @@
 package mpv
 
 import (
+	"encoding/json"
 	"math"
+	"net"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestDetectVrFormat(t *testing.T) {
 	cases := []struct {
-		name      string
-		w, h      int
-		title     string
-		path      string
-		keywords  []string
-		auto2to1  bool
-		wantOn    bool
-		wantGeom  string
-		wantSt    string
-		wantEye   string
-		wantFish  float64
+		name     string
+		w, h     int
+		title    string
+		path     string
+		keywords []string
+		auto2to1 bool
+		wantOn   bool
+		wantGeom string
+		wantSt   string
+		wantEye  string
+		wantFish float64
 	}{
 		{
-			name:     "plain 16:9 movie stays 2D",
-			w:        3840, h: 2160,
+			name: "plain 16:9 movie stays 2D",
+			w:    3840, h: 2160,
 			title:    "Interstellar.2014.2160p.mkv",
 			wantOn:   false,
 			wantGeom: "flat",
 		},
 		{
-			name:     "untagged 2:1 Univisium cinema stays 2D by default",
-			w:        3840, h: 1920,
+			name: "untagged 2:1 Univisium cinema stays 2D by default",
+			w:    3840, h: 1920,
 			title:    "Stranger Things S04E01.mkv",
 			wantOn:   false,
 			wantGeom: "flat",
 		},
 		{
-			name:     "untagged 2:1 high-res triggers VR180 when auto2to1 enabled",
-			w:        7680, h: 3840,
+			name: "untagged 2:1 high-res triggers VR180 when auto2to1 enabled",
+			w:    7680, h: 3840,
 			title:    "sample.mp4",
 			auto2to1: true,
 			wantOn:   true,
@@ -44,8 +48,8 @@ func TestDetectVrFormat(t *testing.T) {
 			wantEye:  "left",
 		},
 		{
-			name:     "VR180 SBS tag",
-			w:        7680, h: 3840,
+			name: "VR180 SBS tag",
+			w:    7680, h: 3840,
 			title:    "Demo_180_LR.mp4",
 			wantOn:   true,
 			wantGeom: "180",
@@ -53,8 +57,8 @@ func TestDetectVrFormat(t *testing.T) {
 			wantEye:  "left",
 		},
 		{
-			name:     "right-left swaps default eye to right",
-			w:        7680, h: 3840,
+			name: "right-left swaps default eye to right",
+			w:    7680, h: 3840,
 			title:    "Demo_180_RL.mp4",
 			wantOn:   true,
 			wantGeom: "180",
@@ -62,8 +66,8 @@ func TestDetectVrFormat(t *testing.T) {
 			wantEye:  "right",
 		},
 		{
-			name:     "MKX200 fisheye detects 200 degree lens",
-			w:        7680, h: 3840,
+			name: "MKX200 fisheye detects 200 degree lens",
+			w:    7680, h: 3840,
 			title:    "Clip_MKX200.mp4",
 			wantOn:   true,
 			wantGeom: "fisheye",
@@ -72,8 +76,8 @@ func TestDetectVrFormat(t *testing.T) {
 			wantFish: 200,
 		},
 		{
-			name:     "360 top-bottom",
-			w:        4096, h: 4096,
+			name: "360 top-bottom",
+			w:    4096, h: 4096,
 			title:    "SpaceWalk_360_TB.mp4",
 			wantOn:   true,
 			wantGeom: "360",
@@ -81,8 +85,8 @@ func TestDetectVrFormat(t *testing.T) {
 			wantEye:  "left",
 		},
 		{
-			name:     "unambiguous 4:1 shape detects 360 SBS",
-			w:        7680, h: 1920,
+			name: "unambiguous 4:1 shape detects 360 SBS",
+			w:    7680, h: 1920,
 			title:    "plain_name.mp4",
 			wantOn:   true,
 			wantGeom: "360",
@@ -90,8 +94,8 @@ func TestDetectVrFormat(t *testing.T) {
 			wantEye:  "left",
 		},
 		{
-			name:     "VR folder path triggers VR180 SBS",
-			w:        5760, h: 2880,
+			name: "VR folder path triggers VR180 SBS",
+			w:    5760, h: 2880,
 			title:    "Episode 1",
 			path:     "smb://nas/videos/VR/clip.mp4",
 			wantOn:   true,
@@ -100,8 +104,8 @@ func TestDetectVrFormat(t *testing.T) {
 			wantEye:  "left",
 		},
 		{
-			name:     "custom regex keyword matches",
-			w:        5760, h: 2880,
+			name: "custom regex keyword matches",
+			w:    5760, h: 2880,
 			title:    "DEMO-VR-001",
 			keywords: []string{"re:demo-vr-\\d+"},
 			wantOn:   true,
@@ -178,5 +182,124 @@ func TestVrModeNormalizedRoll(t *testing.T) {
 	m := VrMode{Enabled: true, Geometry: "180", Stereo: "sbs", Roll: 90}.Normalized(100)
 	if m.Roll != VrMaxRollDeg {
 		t.Fatalf("Roll = %v, want %v", m.Roll, VrMaxRollDeg)
+	}
+}
+
+// Delay detection across the same path reopening as well as a manual
+// switch to flat. Neither case can be detected by comparing filenames.
+func TestVrStaleDetection(t *testing.T) {
+	for _, manual := range []bool{false, true} {
+		c := &Controller{source: PlayRequest{Path: "video.mp4"}}
+		c.OnVrDetect = func(req PlayRequest, w, h int) *VrMode {
+			if req.Path != "video.mp4" {
+				t.Fatalf("detected %q", req.Path)
+			}
+			if manual {
+				if err := c.SetVrMode(DefaultVrMode(100)); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				c.mu.Lock()
+				c.resetVrForNewFileLocked()
+				c.mu.Unlock()
+			}
+			return &VrMode{Enabled: true, Geometry: "360"}
+		}
+		if err := c.maybeDetectVr(1920, 960, 0); err != nil {
+			t.Fatal(err)
+		}
+		if c.VrEnabled() || c.vrEpoch != 1 {
+			t.Fatalf("stale detection applied (manual=%v)", manual)
+		}
+		if err := c.maybeDetectVr(1920, 960, 0); err != nil || c.vrEpoch != 1 {
+			t.Fatalf("stale event: %v", err)
+		}
+	}
+}
+
+func TestVrCameraCoalescingAndReset(t *testing.T) {
+	client, server := net.Pipe()
+	defer server.Close()
+	defer client.Close()
+	commands := make(chan string, 4)
+	release := make(chan struct{})
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		dec, enc := json.NewDecoder(server), json.NewEncoder(server)
+		first := true
+		for {
+			var req struct {
+				ID      int64    `json:"request_id"`
+				Command []string `json:"command"`
+			}
+			if dec.Decode(&req) != nil {
+				return
+			}
+			if req.Command[0] != "disable_event" {
+				select {
+				case commands <- strings.Join(req.Command, " "):
+				case <-done:
+					return
+				}
+				if first {
+					first = false
+					select {
+					case <-release:
+					case <-done:
+						return
+					}
+				}
+			}
+			if enc.Encode(map[string]any{"request_id": req.ID, "error": "success"}) != nil {
+				return
+			}
+		}
+	}()
+	expect := func(part string) {
+		t.Helper()
+		select {
+		case cmd := <-commands:
+			if !strings.Contains(cmd, part) {
+				t.Fatalf("want %s, got %s", part, cmd)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("missing %s", part)
+		}
+	}
+	c := &Controller{cmdc: newCmdConn(client), vr: VrMode{Enabled: true, Geometry: "360", Fov: 100}}
+	move := func(epoch uint64, yaw float64) {
+		t.Helper()
+		if err := c.SetVrCamera(VrCamera{Epoch: epoch, Yaw: yaw, Fov: 100}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	move(0, 0.2)
+	expect("vrYaw=0.20000")
+	for i := 1; i <= 100; i++ {
+		move(0, float64(i)/100)
+	}
+	close(release)
+	expect("vrYaw=1.00000")
+	if err := c.ResetVrCamera(); err != nil {
+		t.Fatal(err)
+	}
+	expect("vrYaw=0.00000")
+	move(0, 1.5)
+	if cam := c.VrCamera(); cam.Yaw != 0 || cam.Epoch != 1 || cam.Epoch != c.Snapshot().VrEpoch {
+		t.Fatalf("reset lost: %+v", cam)
+	}
+	move(1, 0.01)
+	expect("vrYaw=0.01000")
+}
+
+func TestVrActivationFailure(t *testing.T) {
+	c := &Controller{cmdc: &cmdConn{turn: make(chan struct{}, 1)}, aspectMode: "fit"}
+	c.shaderPaths.VrProjection = "vr-projection.glsl"
+	if err := c.SetVrMode(VrMode{Enabled: true, Geometry: "360"}); err == nil {
+		t.Fatal("expected IPC failure")
+	}
+	if s := c.Snapshot(); s.Vr.Enabled || s.Notice == nil || s.AspectMode != "fit" {
+		t.Fatalf("failed rollback: %+v, notice %v", s.Vr, s.Notice)
 	}
 }

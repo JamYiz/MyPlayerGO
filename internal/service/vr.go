@@ -92,7 +92,7 @@ func (a *AppAPI) MpvSetVrMode(mode mpv.VrMode, remember bool) error {
 				Eye:        cur.Eye,
 				FisheyeFov: cur.FisheyeFov,
 			}
-			_ = a.store.Update(func(st *store.State) {
+			return a.store.Update(func(st *store.State) {
 				st.SetVrMemory(key, &saved)
 			})
 		}
@@ -120,14 +120,17 @@ func (a *AppAPI) MpvResetVrCamera() error {
 // automatic format detection.
 func (a *AppAPI) MpvRedetectVr() error {
 	if key := vrMemoryKey(a.mpv.CurrentRequest()); key != "" {
-		_ = a.store.Update(func(st *store.State) {
+		if err := a.store.Update(func(st *store.State) {
 			st.SetVrMemory(key, nil)
-		})
+		}); err != nil {
+			return err
+		}
 	}
 	// Reset to 2D first so a non-VR file returns to flat when redetected.
-	_ = a.mpv.SetVrMode(mpv.DefaultVrMode(a.store.Snapshot().Settings.VrDefaultFov))
-	a.mpv.ClearVrDetection()
-	return nil
+	if err := a.mpv.SetVrMode(mpv.DefaultVrMode(a.store.Snapshot().Settings.VrDefaultFov)); err != nil {
+		return err
+	}
+	return a.mpv.ClearVrDetection()
 }
 
 // PlayerSetVrInvertMouse toggles mouse drag/free-look inversion from the player.

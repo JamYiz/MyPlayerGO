@@ -172,8 +172,7 @@ export interface VrViewController {
 
 /**
  * Interactive VR camera controller for PlayerChrome (both windowed and
- * full-screen overlay surfaces). Batches high-frequency mouse drags and
- * Pointer Lock movements to one RPC per animation frame.
+ * full-screen overlay surfaces). Coalesces pointer movements while a camera RPC is pending.
  */
 export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChange?: (on: boolean) => void): VrViewController {
   const vr = ctl.snap.vr ?? EMPTY_VR_MODE;
@@ -183,7 +182,9 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
   const limit180 = ctl.prefs.vrLimit180 !== false;
   const defaultFov = ctl.prefs.vrDefaultFov || DEFAULT_VR_FOV;
 
-  const cam = useRef({ yaw: 0, pitch: 0, roll: ((vr.roll ?? 0) * Math.PI) / 180, fov: vr.fov || defaultFov });
+  const epoch = ctl.snap.vrEpoch ?? 0;
+  const inputSeq = useRef(0);
+  const cam = useRef({ epoch, yaw: 0, pitch: 0, roll: ((vr.roll ?? 0) * Math.PI) / 180, fov: vr.fov || defaultFov });
   const inFlight = useRef(false);
   const dirty = useRef(false);
   const [freeLook, setFreeLook] = useState(false);
@@ -225,6 +226,7 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
   }, []);
 
   const schedule = useCallback(() => {
+    inputSeq.current++;
     dirty.current = true;
     pump();
   }, [pump]);
@@ -255,6 +257,11 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
   // Sync camera from Go whenever VR activates, switches file, or moves between
   // windowed and fullscreen surfaces so orientation never jumps back to zero.
   useEffect(() => {
+    dirty.current = false;
+    if (cam.current.epoch !== epoch) {
+      // A card in another window can reset the view without changing FOV.
+      cam.current = { epoch, yaw: 0, pitch: 0, roll: 0, fov: vr.fov || defaultFovRef.current };
+    }
     if (!enabled) {
       exitFreeLook();
       return;
@@ -263,12 +270,14 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
       cam.current.fov = vr.fov || defaultFovRef.current;
       return;
     }
+    const seq = inputSeq.current;
     let alive = true;
     void desktopBridge
       .mpvGetVrCamera()
       .then((c) => {
-        if (!alive || !c) return;
+        if (!alive || !c || c.epoch !== epoch || seq !== inputSeq.current) return;
         cam.current = {
+          epoch,
           yaw: c.yaw || 0,
           pitch: c.pitch || 0,
           roll: c.roll || 0,
@@ -279,7 +288,7 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
     return () => {
       alive = false;
     };
-  }, [enabled, ctl.snap.path, vr.geometry, vr.stereo, exitFreeLook]);
+  }, [enabled, epoch, ctl.snap.path, vr.geometry, vr.stereo, exitFreeLook]);
 
   // Keep local FOV & roll aligned when changed from the VR card sliders.
   useEffect(() => {
@@ -445,7 +454,8 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
   );
 
   const reset = useCallback(() => {
-    cam.current = { yaw: 0, pitch: 0, roll: 0, fov: defaultFovRef.current };
+    inputSeq.current++;
+    cam.current = { epoch: cam.current.epoch, yaw: 0, pitch: 0, roll: 0, fov: defaultFovRef.current };
     dirty.current = false;
     ctlRef.current.resetVrCamera();
   }, []);

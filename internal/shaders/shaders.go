@@ -276,7 +276,10 @@ func EnsureRuntimeAssets(portableRoot string) (Paths, error) {
 	_ = os.WriteFile(p.SplitCompare, []byte(splitCompareGLSL), 0o644)
 	_ = os.WriteFile(p.IslandBlur, []byte(islandBlurGLSL()), 0o644)
 	_ = os.WriteFile(p.ToneAdjust, []byte(toneAdjustGLSL()), 0o644)
-	_ = os.WriteFile(p.VrProjection, []byte(vrProjectionGLSL()), 0o644)
+	if err := os.WriteFile(p.VrProjection, []byte(vrProjectionGLSL()), 0o644); err != nil {
+		// Keep ordinary playback available and report the missing shader on VR activation.
+		p.VrProjection = ""
+	}
 	_ = os.WriteFile(p.KeysScript, []byte(mpvKeysLua), 0o644)
 	return p, nil
 }

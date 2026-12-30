@@ -1262,6 +1262,7 @@ export interface VrMode {
 }
 
 export interface VrCamera {
+  epoch: number;
   yaw: number;
   pitch: number;
   roll: number;
@@ -1433,6 +1434,7 @@ export interface MpvLiveSnapshot {
   aspectMode?: string;
   /** VR panoramic projection state. */
   vr?: VrMode;
+  vrEpoch?: number;
   /** Playing backward. */
   reverse?: boolean;
   /** The automatic performance step-down in use (0/absent: none; 1, 2). */

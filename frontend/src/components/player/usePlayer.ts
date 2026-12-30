@@ -332,6 +332,8 @@ export function useMpvPlayer(): PlayerController {
   useEffect(() => {
     const apply = (s: MpvLiveSnapshot) => {
       const o = optimistic.current;
+      // Never mask a reset, failed activation or a file switch with a stale slider value.
+      if (s.vrEpoch !== liveRef.current.vrEpoch || s.path !== liveRef.current.path) delete o.patch.vr;
       const merged = performance.now() < o.until ? { ...s, ...o.patch } : s;
       liveRef.current = merged;
       clock.sync(merged);
@@ -555,25 +557,25 @@ export function useMpvPlayer(): PlayerController {
       },
       setVrMode: (mode, remember = true) => {
         optimisticSet({ vr: mode });
-        void desktopBridge.mpvSetVrMode(mode, remember).catch(() => {});
+        void desktopBridge.mpvSetVrMode(mode, remember).catch((err) => console.warn('VR', errorMessage(err)));
       },
-      setVrCamera: (cam) => desktopBridge.mpvSetVrCamera(cam).catch(() => {}),
+      setVrCamera: (cam) => desktopBridge.mpvSetVrCamera(cam).catch((err) => console.warn('VR', errorMessage(err))),
       resetVrCamera: () => {
         const cur = snap.vr ?? EMPTY_VR_MODE;
-        optimisticSet({ vr: { ...cur, fov: prefs.vrDefaultFov || 100 } });
-        void desktopBridge.mpvResetVrCamera().catch(() => {});
+        optimisticSet({ vr: { ...cur, roll: 0, fov: prefs.vrDefaultFov || 100 } });
+        void desktopBridge.mpvResetVrCamera().catch((err) => console.warn('VR', errorMessage(err)));
       },
       redetectVr: () => {
-        void desktopBridge.mpvRedetectVr().catch(() => {});
+        void desktopBridge.mpvRedetectVr().catch((err) => console.warn('VR', errorMessage(err)));
       },
       setVrInvertMouse: (vrInvertMouse) => {
         setPrefs((p) => ({ ...p, vrInvertMouse }));
-        void desktopBridge.playerSetVrInvertMouse(vrInvertMouse).catch(() => {});
+        void desktopBridge.playerSetVrInvertMouse(vrInvertMouse).catch((err) => console.warn('VR', errorMessage(err)));
       },
       setVrSensitivity: (vrSensitivity) => {
         const clamped = Math.max(0.3, Math.min(3.0, Math.round(vrSensitivity * 10) / 10));
         setPrefs((p) => ({ ...p, vrSensitivity: clamped }));
-        void desktopBridge.playerSetVrSensitivity(clamped).catch(() => {});
+        void desktopBridge.playerSetVrSensitivity(clamped).catch((err) => console.warn('VR', errorMessage(err)));
       },
       setAudioOptions: (device, passthrough, delayMs) => {
         optimisticSet({ audioDevice: device, audioPassthrough: passthrough, audioDelayMs: delayMs });
@@ -762,7 +764,7 @@ export function useSimPlayer(d: SimDeps): PlayerController {
     setVrCamera: (cam) => {
       if (cam.fov > 0) setSimVr((v) => ({ ...v, fov: cam.fov }));
     },
-    resetVrCamera: () => setSimVr((v) => ({ ...v, fov: 100 })),
+    resetVrCamera: () => setSimVr((v) => ({ ...v, roll: 0, fov: 100 })),
     redetectVr: () => setSimVr(EMPTY_VR_MODE),
     setVrInvertMouse: setSimVrInvert,
     setVrSensitivity: setSimVrSens,
