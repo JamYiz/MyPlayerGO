@@ -152,6 +152,11 @@ func webdavURL(srv store.MountServer, p string) string {
 }
 
 func propfind(srv store.MountServer, target, depth string) (*davMultistatus, error) {
+	return propfindAs(srv, target, depth, false)
+}
+
+// propfindAs: urgent is what the user waits for (davEnter).
+func propfindAs(srv store.MountServer, target, depth string, urgent bool) (*davMultistatus, error) {
 	req, err := http.NewRequest("PROPFIND", target, strings.NewReader(propfindBody))
 	if err != nil {
 		return nil, userErr(i18n.T("vfs.err.badAddress"), err)
@@ -159,7 +164,7 @@ func propfind(srv store.MountServer, target, depth string) (*davMultistatus, err
 	req.Header.Set("Depth", depth)
 	req.Header.Set("Content-Type", "application/xml; charset=utf-8")
 	davAuth(req, srv)
-	defer davEnter(srv)()
+	defer davEnter(srv, urgent)()
 	resp, err := clientFor(srv).Do(req)
 	if err != nil {
 		return nil, Humanize(err, EndpointOf(srv).Port)
@@ -182,9 +187,9 @@ func propfind(srv store.MountServer, target, depth string) (*davMultistatus, err
 	return &ms, nil
 }
 
-func listWebDAV(srv store.MountServer, gatewayBase, p string) ([]Entry, error) {
+func listWebDAV(srv store.MountServer, gatewayBase, p string, urgent bool) ([]Entry, error) {
 	target := webdavURL(srv, p)
-	ms, err := propfind(srv, target, "1")
+	ms, err := propfindAs(srv, target, "1", urgent)
 	if err != nil {
 		return nil, err
 	}

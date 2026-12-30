@@ -441,7 +441,7 @@ func (a *AppAPI) ListDirectory(serverID, path string) (vfs.Listing, error) {
 		return vfs.Listing{}, errors.New(i18n.T("svc.err.serverNotFound"))
 	}
 	start := time.Now()
-	l, err := vfs.ListDir(srv, a.gateway.BaseURL, path)
+	l, err := vfs.OpenDir(srv, a.gateway.BaseURL, path)
 	a.markServer(serverID, err, int(time.Since(start).Milliseconds()), -1)
 	if err != nil {
 		if srv.NeedsLogin && !vfs.IsDrive(srv) {
