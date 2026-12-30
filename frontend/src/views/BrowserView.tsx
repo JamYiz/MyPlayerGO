@@ -26,7 +26,7 @@ import type { DirEntry, DirListing, MediaItem, MetaView, MountServer } from '../
 
 type SortKey = 'name' | 'date' | 'size';
 type SortDir = 'asc' | 'desc';
-export type ViewMode = 'poster' | 'icon' | 'list';
+export type ViewMode = 'poster' | 'backdrop' | 'icon' | 'list';
 
 const SORT_KEY: Record<SortKey, MessageKey> = { name: 'browser.sort.name', date: 'browser.sort.date', size: 'browser.sort.size' };
 const DEFAULT_DIR: Record<SortKey, SortDir> = { name: 'asc', date: 'desc', size: 'desc' };
@@ -55,7 +55,7 @@ function loadClasses(): MediaClass[] {
 function loadView(): ViewMode {
   const q = new URLSearchParams(window.location.search).get('view');
   const v = q || localStorage.getItem('mpg.browser.view');
-  if (v === 'list' || v === 'icon' || v === 'poster') return v;
+  if (v === 'list' || v === 'icon' || v === 'backdrop' || v === 'poster') return v;
   return 'poster';
 }
 
@@ -140,8 +140,8 @@ function saveShape(key: string, shape: Shape) {
 
 /** A loading folder, laid out as it will be: its last known counts in the current view. */
 const BrowseSkeleton: React.FC<{ view: ViewMode; shape?: Shape }> = ({ view, shape }) => {
-  // Folders shown as posters are laid out like the films after them.
-  const wall = Boolean(shape?.[2]) && view === 'poster';
+  // Folders shown as artwork cards are laid out like the films after them.
+  const wall = Boolean(shape?.[2]) && (view === 'poster' || view === 'backdrop');
   const folders = shape ? (wall ? 0 : Math.min(shape[0], 8)) : 4;
   const files = shape ? Math.min(shape[1] + (wall ? shape[0] : 0), 12) : view === 'list' ? 6 : 8;
   if (view === 'list') {
@@ -220,13 +220,20 @@ const FolderTile: React.FC<{ entry: DirEntry; index: number; src: FolderSource |
   );
 };
 
-/** A folder with artwork (a series, a season, a library): a poster. */
-const FolderPoster: React.FC<{ entry: DirEntry; index: number; onOpen: () => void; onContextMenu: (e: React.MouseEvent) => void }> = ({ entry, index, onOpen, onContextMenu }) => {
+/** A folder with artwork (a series, a season, a library): a poster or 16:9 backdrop. */
+const FolderPoster: React.FC<{ entry: DirEntry; index: number; wide?: boolean; onOpen: () => void; onContextMenu: (e: React.MouseEvent) => void }> = ({ entry, index, wide = false, onOpen, onContextMenu }) => {
   const tr = useT();
   return (
     <div className="media-card anim-item group" style={{ '--i': index } as React.CSSProperties} onContextMenu={onContextMenu}>
-      <div role="button" tabIndex={0} data-entry={entry.path} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()} className="media-frame relative aspect-[2/3] w-full overflow-hidden">
-        <img src={entry.posterUrl} alt="" draggable={false} loading="lazy" className="media-art h-full w-full object-cover" />
+      <div role="button" tabIndex={0} data-entry={entry.path} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()} className={`media-frame relative ${wide ? 'aspect-video' : 'aspect-[2/3]'} w-full overflow-hidden`}>
+        {wide && entry.posterUrl ? (
+          <div className="media-art relative h-full w-full overflow-hidden" style={{ background: '#111' }}>
+            <img src={entry.posterUrl} alt="" draggable={false} loading="lazy" className="absolute inset-0 h-full w-full scale-125 object-cover opacity-70" style={{ filter: 'blur(22px) saturate(1.2)' }} />
+            <img src={entry.posterUrl} alt="" draggable={false} loading="lazy" className="relative h-full w-full object-contain drop-shadow-[0_6px_18px_rgba(0,0,0,0.65)]" />
+          </div>
+        ) : (
+          <img src={entry.posterUrl} alt="" draggable={false} loading="lazy" className="media-art h-full w-full object-cover" />
+        )}
         <div className="media-scrim pointer-events-none absolute inset-0" />
         {entry.childCount ? (
           <span className="absolute top-2 right-2 inline-flex h-[20px] min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold text-white" style={{ background: 'rgba(12,13,16,0.6)' }}>
@@ -796,7 +803,11 @@ export const BrowserView: React.FC<{ kind: 'server' | 'shortcut'; targetId: stri
     const pinned = isPinned(kind, targetId, path);
     const items: MenuEntry[] = [
       { type: 'label', label: tr('browser.viewModeLabel') },
-      ...(['poster', 'icon', 'list'] as ViewMode[]).map((v) => ({ label: v === 'poster' ? tr('browser.view.poster') : v === 'icon' ? tr('browser.view.icon') : tr('browser.view.list'), checked: view === v, onSelect: () => changeView(v) })),
+      ...(['poster', 'backdrop', 'icon', 'list'] as ViewMode[]).map((v) => ({
+        label: v === 'poster' ? tr('browser.view.poster') : v === 'backdrop' ? tr('browser.view.backdrop') : v === 'icon' ? tr('browser.view.icon') : tr('browser.view.list'),
+        checked: view === v,
+        onSelect: () => changeView(v),
+      })),
       { type: 'sep' },
       { type: 'sub', label: tr('browser.sortSubmenu', { label: tr(SORT_KEY[sort.key]) }), icon: 'sort', items: [
         ...(['name', 'date', 'size'] as SortKey[]).map((k) => ({ label: tr(SORT_KEY[k]), checked: sort.key === k, onSelect: () => setSort({ key: k, dir: k === sort.key ? sort.dir : DEFAULT_DIR[k] }) })),
@@ -831,22 +842,23 @@ export const BrowserView: React.FC<{ kind: 'server' | 'shortcut'; targetId: stri
   // its first episode here, nothing (false, not null: the caller falls back
   // to the file's own card on undefined) for the others.
   const seriesShown = new Set<string>();
-  const seriesCard = (f: DirEntry, index: number, wide = false): React.ReactNode | undefined => {
+  const seriesCard = (f: DirEntry, index: number, wide = false, caption: 'inside' | 'below' = 'inside'): React.ReactNode | undefined => {
     const key = episodes.of.get(f.media!.path);
     if (!key) return undefined;
     if (seriesShown.has(key)) return false;
     seriesShown.add(key);
     const g = episodes.groups.get(key)!;
-    return <SeriesCard key={`series:${key}`} group={g} index={index} wide={wide} onOpen={() => openSeries(key)} />;
+    return <SeriesCard key={`series:${key}`} group={g} index={index} wide={wide} caption={caption} onOpen={() => openSeries(key)} />;
   };
 
   // The body's entry animation is fixed when its content comes: changing the
   // class on the folder still showing (going into the next one) replayed
   // the old folder's animation, as if the page had gone back to it.
   if (bodyAnim.current.key !== bodyKey) bodyAnim.current = { key: bodyKey, dir };
+  const isWallView = view === 'poster' || view === 'backdrop';
   const libraryFolders = view === 'list' ? [] : folders.filter((f) => f.kind === 'library' && f.posterUrl);
-  const wallFolders = view === 'poster' && wall ? folders.filter((f) => f.kind === 'folder') : [];
-  const posterFolders = view === 'poster' ? folders.filter((f) => f.posterUrl && (f.kind === 'series' || f.kind === 'season')) : [];
+  const wallFolders = isWallView && wall ? folders.filter((f) => f.kind === 'folder') : [];
+  const posterFolders = isWallView ? folders.filter((f) => f.posterUrl && (f.kind === 'series' || f.kind === 'season')) : [];
   const tileFolders = view === 'list' ? [] : folders.filter((f) => !posterFolders.includes(f) && !libraryFolders.includes(f) && !(wallFolders.length && f.kind === 'folder'));
   // A wall of many folders grows as it is scrolled, before the files after it.
   const wallMore = wallFolders.length > limit;
@@ -879,6 +891,7 @@ export const BrowserView: React.FC<{ kind: 'server' | 'shortcut'; targetId: stri
         onChange={changeView}
         options={[
           { value: 'poster', label: tr('browser.view.poster'), icon: 'gallery-view' },
+          { value: 'backdrop', label: tr('browser.view.backdrop'), icon: 'image' },
           { value: 'icon', label: tr('browser.view.icon'), icon: 'grid' },
           { value: 'list', label: tr('browser.view.list'), icon: 'list' },
         ]}
@@ -1009,18 +1022,19 @@ export const BrowserView: React.FC<{ kind: 'server' | 'shortcut'; targetId: stri
                     {tr(songs === 0 ? 'browser.videosHeading' : songs === files.length ? 'browser.musicHeading' : 'browser.mixedHeading')}<span className="section-count">{files.length}</span>
                   </div>
                 )}
-                {view === 'poster' ? (
-                  <div className="card-grid grid gap-x-4 gap-y-6" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
+                {isWallView ? (
+                  <div className="card-grid grid gap-x-4 gap-y-6" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${view === 'backdrop' ? 260 : 150}px, 1fr))` }}>
                     {posterFolders.map((f, i) => (
-                      <FolderPoster key={f.path} entry={f} index={i} onOpen={() => go(f.path)} onContextMenu={folderMenu(f)} />
+                      <FolderPoster key={f.path} entry={f} index={i} wide={view === 'backdrop'} onOpen={() => go(f.path)} onContextMenu={folderMenu(f)} />
                     ))}
-                    {coverSrc && wallFolders.slice(0, limit).map((f, i) => <WallFolder key={f.path} entry={f} index={i} src={coverSrc} onOpen={() => go(f.path)} onOpenShow={(posterUrl) => openFolderShow(f, posterUrl)} onContextMenu={folderMenu(f)} />)}
+                    {coverSrc && wallFolders.slice(0, limit).map((f, i) => <WallFolder key={f.path} entry={f} index={i} src={coverSrc} wide={view === 'backdrop'} onOpen={() => go(f.path)} onOpenShow={(posterUrl) => openFolderShow(f, posterUrl)} onContextMenu={folderMenu(f)} />)}
                     {(wallMore ? [] : files.slice(0, limit)).map((f, i) =>
-                      f.media?.episodeLabel && isMediaServer ? null : seriesCard(f, i + posterFolders.length) ?? (
+                      f.media?.episodeLabel && isMediaServer ? null : seriesCard(f, i + posterFolders.length, view === 'backdrop', 'below') ?? (
                       <PosterCard
                         key={f.path}
                         item={f.media!}
                         index={i + posterFolders.length}
+                        wide={view === 'backdrop'}
                         onOpen={openDetail(f.media!)}
                         subtitle={[f.year || f.media?.year || null, f.size ? formatBytes(f.size) : null].filter(Boolean).join(' ')}
                       />

@@ -18,7 +18,7 @@ import type { DirEntry, MediaItem } from '../types/app';
  * (a collection, nothing known) its poster, or a plain folder, and a click
  * goes in.
  */
-export const WallFolder: React.FC<{ entry: DirEntry; index: number; src: FolderSource; onOpen: () => void; onOpenShow: (posterUrl?: string) => void; onContextMenu: (e: React.MouseEvent) => void }> = ({ entry, index, src, onOpen, onOpenShow, onContextMenu }) => {
+export const WallFolder: React.FC<{ entry: DirEntry; index: number; src: FolderSource; wide?: boolean; onOpen: () => void; onOpenShow: (posterUrl?: string) => void; onContextMenu: (e: React.MouseEvent) => void }> = ({ entry, index, src, wide = false, onOpen, onOpenShow, onContextMenu }) => {
   const [ref, cover] = useFolderCover<HTMLDivElement>(src, entry.path);
   // Its cover came while the card was up: it takes the place without the
   // card coming in a second time.
@@ -28,17 +28,17 @@ export const WallFolder: React.FC<{ entry: DirEntry; index: number; src: FolderS
   return (
     <div ref={ref} data-entry={entry.path} className="wall-folder min-w-0" data-late={(late.current && Boolean(cover)) || undefined}>
       {cover?.film ? (
-        <FilmFolder entry={entry} film={cover.film} posterUrl={cover.posterUrl} index={index} src={src} onOpen={onOpen} />
+        <FilmFolder entry={entry} film={cover.film} posterUrl={cover.posterUrl} index={index} src={src} wide={wide} onOpen={onOpen} />
       ) : cover?.show && showPoster ? (
-        <ShowFolder entry={entry} show={cover.show} posterUrl={cover.posterUrl} meta={showMeta} index={index} src={src} onOpenShow={() => onOpenShow(showPoster)} onOpen={onOpen} />
+        <ShowFolder entry={entry} show={cover.show} posterUrl={cover.posterUrl} meta={showMeta} index={index} src={src} wide={wide} onOpenShow={() => onOpenShow(showPoster)} onOpen={onOpen} />
       ) : (
-        <PlainFolder entry={entry} index={index} posterUrl={cover?.posterUrl} series={cover?.series} onOpen={onOpen} onContextMenu={onContextMenu} />
+        <PlainFolder entry={entry} index={index} posterUrl={cover?.posterUrl} series={cover?.series} wide={wide} onOpen={onOpen} onContextMenu={onContextMenu} />
       )}
     </div>
   );
 };
 
-const FilmFolder: React.FC<{ entry: DirEntry; film: MediaItem; posterUrl?: string; index: number; src: FolderSource; onOpen: () => void }> = ({ entry, film, posterUrl, index, src, onOpen }) => {
+const FilmFolder: React.FC<{ entry: DirEntry; film: MediaItem; posterUrl?: string; index: number; src: FolderSource; wide?: boolean; onOpen: () => void }> = ({ entry, film, posterUrl, index, src, wide = false, onOpen }) => {
   const { playItem } = useApp();
   const menus = useItemMenus();
   // Unmatched, the folder's name says more than the file's.
@@ -53,6 +53,7 @@ const FilmFolder: React.FC<{ entry: DirEntry; film: MediaItem; posterUrl?: strin
     <PosterCard
       item={item}
       index={index}
+      wide={wide}
       onOpen={open}
       onPlay={() => playItem(withMeta(film, metaOf(film)))}
       menuExtra={menus.filmFolder({ kind: src.kind, serverId: src.id, path: entry.path, name: entry.name, open: onOpen })}
@@ -60,13 +61,20 @@ const FilmFolder: React.FC<{ entry: DirEntry; film: MediaItem; posterUrl?: strin
   );
 };
 
-const PlainFolder: React.FC<{ entry: DirEntry; index: number; posterUrl?: string; series?: boolean; onOpen: () => void; onContextMenu: (e: React.MouseEvent) => void }> = ({ entry, index, posterUrl, series, onOpen, onContextMenu }) => {
+const PlainFolder: React.FC<{ entry: DirEntry; index: number; posterUrl?: string; series?: boolean; wide?: boolean; onOpen: () => void; onContextMenu: (e: React.MouseEvent) => void }> = ({ entry, index, posterUrl, series, wide = false, onOpen, onContextMenu }) => {
   const tr = useT();
   return (
     <div className="media-card anim-item group" data-folder="true" style={{ '--i': index } as React.CSSProperties} onContextMenu={onContextMenu}>
-      <div role="button" tabIndex={0} aria-label={entry.name} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()} className="media-frame relative aspect-[2/3] w-full overflow-hidden">
+      <div role="button" tabIndex={0} aria-label={entry.name} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()} className={`media-frame relative ${wide ? 'aspect-video' : 'aspect-[2/3]'} w-full overflow-hidden`}>
         {posterUrl ? (
-          <img src={posterUrl} alt="" draggable={false} loading="lazy" className="media-art h-full w-full object-cover" />
+          wide ? (
+            <div className="media-art relative h-full w-full overflow-hidden" style={{ background: '#111' }}>
+              <img src={posterUrl} alt="" draggable={false} loading="lazy" className="absolute inset-0 h-full w-full scale-125 object-cover opacity-70" style={{ filter: 'blur(22px) saturate(1.2)' }} />
+              <img src={posterUrl} alt="" draggable={false} loading="lazy" className="relative h-full w-full object-contain drop-shadow-[0_6px_18px_rgba(0,0,0,0.65)]" />
+            </div>
+          ) : (
+            <img src={posterUrl} alt="" draggable={false} loading="lazy" className="media-art h-full w-full object-cover" />
+          )
         ) : (
           <div className="poster-art media-art relative flex h-full w-full flex-col items-center justify-center overflow-hidden" aria-hidden="true">
             <span className="poster-mark">
