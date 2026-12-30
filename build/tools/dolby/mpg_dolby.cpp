@@ -69,11 +69,11 @@ static bool make(Tex &o, UINT w, UINT h, DXGI_FORMAT f, UINT bind, ID3D11Device 
 static const int LUT = 2048;
 struct Composer {
     ComPtr<ID3D11ComputeShader> vy, vc, luma, chroma; ComPtr<ID3D11Buffer> cb; ComPtr<ID3D11Texture2D> lut; ComPtr<ID3D11ShaderResourceView> lutv; Tex ely, elc;
-    std::vector<int> par = std::vector<int>(1488), tab = std::vector<int>(LUT * 6);
+    std::vector<int> par = std::vector<int>(444), tab = std::vector<int>(LUT * 6);
     bool init() {
         auto cs = [&](const char *e, ComPtr<ID3D11ComputeShader> &s) { ComPtr<ID3DBlob> b, m; HRESULT hr = D3DCompile(kComposer, sizeof kComposer - 1, "composer", nullptr, nullptr, e, "cs_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &b, &m); if (FAILED(hr)) { say("%s: %s", e, m ? (char *)m->GetBufferPointer() : "?"); return false; } return !bad(dev->CreateComputeShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &s), e); };
         if (!cs("ElVerticalLuma", vy) || !cs("ElVerticalChroma", vc) || !cs("ComposeLuma", luma) || !cs("ComposeChroma", chroma)) return false;
-        CD3D11_BUFFER_DESC bd(1488 * 4, D3D11_BIND_CONSTANT_BUFFER); CD3D11_TEXTURE2D_DESC td(DXGI_FORMAT_R32_SINT, LUT, 6, 1, 1, D3D11_BIND_SHADER_RESOURCE);
+        CD3D11_BUFFER_DESC bd(444 * 4, D3D11_BIND_CONSTANT_BUFFER); CD3D11_TEXTURE2D_DESC td(DXGI_FORMAT_R32_SINT, LUT, 6, 1, 1, D3D11_BIND_SHADER_RESOURCE);
         return !bad(dev->CreateBuffer(&bd, nullptr, &cb), "params") && !bad(dev->CreateTexture2D(&td, nullptr, &lut), "tables") && !bad(dev->CreateShaderResourceView(lut.Get(), nullptr, &lutv), "table view");
     }
     static int64_t clampl(int64_t v, int64_t a, int64_t b) { return std::min(std::max(v, a), b); }
@@ -105,7 +105,8 @@ struct Composer {
             for (int i = 0; i < cv.pivots - 1; i++) {
                 if (!cv.mmr[i]) continue;
                 mask |= 1 << i; p[44 + 8 * ci + i] = cv.mmr_order[i];
-                for (int k = 0; k <= 7 * cv.mmr_order[i]; k++) { int64_t f = k ? cv.mmr_coef[i][(k - 1) / 7][(k - 1) % 7] : cv.mmr_constant[i]; int at = 60 + 4 * ((ci * 8 + i) * 22 + k); p[at] = int(f & 0xffff); p[at + 1] = int((f >> 16) & 0xffff); p[at + 2] = int(f >> 32); }
+                float *q = (float *)&p[60 + 24 * (ci * 8 + i)]; const float unit = 65536.f / float(1ll << den); q[0] = cv.mmr_constant[i] * unit;
+                for (int k = 0; k < 7 * cv.mmr_order[i]; k++) { static const int at[21] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21, 22}; q[at[k]] = cv.mmr_coef[i][k / 7][k % 7] * unit; }
             }
             p[25 + ci] = mask; for (int i = 1; i < cv.pivots - 1; i++) p[28 + 8 * ci + i - 1] = cv.pivot[i];
         }
@@ -196,11 +197,36 @@ static std::vector<uint8_t> fitRpu(const uint8_t *d, size_t n, bool convert) {
     dovi_rpu_free(r); return res;
 }
 
+// Dolby's effect draws once a frame and then asks for its event query tens of thousands of times until the graphics
+// card is through: a processor core burnt for nothing. On our own context that question sleeps instead: a fence behind
+// everything handed over so far wakes it. Only this one object gets the changed table, the player's isn't touched.
+struct Patient {
+    static const int kGetData = 29; typedef HRESULT(STDMETHODCALLTYPE *Ask)(ID3D11DeviceContext *, ID3D11Asynchronous *, void *, UINT, UINT);
+    std::vector<void *> table; void **was = nullptr; Ask ask = nullptr; ID3D11DeviceContext *on = nullptr; ComPtr<ID3D11DeviceContext4> c4; ComPtr<ID3D11Fence> fence; UINT64 n = 0; HANDLE ev = nullptr;
+    static thread_local Patient *mine;
+    static HRESULT STDMETHODCALLTYPE sleepy(ID3D11DeviceContext *c, ID3D11Asynchronous *q, void *d, UINT size, UINT flags) {
+        Patient *p = mine; if (!p) return ((Ask)(*(Patient **)((*(void ***)c) - 1))->ask)(c, q, d, size, flags);
+        HRESULT hr = p->ask(c, q, d, size, flags); if (hr != S_FALSE) return hr;
+        if (SUCCEEDED(p->c4->Signal(p->fence.Get(), ++p->n)) && SUCCEEDED(p->fence->SetEventOnCompletion(p->n, p->ev))) { p->c4->Flush(); WaitForSingleObject(p->ev, 100); }
+        return p->ask(c, q, d, size, flags);
+    }
+    // On the thread that uses the effect. Direct3D may have put its own table back: looked at every frame.
+    void in(ID3D11Device *dv, ID3D11DeviceContext *c) {
+        mine = this; void **now = *(void ***)c; if (!table.empty() && now == table.data() + 1) return;
+        if (!ev) { ComPtr<ID3D11Device5> d5; if (FAILED(dv->QueryInterface(IID_PPV_ARGS(&d5))) || FAILED(d5->CreateFence(0, D3D11_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence))) || FAILED(c->QueryInterface(IID_PPV_ARGS(&c4)))) return; ev = CreateEventW(nullptr, FALSE, FALSE, nullptr); }
+        MEMORY_BASIC_INFORMATION m; if (!VirtualQuery(now, &m, sizeof m)) return; size_t left = ((BYTE *)m.BaseAddress + m.RegionSize - (BYTE *)now) / sizeof(void *);
+        table.assign(1, this); table.insert(table.end(), now, now + std::min<size_t>(left, 512)); was = now; ask = (Ask)now[kGetData]; table[1 + kGetData] = (void *)sleepy; on = c; *(void ***)c = table.data() + 1;
+    }
+    void out() { if (on && !table.empty() && *(void ***)on == table.data() + 1) *(void ***)on = was; on = nullptr; }
+    ~Patient() { if (ev) CloseHandle(ev); }
+};
+thread_local Patient *Patient::mine = nullptr;
+
 // A device of our own: Dolby's effect waits for the graphics card inside ProcessOutput, and the player's renderer must
 // not wait with it. Textures are shared, fences keep the order: [n] the player has copied frame n in, [n] ours is out.
 struct Engine : Base {
     ComPtr<ID3D11Device> pdev; ComPtr<ID3D11DeviceContext4> pctx, octx; ComPtr<ID3D11Multithread> pmt; ComPtr<ID3D11Fence> inA, inB, outA, outB; UINT64 n = 0;
-    mpg_dolby_params p; Composer comp; Dolby dolby; Tex in; bool composes = false;
+    mpg_dolby_params p; Composer comp; Patient patient; Dolby dolby; Tex in; bool composes = false;
     // A thread of its own, so the player goes on decoding and drawing meanwhile.
     struct Job { Tex bl, el, out; mpg_dolby_map map; std::vector<uint8_t> rpu; bool hasEl = false, ok = false; int64_t time = 0; UINT64 n = 0; ID3D11Texture2D *to = nullptr; int slice = 0; } jobs[2];
     std::mutex m; std::condition_variable cv; UINT64 done = 0, given = 0; bool quit = false; std::thread worker;
@@ -241,12 +267,12 @@ struct Engine : Base {
             { std::unique_lock<std::mutex> l(m); cv.wait(l, [&] { return quit || n > done; }); if (quit) break; }
             Job &j = jobs[(done + 1) % 2]; octx->Wait(inA.Get(), j.n); Tex *src = &j.bl; bool ok = true;
             if (composes) { ok = comp.run(&j.map, j.bl, j.hasEl ? &j.el : nullptr, in); src = &in; }
-            ok = ok && dolby.frame(*src, j.rpu, j.time, j.out); octx->Signal(outA.Get(), j.n); octx->Flush(); j.ok = ok;
+            patient.in(device.Get(), context.Get()); ok = ok && dolby.frame(*src, j.rpu, j.time, j.out); octx->Signal(outA.Get(), j.n); octx->Flush(); j.ok = ok;
             { std::lock_guard<std::mutex> l(m); done = j.n; } cv.notify_all();
         }
         CoUninitialize();
     }
-    ~Engine() { if (worker.joinable()) { { std::lock_guard<std::mutex> l(m); quit = true; } cv.notify_all(); worker.join(); } if (dolby.t) { dolby.t->ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0); dolby.t->ProcessMessage(MFT_MESSAGE_SET_D3D_MANAGER, 0); } }
+    ~Engine() { if (worker.joinable()) { { std::lock_guard<std::mutex> l(m); quit = true; } cv.notify_all(); worker.join(); } patient.out(); if (dolby.t) { dolby.t->ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0); dolby.t->ProcessMessage(MFT_MESSAGE_SET_D3D_MANAGER, 0); } }
 };
 static Base *base() { return cur; }
 static void say(const char *f, ...) { va_list a; va_start(a, f); char b[1024]; vsnprintf(b, sizeof b, f, a); va_end(a); if (cur && cur->p.log) cur->p.log(cur->p.log_ctx, 1, b); }
