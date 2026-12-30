@@ -1011,7 +1011,8 @@ func urlHasSecret(raw string) bool {
 	for k := range u.Query() {
 		k = strings.ToLower(strings.NewReplacer("-", "", "_", "").Replace(k))
 		switch k {
-		case "passwd", "pass", "pwd", "key", "auth", "authorization", "sig", "sign", "sid", "session":
+		case "passwd", "pass", "pwd", "key", "auth", "authorization", "sig", "sign", "sid", "session",
+			"sessionid", "authkey", "jwt", "hmac", "ticket", "hdnea", "hdnts":
 			return true
 		}
 		// "X-Emby-Token", "X-Amz-Signature", "client_secret"…

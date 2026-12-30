@@ -310,7 +310,19 @@ func (a *AppAPI) SaveServers(servers []store.MountServer) error {
 	for i := range servers {
 		servers[i] = vfs.NormalizeServer(servers[i])
 	}
-	err := a.store.Update(func(st *store.State) { st.Servers = servers })
+	err := a.store.Update(func(st *store.State) {
+		// A page that doesn't know the sync key sends the list without it.
+		keys := map[string]string{}
+		for _, s := range st.Servers {
+			keys[s.ID] = s.SyncKey
+		}
+		for i := range servers {
+			if servers[i].SyncKey == "" {
+				servers[i].SyncKey = keys[servers[i].ID]
+			}
+		}
+		st.Servers = servers
+	})
 	a.syncServerGone()
 	return err
 }

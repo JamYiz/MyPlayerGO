@@ -206,3 +206,19 @@ func TestTwinsWithoutLogins(t *testing.T) {
 	}
 	wantLogins(t, "A", a, map[string]string{"爸爸": "dad:dad-pw", "孩子": "kid:kid-pw"})
 }
+
+// A list saved by a page that doesn't know the sync key keeps the keys.
+func TestSaveServersKeepsSyncKey(t *testing.T) {
+	_, port := testDav(t)
+	pc := newTestPC(t, "Alice", port)
+	_ = pc.a.store.Update(func(s *store.State) {
+		s.Servers = []store.MountServer{{ID: "one", Name: "a"}, {ID: "two", Name: "b", SyncKey: "k2"}}
+	})
+	if err := pc.a.SaveServers([]store.MountServer{{ID: "two", Name: "b2"}, {ID: "one", Name: "a"}, {ID: "new", Name: "c"}}); err != nil {
+		t.Fatal(err)
+	}
+	got := pc.a.store.Snapshot().Servers
+	if len(got) != 3 || got[0].SyncKey != "k2" || got[0].Name != "b2" || got[1].SyncKey != "" || got[2].SyncKey != "" {
+		t.Errorf("%+v", got)
+	}
+}
