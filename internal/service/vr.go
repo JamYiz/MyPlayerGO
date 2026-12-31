@@ -87,6 +87,9 @@ func (a *AppAPI) detectVrForFile(req mpv.PlayRequest, w, h int) (mode *mpv.VrMod
 			// A VR film the user watches flat keeps its button and keys.
 			m.Detected = saved.Enabled || found.Enabled
 			m.Source = "memory"
+			if m.Last = (mpv.VrShape{Geometry: saved.LastGeometry, Stereo: saved.LastStereo, Eye: saved.LastEye}); m.Last.Geometry == "" {
+				m.Last = found.Shape()
+			}
 			norm := m.Normalized(defaultFov)
 			return &norm, true
 		}
@@ -132,6 +135,9 @@ func (a *AppAPI) MpvSetVrMode(mode mpv.VrMode, remember bool) error {
 				Stereo:     cur.Stereo,
 				Eye:        cur.Eye,
 				FisheyeFov: cur.FisheyeFov,
+			}
+			if !cur.Enabled {
+				saved.LastGeometry, saved.LastStereo, saved.LastEye = cur.Last.Geometry, cur.Last.Stereo, cur.Last.Eye
 			}
 			return a.store.Update(func(st *store.State) {
 				st.SetVrMemory(key, &saved)

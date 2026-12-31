@@ -31,6 +31,10 @@ type VrSavedMode struct {
 	Stereo     string  `json:"stereo,omitempty"`
 	Eye        string  `json:"eye,omitempty"`
 	FisheyeFov float64 `json:"fisheyeFov,omitempty"`
+	// While shown flat: what it was before.
+	LastGeometry string `json:"lastGeometry,omitempty"`
+	LastStereo   string `json:"lastStereo,omitempty"`
+	LastEye      string `json:"lastEye,omitempty"`
 	// At is when it was chosen (Unix ms): the oldest make room.
 	At int64 `json:"at,omitempty"`
 }

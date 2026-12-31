@@ -82,6 +82,7 @@ var zhCN = map[string]string{
 	"mpv.err.startMissing":    "播放内核缺少系统组件，请更新显卡驱动后重试",
 	"mpv.err.start":           "播放内核无法启动（错误 0x%08X）",
 	"mpv.err.vr":              "VR 播放操作失败（%v）",
+	"mpv.err.vrRenderer":      "这台电脑的显卡驱动不支持，按普通画面播放",
 	"mpv.err.replaced":        "mpv 已被替换",
 	"mpv.err.openFailed":      "无法打开该媒体",
 	"mpv.err.unrecognized":    "无法识别或读取该文件",

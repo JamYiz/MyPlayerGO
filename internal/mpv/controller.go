@@ -1023,8 +1023,7 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 	c.spdif = spdifWatch{}
 	c.aspectMode = "fit"
 	c.setVrPrefsLocked(st.Settings.VrDefaultFov, !st.Settings.VrLimit180Off)
-	c.resetVrForNewFileLocked()
-	c.vr.loading, c.vr.entry, c.vr.started = false, 0, 0
+	c.vrLaunchedLocked()
 	c.islandBlur = false
 	c.subStyle = st.DefaultSubtitleStyle
 	c.subFont = st.Settings.FallbackFont

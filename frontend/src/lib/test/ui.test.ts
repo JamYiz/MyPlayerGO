@@ -1,7 +1,8 @@
 import { isStrmPath } from '../strm';
 import { chapterMarks, followsDrag } from '../../components/player/scrubMath';
-import { VR_ESCAPE_GRACE_MS, splitKeywords, vrActionAllowed, vrEscapeAction, vrFreeLookShouldExitOnFullscreen, vrInteractive, vrWantsMouseSpec, vrWantsPointerDown, vrWantsWheel } from '../../components/player/vrInput';
-import type { PluginInfo } from '../../types/app';
+import { VR_ESCAPE_GRACE_MS, splitKeywords, vrActionAllowed, vrEscapeAction, vrFreeLookShouldExitOnFullscreen, vrInteractive, vrSwitched, vrWantsMouseSpec, vrWantsPointerDown, vrWantsWheel } from '../../components/player/vrInput';
+import { wasDrag } from '../../components/player/clickDrag';
+import type { PluginInfo, VrMode } from '../../types/app';
 import { accentInUse, LOOK_VARS, lookVars, pluginText, themeInUse } from '../pluginLook';
 import type { CalendarEpisode, CalendarItem, CalendarSource, HistoryEntry, MediaItem, MetaView } from '../../types/app';
 import { dateText, monthDays, moveTime, timeText, withDate, withTime } from '../../components/ticket/timeEdit';
@@ -165,6 +166,16 @@ export function run(): number {
   eq('only what it gives', [vars['--bg-window'], vars['--bg-raised'], vars['--bg-canvas'], vars['--bg-sunken'], vars['--field-bg-focus']], ['#e3eae1', '#fcfefb', undefined, undefined, '#fcfefb']);
   eq('nothing for the other appearance', [lookVars(moss.dark, 'dark'), lookVars(undefined, 'light')], [{}, {}]);
   eq('only known variables', Object.keys(vars).every((k) => (LOOK_VARS as readonly string[]).includes(k)), true);
+
+  eq('a click, a drag, a click forwarded by the host', [wasDrag({ x: 100, y: 100 }, 103, 102), wasDrag({ x: 100, y: 100 }, 104, 104), wasDrag(null, 500, 500)], [false, true, false]);
+
+  // VR off and on again: as the film was, whichever way it went flat
+  const flat: VrMode = { enabled: false, geometry: 'flat', stereo: 'sbs', eye: 'left', fov: 100, fisheyeFov: 180, sampling: 'linear' };
+  const last = { geometry: '360' as const, stereo: 'tb' as const, eye: 'right' as const };
+  const shape = (m: VrMode) => [m.enabled, m.geometry, m.stereo, m.eye];
+  eq('VR off', shape(vrSwitched({ ...flat, ...last, enabled: true }, false)), [false, 'flat', 'tb', 'right']);
+  eq('VR on again', shape(vrSwitched({ ...flat, last }, true)), [true, '360', 'tb', 'right']);
+  eq('VR on, nothing known', [undefined, { geometry: '' as const, stereo: '' as const, eye: '' as const }].map((l) => shape(vrSwitched({ ...flat, last: l }, true))), [[true, '180', 'sbs', 'left'], [true, '180', 'sbs', 'left']]);
 
   // VR chrome input guards: plain 2D video passthrough, Escape grace, and fullscreen exit during free-look
   const flatVideo = { vrExtOn: true, vrEnabled: false, audio: false, image: false, discMenuActive: false };

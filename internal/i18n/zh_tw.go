@@ -82,6 +82,7 @@ var zhTW = map[string]string{
 	"mpv.err.startMissing":    "播放核心缺少系統元件，請更新顯示卡驅動程式後再試",
 	"mpv.err.start":           "播放核心無法啟動（錯誤 0x%08X）",
 	"mpv.err.vr":              "VR 播放操作失敗（%v）",
+	"mpv.err.vrRenderer":      "這台電腦的顯示卡驅動程式不支援，以一般畫面播放",
 	"mpv.err.replaced":        "mpv 已被取代",
 	"mpv.err.openFailed":      "無法開啟這個媒體",
 	"mpv.err.unrecognized":    "無法辨識或讀取這個檔案",

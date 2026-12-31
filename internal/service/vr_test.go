@@ -123,3 +123,28 @@ func TestVrExtensionDownload(t *testing.T) {
 		t.Fatalf("its folder stayed: %v", err)
 	}
 }
+
+// Off is remembered with what the film was, so on again is the same, also
+// after the film was closed.
+func TestVrOffRemembersTheProjection(t *testing.T) {
+	dir := t.TempDir()
+	st := store.NewManager(dir)
+	a := &AppAPI{store: st, mpv: mpv.NewController(dir, st, nil)}
+	switchVr(t, a, true)
+	req := mpv.PlayRequest{Path: `D:\a\Clip_180_LR.mp4`} // the name says 180
+	a.mpv.SetRequestForTest(req)
+	for _, m := range []mpv.VrMode{{Enabled: true, Geometry: "360", Stereo: "mono"}, mpv.DefaultVrMode(100)} {
+		if err := a.MpvSetVrMode(m, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := mpv.VrShape{Geometry: "360", Stereo: "mono", Eye: "left"}
+	if m, _ := a.detectVrForFile(req, 5760, 2880); m == nil || m.Enabled || m.Last != want {
+		t.Fatalf("%+v", m)
+	}
+	// Remembered by a version that didn't note it: the name helps.
+	_ = st.Update(func(s *store.State) { s.SetVrMemory(vrMemoryKey(req), &store.VrSavedMode{Geometry: "flat"}) })
+	if m, _ := a.detectVrForFile(req, 5760, 2880); m == nil || m.Last.Geometry != "180" {
+		t.Fatalf("%+v", m)
+	}
+}

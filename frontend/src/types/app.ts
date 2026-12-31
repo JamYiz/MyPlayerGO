@@ -1271,6 +1271,8 @@ export interface VrMode {
   sampling: VrSampling;
   detected?: boolean;
   source?: string;
+  /** What the film was last shown as: switched on again, it is that. */
+  last?: { geometry: VrGeometry | ''; stereo: VrStereo | ''; eye: VrEye | '' };
 }
 
 export interface VrCamera {
