@@ -13,12 +13,13 @@
   <p><strong><a href="https://github.com/JamYiz/MyPlayerGO/releases/latest">Download for Windows x64</a></strong> · <a href="docs/webhook.md">Webhook guide (Chinese)</a> · <a href="https://github.com/WhiteBr1ck/MyPlayerGO">Upstream</a> · <a href="README.md">简体中文</a></p>
 </div>
 
-This is my personal build of [WhiteBr1ck/MyPlayerGO](https://github.com/WhiteBr1ck/MyPlayerGO), with four additions I use on Windows x64. See upstream for official builds on other platforms.
+This is my personal build of [WhiteBr1ck/MyPlayerGO](https://github.com/WhiteBr1ck/MyPlayerGO), with additions I use on Windows x64. See upstream for official builds on other platforms.
 
 ## Changes in this build
 
 | Feature | Getting started |
 | --- | --- |
+| Multi-part Emby movies | Pick CD1, CD2 or another part on the movie page. Parts grouped by Emby, including STRM files, play in order even with auto-next off. Enable playback history to resume across parts. |
 | Panoramic VR | Enable VR in Settings → Extensions. Drag to look around, scroll to change the field of view and choose a stereo layout. Supports 180°, 360°, fisheye and EAC. Off by default. |
 | STRM playback | Open a local or shared `.strm` file. Supports relative paths, stream URLs, User-Agent and Referer. Playback history follows the original entry. Offline download is disabled for pointer files. |
 | Watched webhook | Choose sources in Settings → Account → Webhook. Playback ending at 80% or later sends a notification. Off by default. See the [Obsidian receiver](examples/obsidian_webhook.py). |

@@ -991,6 +991,8 @@ export const zhTW = {
     streamAudio: '音軌',
     streamSub: '字幕',
     versionsCount: '{count} 個版本',
+    movieParts: '電影分段',
+    partsUnavailable: '未能載入完整分段，請重新開啟詳情頁重試。',
     versionN: '版本 {n}',
     chooseVersion: '選擇版本',
     subtitlesCount: '字幕 {count}',

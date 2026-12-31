@@ -683,6 +683,9 @@ export type MSType = 'Movie' | 'Series' | 'Season' | 'Episode' | 'BoxSet' | 'Col
 
 /** One item of a media server. */
 export interface MSItem {
+  parts?: MSItem[];
+  resumePart?: number;
+  partsUnavailable?: boolean;
   id: string;
   serverId: string;
   type: MSType;

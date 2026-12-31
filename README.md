@@ -13,12 +13,13 @@
   <p><strong><a href="https://github.com/JamYiz/MyPlayerGO/releases/latest">下载 Windows x64 便携版</a></strong> · <a href="docs/webhook.md">Webhook 配置</a> · <a href="https://github.com/WhiteBr1ck/MyPlayerGO">上游项目</a> · <a href="README.en.md">English</a></p>
 </div>
 
-基于 [WhiteBr1ck/MyPlayerGO](https://github.com/WhiteBr1ck/MyPlayerGO)，按自己的使用习惯加了四个功能，打包成 Windows x64 便携版。其他平台的官方版本和使用文档见上游项目。
+基于 [WhiteBr1ck/MyPlayerGO](https://github.com/WhiteBr1ck/MyPlayerGO)，按自己的使用习惯扩展功能，打包成 Windows x64 便携版。其他平台的官方版本和使用文档见上游项目。
 
 ## 自用改动
 
 | 功能 | 如何使用 |
 | --- | --- |
+| Emby 多分段电影 | 在电影详情页选择 CD1、CD2 等分段。使用 Emby 已关联的分段，支持 STRM。片内自动接播，关闭「自动播放下一个」也有效。开启记忆进度后，主播放按钮可跨段续播。 |
 | VR 全景播放 | 在「设置 → 扩展插件」开启「VR 全景播放」。支持 180°、360°、鱼眼和 EAC 等投影，可拖动视角、滚轮调整视野、切换双目布局。默认关闭。 |
 | STRM 播放 | 直接打开本地或网络共享里的 `.strm` 文件。支持相对路径、流媒体 URL、User-Agent 和 Referer。按原始条目记录进度。指针文件不提供离线下载。 |
 | 已看 Webhook | 在「设置 → 账号 → Webhook」选择来源。播放结束时进度达到 80% 即可发送通知。默认关闭。[配置与 Obsidian 示例](docs/webhook.md) |

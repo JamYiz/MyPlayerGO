@@ -121,7 +121,9 @@ func (a *AppAPI) observePlayback(s mpv.LiveSnapshot, request func() mpv.PlayRequ
 			account:   a.store.AccountDir(),
 		}
 		p.cur = cur
-		cur.trakt = a.matchTrakt(cur.req, s.Duration, cur.done)
+		if a.canScrobbleMovie(cur.req) {
+			cur.trakt = a.matchTrakt(cur.movieRequest(), s.Duration, cur.done)
+		}
 	}
 	cur := p.cur
 	cur.advance(s.TimePos, s.Duration, s.Speed, s.Seeking || s.Buffering, now)
@@ -131,7 +133,9 @@ func (a *AppAPI) observePlayback(s mpv.LiveSnapshot, request func() mpv.PlayRequ
 		if cur.paused {
 			what = trakt.Pause
 		}
-		a.queueTrakt(cur.trakt, what, cur.progress())
+		if cur.trakt != nil {
+			a.queueTrakt(cur.trakt, what, cur.progress())
+		}
 	}
 }
 
@@ -152,18 +156,33 @@ func (a *AppAPI) endPlayback(req mpv.PlayRequest, pos, dur float64) {
 	a.finishPlaybackLocked()
 }
 
+// Match the movie on external services, but leave the session's actual
+// report ID intact for Emby, history and the end-of-file check.
+func (s *playbackSession) movieRequest() mpv.PlayRequest {
+	req := s.req
+	if req.MovieID != "" {
+		req.ReportItemID = req.MovieID
+	}
+	return req
+}
+
 // Each session ends once, whether by file change, EOF or closing the player.
 func (a *AppAPI) finishPlaybackLocked() {
 	p := &a.playback
 	cur := p.cur
 	p.cur, p.over = nil, cur.path
 	close(cur.done)
+	if !a.canScrobbleMovie(cur.req) {
+		return
+	}
 	progress := cur.progress()
-	a.queueTrakt(cur.trakt, trakt.Stop, progress)
+	if cur.trakt != nil {
+		a.queueTrakt(cur.trakt, trakt.Stop, progress)
+	}
 	if progress >= watchedFrom && !(cur.req.BlurayMenu && cur.dur < 20*60) && cur.account == a.store.AccountDir() {
-		a.bgmWatched(cur.req)
+		a.bgmWatched(cur.movieRequest())
 		if cur.watchedEnough() {
-			a.webhookWatched(cur.account, cur.req, progress)
+			a.webhookWatched(cur.account, cur.movieRequest(), progress)
 		}
 	}
 }

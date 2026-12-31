@@ -996,6 +996,16 @@ func (a *AppAPI) playMedia(ctx context.Context, req mpv.PlayRequest, list []Play
 	if a.spawnPlayer(req) {
 		return a.mpv.Snapshot(), nil
 	}
+	if !listed && req.ReportItemID != "" && !req.BlurayMenu && a.gateway != nil {
+		if srv, ok := a.serverByID(req.ServerID); ok && srv.Protocol == "Emby" {
+			item, err := a.MSItem(req.ServerID, req.ReportItemID)
+			if item.PartsUnavailable || err != nil && req.MoviePartID != "" {
+				req.MoreParts = true // do not mark a partially loaded movie watched
+			} else if len(item.Parts) > 1 {
+				req, list = a.prepareMovie(req, item)
+			}
+		}
+	}
 	// A finished download plays from this PC (downloads.go).
 	req, _ = a.localCopy(req)
 	resolved, err := a.resolvePlayable(req)
