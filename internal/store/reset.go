@@ -20,7 +20,7 @@ var resetScopes = map[string][]string{
 		"audioLangs", "subLangs", "autoLoadExternalSub", "subChoiceOff", "preferredAudioLang", "preferredSubLang",
 		"seekForwardSec", "seekBackSec", "holdSpeed", "seekShortSec", "seekLongSec", "keyframeSeek",
 		"skipAutoIntro", "skipAutoOutro", "skipNext",
-		"hwdecMode", "rememberProgress", "hideHdrSplash", "keepDolbyVision", "ticketPromptOff", "multiInstance", "endAction", "autoNext", "musicEnd", "musicShuffle", "musicRepeat", "musicStyle", "lyricsOff", "lyricsOnlineOff", "pictureDisplayOff", "scrubPreview", "showNetSpeed", "fullscreenHideChrome",
+		"hwdecMode", "rememberProgress", "hideHdrSplash", "keepDolbyVision", "ticketPromptOff", "multiInstance", "playerCentered", "playerFilmSize", "clickPause", "endAction", "autoNext", "musicEnd", "musicShuffle", "musicRepeat", "musicStyle", "lyricsOff", "lyricsOnlineOff", "pictureDisplayOff", "scrubPreview", "showNetSpeed", "fullscreenHideChrome",
 		"subFindOff", "danmakuOff", "danmaku", "audioLeveling", "playerVolume", "audioDevice", "audioDeviceName", "audioPassthrough", "audioExclusive", "audioChannels", "rememberSpeed", "playerSpeed",
 		"screenshotButton", "screenshotMode", "screenshotFolder", "screenshotCopy", "screenshotFormat",
 	},
@@ -28,7 +28,7 @@ var resetScopes = map[string][]string{
 	"library": {
 		"frameThumbs", "cacheSizeMb", "prefetchThreads", "proxyMode",
 		"scrapeEnabled", "scrapeAuto", "scrapeNfoOnline", "showScrapedTitle", "blurAdult", "scrapeProviders", "scrapeLanguage", "scrapeRegion", "tmdbApiUrl", "tmdbImageUrl", "bangumiApiUrl", "bangumiImageUrl", "scraperSource", "writeNfo", "saveNfo",
-		"searchIndexOff", "searchExclude", "searchOnlineOff", "searchHistoryOff",
+		"searchIndexOff", "searchExclude", "searchOnlineOff", "searchHistoryOff", "searchPlayedOff",
 		"downloadDir", "downloadConcurrency", "downloadLimitMBps", "downloadKeepWhilePlaying", "downloadDeleteWatched",
 	},
 	"lab": {"blurayMenuEnabled", "discMenuKeep", "subTransEngine", "subTransProtocol", "subTransLang", "speechLang", "speechTranslate", "subTransBoth"},

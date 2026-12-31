@@ -441,9 +441,18 @@ type SoftwareSettings struct {
 	SearchExclude    []string `json:"searchExclude"`
 	SearchOnlineOff  bool     `json:"searchOnlineOff"`
 	SearchHistoryOff bool     `json:"searchHistoryOff"`
+	// SearchPlayedOff leaves 最近播放 out of the empty search panel.
+	SearchPlayedOff bool `json:"searchPlayedOff,omitempty"`
 	// MultiInstance: playing another file from the library while one plays
 	// opens another player (its own process) instead of replacing it.
 	MultiInstance bool `json:"multiInstance"`
+	// PlayerCentered opens the player window in the middle of the screen, not
+	// where it was. PlayerFilmSize gives it the film's own size (100 %, or the
+	// nearest that fits the screen).
+	PlayerCentered bool `json:"playerCentered,omitempty"`
+	PlayerFilmSize bool `json:"playerFilmSize,omitempty"`
+	// ClickPause: a click on the picture pauses, and plays again.
+	ClickPause bool `json:"clickPause,omitempty"`
 	// ScreenshotMode: "clipboard", "saveas" (ask where) or "folder"
 	// (straight into ScreenshotFolder). ScreenshotCopy also copies the
 	// picture in the two saving modes.

@@ -57,19 +57,19 @@ var settingScopes = map[string]Scope{
 	"seekForwardSec": ScopeAccount, "seekBackSec": ScopeAccount, "seekShortSec": ScopeAccount, "seekLongSec": ScopeAccount, "keyframeSeek": ScopeAccount,
 	"skipAutoIntro": ScopeAccount, "skipAutoOutro": ScopeAccount, "skipNext": ScopeAccount,
 	"scrubPreview": ScopeAccount, "frameThumbs": ScopeAccount, "showNetSpeed": ScopeAccount, "hideHdrSplash": ScopeAccount, "ticketPromptOff": ScopeAccount,
-	"screenshotButton": ScopeAccount, "fullscreenHideChrome": ScopeAccount, "screenshotMode": ScopeAccount, "screenshotCopy": ScopeAccount,
+	"screenshotButton": ScopeAccount, "fullscreenHideChrome": ScopeAccount, "clickPause": ScopeAccount, "screenshotMode": ScopeAccount, "screenshotCopy": ScopeAccount,
 	"subTransLang": ScopeAccount, "subTransBoth": ScopeAccount,
 	"subFindOff": ScopeAccount, "danmakuOff": ScopeAccount, "danmaku": ScopeAccount, "playerKeys": ScopeAccount, "audioLeveling": ScopeAccount,
 	"blurayMenuEnabled": ScopeAccount, "discMenuKeep": ScopeAccount,
 	// Scraping and search preferences (their caches are this PC's).
 	"scrapeEnabled": ScopeAccount, "scrapeAuto": ScopeAccount, "scrapeNfoOnline": ScopeAccount, "scrapeProviders": ScopeAccount, "scrapeLanguage": ScopeAccount, "scrapeRegion": ScopeAccount,
 	"showScrapedTitle": ScopeAccount, "scraperSource": ScopeAccount, "writeNfo": ScopeAccount,
-	"searchIndexOff": ScopeAccount, "searchExclude": ScopeAccount, "searchOnlineOff": ScopeAccount, "searchHistoryOff": ScopeAccount,
+	"searchIndexOff": ScopeAccount, "searchExclude": ScopeAccount, "searchOnlineOff": ScopeAccount, "searchHistoryOff": ScopeAccount, "searchPlayedOff": ScopeAccount,
 	// This machine: Windows integration, decoding, caches, paths on its
 	// disks, its own processes and updates, the TMDB key of its cache.
 	"fileAssociation": ScopeMachine, "standaloneOnOpen": ScopeMachine, "hwdecMode": ScopeMachine,
 	"cacheSizeMb": ScopeMachine, "prefetchThreads": ScopeMachine, "fallbackFont": ScopeMachine, "javaHomePath": ScopeMachine,
-	"screenshotFolder": ScopeMachine, "screenshotFormat": ScopeMachine, "closeToTray": ScopeMachine, "multiInstance": ScopeMachine, "tmdbKey": ScopeMachine,
+	"screenshotFolder": ScopeMachine, "screenshotFormat": ScopeMachine, "closeToTray": ScopeMachine, "multiInstance": ScopeMachine, "playerCentered": ScopeMachine, "playerFilmSize": ScopeMachine, "tmdbKey": ScopeMachine,
 	"assrtKey": ScopeMachine, "openSubKey": ScopeMachine, "playerVolume": ScopeMachine, "audioDevice": ScopeMachine, "audioDeviceName": ScopeMachine, "audioPassthrough": ScopeMachine, "keepDolbyVision": ScopeMachine, "audioExclusive": ScopeMachine, "audioChannels": ScopeMachine, "rememberSpeed": ScopeMachine, "playerSpeed": ScopeMachine,
 	"tmdbApiUrl": ScopeMachine, "tmdbImageUrl": ScopeMachine, "bangumiApiUrl": ScopeMachine, "bangumiImageUrl": ScopeMachine, // this PC's network
 	"proxyMode": ScopeMachine, "proxyUrl": ScopeMachine,

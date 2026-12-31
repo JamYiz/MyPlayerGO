@@ -1147,11 +1147,18 @@ export interface SoftwareSettings {
   skipNext?: boolean;
   /** Playing from the library while a file plays opens another player. */
   multiInstance?: boolean;
+  /** The player window opens in the middle of the screen / at the film's own size. */
+  playerCentered?: boolean;
+  playerFilmSize?: boolean;
+  /** A click on the picture pauses. */
+  clickPause?: boolean;
   /** Search: no file-name index (nor crawl); folder names / path words left out of it; no TMDB scope; no recent searches. */
   searchIndexOff?: boolean;
   searchExclude?: string[];
   searchOnlineOff?: boolean;
   searchHistoryOff?: boolean;
+  /** No 最近播放 in the empty search panel. */
+  searchPlayedOff?: boolean;
   /** clipboard, saveas (ask each time) or folder (straight into screenshotFolder). */
   screenshotMode: 'clipboard' | 'saveas' | 'folder';
   screenshotFolder: string;

@@ -377,6 +377,7 @@ export interface PlayerPrefs {
   pictureDisplay?: boolean;
   /** Files go by their whole name (显示刮削后的片名 is off). */
   fileNames?: boolean;
+  clickPause?: boolean;
 }
 
 /** Where the film data comes from ('' = the source's own address). */
