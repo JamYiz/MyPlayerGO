@@ -331,14 +331,13 @@ func (b *bgmService) matchServer(o vfs.OutsideItem) bgmMatch {
 
 		// 2. Emby Season Bangumi ID.
 		if reliableSeasonID > 0 {
-			if showTMDB > 0 && tmdbSubject > 0 && tmdbSubject != reliableSeasonID && tmdbEp != o.Episode {
-				if part1, _ := b.tables.Get().Show(showTMDB, o.Season, 1); part1 == reliableSeasonID {
-					return bgmMatch{
-						kind:   bgmMatchRef,
-						ref:    bgmRef{Subject: tmdbSubject, Ep: tmdbEp},
-						source: "tmdb",
-					}
+			if tmdbSubject > 0 && tmdbSubject != reliableSeasonID {
+				// Without an episode ID, only a known split can explain a different subject.
+				first, _ := b.tables.Get().Show(showTMDB, o.Season, 1)
+				if first != reliableSeasonID || tmdbEp == o.Episode {
+					return bgmMatch{kind: bgmMatchConflict, source: "season_id", reason: "season_tmdb_mismatch"}
 				}
+				return bgmMatch{kind: bgmMatchRef, ref: bgmRef{Subject: tmdbSubject, Ep: tmdbEp}, source: "tmdb"}
 			}
 			epNum := o.Episode
 			if tmdbSubject == reliableSeasonID && tmdbEp > 0 {

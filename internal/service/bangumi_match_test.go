@@ -532,3 +532,29 @@ func TestBangumiExplicitInvalidIDStopsFallback(t *testing.T) {
 		}
 	})
 }
+
+func TestBangumiSeasonWithoutEpisodeID(t *testing.T) {
+	b := &bgmService{tables: &bangumi.Tables{Dir: t.TempDir()}}
+	for _, tc := range []struct {
+		name, seasonID           string
+		episode, subject, number int
+	}{
+		{"season disagrees", "126512", 8, 0, 0},
+		{"unrelated season at split", "126512", 29, 0, 0},
+		{"split from first subject", "400602", 29, 515759, 1},
+		{"second subject", "515759", 29, 515759, 1},
+	} {
+		m := b.matchServer(vfs.OutsideItem{
+			Type: "Episode", Season: 1, Episode: tc.episode,
+			Show:      map[string]string{"tmdb": "209867", "bangumi": "400602"},
+			SeasonIDs: map[string]string{"bangumi": tc.seasonID},
+		})
+		if tc.subject == 0 {
+			if m.kind != bgmMatchConflict {
+				t.Errorf("%s: expected conflict, got %+v", tc.name, m)
+			}
+		} else if m.kind != bgmMatchRef || m.ref.Subject != tc.subject || m.ref.Ep != tc.number {
+			t.Errorf("%s: unexpected mapping %+v", tc.name, m)
+		}
+	}
+}
