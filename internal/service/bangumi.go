@@ -328,7 +328,9 @@ func (b *bgmService) ofServer(o vfs.OutsideItem) (bgmRef, bool) {
 		}
 		// A show's Bangumi ID is its first season's.
 		s := id(o.Show, "bangumi")
-		return bgmRef{Subject: s, Ep: o.Episode}, s > 0 && o.Season == 1 && o.Episode > 0
+		if s > 0 && o.Season == 1 && o.Episode > 0 {
+			return bgmRef{Subject: s, Ep: o.Episode}, true
+		}
 	}
 	return bgmRef{}, false
 }
@@ -354,6 +356,7 @@ func (a *AppAPI) bgmWatched(req mpv.PlayRequest) {
 			b.mu.Unlock()
 		}()
 		var r bgmRef
+		var matched bool
 		if srv, ok := a.serverByID(req.ServerID); ok && vfs.IsMediaServer(srv.Protocol) {
 			if acc.NoServers || req.ReportItemID == "" {
 				return
@@ -362,17 +365,17 @@ func (a *AppAPI) bgmWatched(req mpv.PlayRequest) {
 			if err != nil {
 				return
 			}
-			r, _ = b.ofServer(o)
+			r, matched = b.ofServer(o)
 		} else {
 			p := req.Path
 			if req.DisplayPath != "" {
 				p = req.DisplayPath
 			}
 			if m, ok := a.meta().store.Get(req.ServerID + "|" + p); ok {
-				r, _ = b.ofMeta(m)
+				r, matched = b.ofMeta(m)
 			}
 		}
-		if r.Subject > 0 {
+		if matched && r.Subject > 0 {
 			a.bgmMark(dir, []bgmRef{r}, true)
 		}
 	}()
