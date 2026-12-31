@@ -101,5 +101,5 @@ jobs:
           version=$(tr -d '\r\n' < VERSION)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-jamyiz\.[0-9]+$ ]]
           (cd dist/release && sha256sum -c SHA256SUMS.txt)
-          gh release create "v$version" --target "$GITHUB_SHA" --title "MyPlayerGO $version" --generate-notes \
+          gh release create "v$version" --target "$GITHUB_SHA" --title "MyPlayerGO 自用版 · ${version%-*} (r${version##*.})" --generate-notes \
             "dist/release/MyPlayerGO-$version-windows-x64-portable.zip" dist/release/SHA256SUMS.txt

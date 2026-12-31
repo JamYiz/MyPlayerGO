@@ -3,19 +3,19 @@
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-dark.png" />
     <img src="assets/brand/logo-light.png" width="72" height="72" alt="MyPlayerGO Logo" />
   </picture>
-  <h1>MyPlayerGO · JamYiz 增强版</h1>
+  <h1>MyPlayerGO 自用版</h1>
   <p>在普通显示器上看 VR 全景视频，直接播放 STRM 文件，把已看记录发送到自己的服务。</p>
   <p>
-    <a href="https://github.com/JamYiz/MyPlayerGO/releases/latest"><img src="https://img.shields.io/github/v/release/JamYiz/MyPlayerGO?label=Windows%20x64" alt="最新便携版" /></a>
+    <a href="https://github.com/JamYiz/MyPlayerGO/releases/latest"><img src="https://img.shields.io/badge/Windows_x64-Portable-2563eb" alt="最新便携版" /></a>
     <a href="https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml"><img src="https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml/badge.svg?branch=main" alt="构建和测试" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-16a34a" alt="GPL-3.0" /></a>
   </p>
   <p><strong><a href="https://github.com/JamYiz/MyPlayerGO/releases/latest">下载 Windows x64 便携版</a></strong> · <a href="docs/webhook.md">Webhook 配置</a> · <a href="https://github.com/WhiteBr1ck/MyPlayerGO">上游项目</a> · <a href="README.en.md">English</a></p>
 </div>
 
-这是基于 [WhiteBr1ck/MyPlayerGO](https://github.com/WhiteBr1ck/MyPlayerGO) 的个人维护分支。主分支集成以下三个功能，独立发布 Windows x64 便携包。其他平台的官方版本和使用文档见上游项目。
+基于 [WhiteBr1ck/MyPlayerGO](https://github.com/WhiteBr1ck/MyPlayerGO)，按自己的使用习惯加了三个功能，打包成 Windows x64 便携版。其他平台的官方版本和使用文档见上游项目。
 
-## 增强功能
+## 自用改动
 
 | 功能 | 如何使用 |
 | --- | --- |
@@ -33,7 +33,7 @@
 
 每次推送到 `main`，[CI](https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml) 会检查代码并生成 Windows 便携包。维护者更新 `VERSION` 后，可在 Actions → CI → Run workflow 选择 `main` 并勾选 `publish`，待检查通过后发布新版本。功能分支单独用于向上游提交 PR。
 
-以下保留上游的功能介绍、平台对照和安装说明。增强版请使用本页顶部的下载链接。
+以下保留上游的功能介绍、平台对照和安装说明。自用版请使用本页顶部的下载链接。
 
 <p align="center">
   <img src="docs/images/hero-main.png" alt="MyPlayerGO 主界面" width="100%" />
@@ -267,7 +267,7 @@
 
 ## 安装与更新
 
-> 以下为上游官方版本。需要 VR、STRM 和 Webhook 的用户请下载 [JamYiz 便携版](https://github.com/JamYiz/MyPlayerGO/releases/latest)。
+> 以下为上游官方版本。需要 VR、STRM 和 Webhook 的用户请下载 [自用版](https://github.com/JamYiz/MyPlayerGO/releases/latest)。
 
 ### Windows 安装
 

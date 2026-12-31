@@ -3,19 +3,19 @@
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-dark.png" />
     <img src="assets/brand/logo-light.png" width="72" height="72" alt="MyPlayerGO Logo" />
   </picture>
-  <h1>MyPlayerGO · JamYiz Edition</h1>
+  <h1>MyPlayerGO Personal Build</h1>
   <p>Watch panoramic video on a flat screen, open STRM files and send watched events to your own services.</p>
   <p>
-    <a href="https://github.com/JamYiz/MyPlayerGO/releases/latest"><img src="https://img.shields.io/github/v/release/JamYiz/MyPlayerGO?label=Windows%20x64" alt="Latest portable build" /></a>
+    <a href="https://github.com/JamYiz/MyPlayerGO/releases/latest"><img src="https://img.shields.io/badge/Windows_x64-Portable-2563eb" alt="Latest portable build" /></a>
     <a href="https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml"><img src="https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml/badge.svg?branch=main" alt="Build and tests" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-16a34a" alt="GPL-3.0" /></a>
   </p>
   <p><strong><a href="https://github.com/JamYiz/MyPlayerGO/releases/latest">Download for Windows x64</a></strong> · <a href="docs/webhook.md">Webhook guide (Chinese)</a> · <a href="https://github.com/WhiteBr1ck/MyPlayerGO">Upstream</a> · <a href="README.md">简体中文</a></p>
 </div>
 
-This independently maintained fork of [WhiteBr1ck/MyPlayerGO](https://github.com/WhiteBr1ck/MyPlayerGO) combines three features on main and ships portable builds for Windows x64. See upstream for official builds on other platforms.
+This is my personal build of [WhiteBr1ck/MyPlayerGO](https://github.com/WhiteBr1ck/MyPlayerGO), with three additions I use on Windows x64. See upstream for official builds on other platforms.
 
-## Fork features
+## Changes in this build
 
 | Feature | Getting started |
 | --- | --- |
@@ -267,7 +267,7 @@ The library, network shares, media servers, scraping, subtitles, danmaku, downlo
 
 ## Installation and Updates
 
-> These instructions cover upstream builds. Download the [JamYiz portable edition](https://github.com/JamYiz/MyPlayerGO/releases/latest) for the features above.
+> These instructions cover upstream builds. Download the [personal build](https://github.com/JamYiz/MyPlayerGO/releases/latest) for the features above.
 
 ### Windows
 
