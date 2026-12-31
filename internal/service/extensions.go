@@ -39,8 +39,8 @@ import (
 /*
  * Extensions (Settings › 扩展插件). None ship with the app: 蓝光菜单 (the
  * BD-J runtime), 画面增强 (Anime4K's shaders; installing it turns the
- * whole feature on), HDR 分析 (its shader, stamped with the ABI this build
- * expects) are fetched on request from
+ * whole feature on), HDR 分析 and VR 全景播放 (a shader each, stamped with the
+ * ABI this build expects) are fetched on request from
  * the extension catalogue (package extcat: one "extensions" release of the
  * app's repository with a zip per package and extensions.json; a snapshot
  * of that built into the app stands in when it can't be read), checked
@@ -145,6 +145,15 @@ var extSources = map[string]extSource{
 		Valid:     mpv.HDRAnalysisValid,
 		Outdated:  func(root string) bool { return mpv.HDRAnalysisState(mpv.HDRAnalysisDir(root)) == "outdated" },
 		ABI:       shaders.HDRAnalysisABI,
+	},
+	store.VrExtensionID: {
+		ID:        store.VrExtensionID,
+		Version:   "1.0",
+		Dir:       mpv.VrDir,
+		Installed: func(root string) bool { return mpv.VrExtState(mpv.VrDir(root)) != "" },
+		Valid:     func(dir string) bool { return mpv.VrExtState(dir) != "" },
+		Outdated:  func(root string) bool { return mpv.VrExtState(mpv.VrDir(root)) == "outdated" },
+		ABI:       shaders.VrABI,
 	},
 	subsync.ID: {
 		ID:        subsync.ID,
@@ -410,6 +419,9 @@ func (a *AppAPI) ExtensionUninstall(id string) ([]store.ExtensionItem, error) {
 	}
 	// mpv lets go of the shaders first, and OpenList ends.
 	a.reapplyEnhance()
+	if id == store.VrExtensionID {
+		a.vrExtensionChanged()
+	}
 	if id == extDrives {
 		stopDrives()
 	}
@@ -645,9 +657,6 @@ func (a *AppAPI) syncExtensions() bool {
 				e.Version, changed = v, true
 			}
 		}
-		if e.ID == store.VrExtensionID && (!e.Installed || e.Kind != "builtin") {
-			e.Installed, e.Kind, changed = true, "builtin", true
-		}
 		if a4k := installed[extEnhance]; e.ID == extEnhance && (e.Enhance == nil || e.Enhance.Anime4KInstalled != a4k) {
 			enhanceParts(e).Anime4KInstalled, changed = a4k, true
 		}
@@ -681,7 +690,7 @@ func (a *AppAPI) saveExtensions(exts []store.ExtensionItem) error {
 		seen[e.ID] = true
 	}
 	for _, e := range prev {
-		if (extSources[e.ID].Dir != nil || e.ID == store.VrExtensionID) && !seen[e.ID] {
+		if extSources[e.ID].Dir != nil && !seen[e.ID] {
 			exts = append(exts, e)
 		}
 	}

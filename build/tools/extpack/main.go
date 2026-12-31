@@ -7,7 +7,7 @@
 // A zip holds what goes into <data>\extensions\<dir>: the BD-J runtime
 // folder as it is (libbluray's jars and jre\); 画面增强's Anime4K shaders
 // with LICENSE.txt; HDR 分析's shader, generated from internal/shaders,
-// with its ABI stamp; the folders scripts/build-nvidia-interp.ps1 and
+// with its ABI stamp, and VR 全景播放's likewise; the folders scripts/build-nvidia-interp.ps1 and
 // scripts/build-cloud-drives.ps1 (one for each platform) made.
 // Packages left out with -only keep their entry from the manifest already
 // in -out (as does the ext-anime4k entry builds up to 0.0.2 download).
@@ -36,6 +36,7 @@ import (
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/mpv"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/shaders"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/speech"
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/store"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/subsync"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/subtrans"
 )
@@ -129,6 +130,9 @@ func run(out, bdj, nvidia, xess, cloud, lapse, voice, a4k, only, minApp, platfor
 		if p.ID == "ext-hdr-falsecolor" {
 			e.ABI = shaders.HDRAnalysisABI
 		}
+		if p.ID == store.VrExtensionID {
+			e.ABI = shaders.VrABI
+		}
 		man.Extensions = slices.DeleteFunc(man.Extensions, func(x extcat.Entry) bool { return x.ID == p.ID && x.Platform == plat })
 		man.Extensions = append(man.Extensions, e)
 		fmt.Printf("%-14s %-14s %-8s %8.1f MB  %s\n", p.ID, plat, v, float64(size)/(1<<20), name)
@@ -211,6 +215,17 @@ func sources(p extcat.Package, bdj, nvidia, xess, cloud, lapse, voice, a4k, plat
 			{name: shaders.HDRAnalysisFile, data: []byte(shaders.HDRAnalysisGLSL())},
 			{name: shaders.HDRAnalysisStamp, data: append(stamp, '\n')},
 			{name: "LICENSE.txt", data: []byte(hdrAnalysisLicense)},
+		}, nil
+	}
+	if p.ID == store.VrExtensionID {
+		stamp, err := json.MarshalIndent(mpv.HDRAnalysisStamp{ABI: shaders.VrABI}, "", "  ")
+		if err != nil {
+			return nil, err
+		}
+		return []file{
+			{name: shaders.VrFile, data: []byte(shaders.VrProjectionGLSL())},
+			{name: shaders.VrStamp, data: append(stamp, '\n')},
+			{name: "LICENSE.txt", data: []byte(shaders.VrLicense)},
 		}, nil
 	}
 	if p.ID == "ext-nvidia-interp" {

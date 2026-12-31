@@ -1563,7 +1563,7 @@ const ExtensionList: React.FC<{ list: ExtensionItem[] }> = ({ list }) => {
   const offer = (id: string) => cat?.items.find((i) => i.id === id);
   const hasSheet = (e: ExtensionItem) => e.id === BDJ_ID || e.id === ENHANCE_ID || e.id === SUBTRANS_ID || e.id === NV_INTERP_ID || e.id === VR_ID;
   // Every extension can be switched off without removing it.
-  const hasSwitch = (e: ExtensionItem) => e.kind === 'download' || e.id === VR_ID;
+  const hasSwitch = (e: ExtensionItem) => e.kind === 'download';
   const available = list.filter((e) => e.kind === 'download' && !e.installed);
   const installed = list.filter((e) => !(e.kind === 'download' && !e.installed));
   // A column shows when a row of the group needs it.
@@ -1705,7 +1705,7 @@ const ExtensionList: React.FC<{ list: ExtensionItem[] }> = ({ list }) => {
       <SubTransSheet open={dialog === SUBTRANS_ID} onClose={() => setDialog(null)} onUninstall={() => askUninstall(SUBTRANS_ID)} ext={extensions.find((e) => e.id === SUBTRANS_ID)} />
       <EnhanceSheet open={dialog === ENHANCE_ID} onClose={() => setDialog(null)} onUninstall={() => askUninstall(ENHANCE_ID)} ext={extensions.find((e) => e.id === ENHANCE_ID)} noRtx={noRtx} />
       <NvidiaInterpSheet open={dialog === NV_INTERP_ID} onClose={() => setDialog(null)} onUninstall={() => askUninstall(NV_INTERP_ID)} ext={extensions.find((e) => e.id === NV_INTERP_ID)} status={nvidia} />
-      <VrSettingsSheet open={dialog === VR_ID} onClose={() => setDialog(null)} ext={extensions.find((e) => e.id === VR_ID)} />
+      <VrSettingsSheet open={dialog === VR_ID} onClose={() => setDialog(null)} onUninstall={() => askUninstall(VR_ID)} ext={extensions.find((e) => e.id === VR_ID)} />
     </>
   );
 };

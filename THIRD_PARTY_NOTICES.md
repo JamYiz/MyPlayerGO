@@ -779,7 +779,7 @@ SOFTWARE.
 
 - Upstream: https://github.com/kasper93/mpv360
 - License: MIT
-- Used for: The built-in VR panoramic projection GLSL shader (`internal/shaders/vr.go`, adapted for `vo=gpu-next` dynamic parameters and output-resolution sampling).
+- Used for: The projection shader of the VR 全景播放 extension, not in the installer (`internal/shaders/vr.go`, adapted for `vo=gpu-next` dynamic parameters and output-resolution sampling).
 
 ```text
 MIT License

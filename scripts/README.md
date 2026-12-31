@@ -129,6 +129,7 @@ gh release create "v$v" --repo WhiteBr1ck/MyPlayerGO --target main --title "v$v"
 | --- | --- | --- | --- | --- | --- |
 | 蓝光菜单 | `ext-bdj-menu` | `bdj-menu-<版本>.zip` | libbluray 的 jar 和 Temurin 17 JRE（约 45 MB） | `bdj` | 交互 |
 | 画面增强 | `ext-enhance` | `enhance-<版本>.zip` | Anime4K 着色器和 LICENSE.txt；装上后 Anime4K、SDR 转 HDR、HDR 转 SDR 调整、RTX 才可用 | `anime4k` | 画质 |
+| VR 全景播放 | `ext-vr-player` | `vr-player-<版本>.zip` | 由 `internal/shaders` 生成的 `vr-projection.glsl`（改编自 mpv360）、ABI 标记 `vr-projection.json` 和 LICENSE.txt | `vr-player` | 交互 |
 | 字幕翻译 | `ext-subtitle-translate` | `subtitle-translate-<版本>.zip` | `translate.json`：微软翻译的地址和给 AI 模型的提示词（微软改地址时只更新扩展就行） | `subtitle-translate` | 交互 |
 | 网盘 | `ext-cloud-drives` | `cloud-drives-<版本>.zip`（每个平台一个） | 官方的 OpenList 程序，未改动，附许可证和源码地址（AGPL-3.0） | `cloud-drives` | 交互 |
 | 字幕自动对轴 | `ext-subtitle-sync` | `subtitle-sync-<版本>.zip`（每个平台一个） | 官方的 LAPSE 程序，未改动，附许可证和源码地址（GPL-3.0）；Windows 版另带微软 C++ 运行库 | `subtitle-sync` | 交互 |
@@ -140,6 +141,8 @@ gh release create "v$v" --repo WhiteBr1ck/MyPlayerGO --target main --title "v$v"
 扩展的版本号是两位：`1.0`、`1.1`、`2.0`，从 `1.0` 开始，界面上显示为 `v1.0`。用旧的三位编号装过的扩展算作 `1.0`。
 
 HDR 分析的着色器和应用代码互相依赖：`internal/shaders/hdr_analysis.go` 里的 `HDRAnalysisABI` 是两边约定的版本号，打包时写进 `hdr-analysis.json` 和清单的 `abi` 字段。应用只加载 ABI 和自己一致的着色器；不一致时显示「需要更新」，并且只接受清单里 ABI 一致的版本。改了着色器的参数或应用依赖的行为就把 `HDRAnalysisABI` 加一，重新打包 HDR 分析（`-Only ext-hdr-falsecolor`，配合 `-SetVersion` 换版本号），和新版应用一起发布。
+
+VR 全景播放同理，约定的版本号是 `internal/shaders/vr.go` 里的 `VrABI`（`-Only ext-vr-player`）。
 
 所有扩展放在同一个仓库里**一个固定的 Release**：标签 `extensions`，勾选 pre-release。这样它不会成为 `releases/latest`，自动更新只看应用自己的版本（客户端也会忽略标签不是版本号的 Release 和 pre-release）。这个 Release 的附件：
 

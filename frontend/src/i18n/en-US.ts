@@ -2489,6 +2489,7 @@ export const enUS = {
         limit180Label: 'Keep 180° Videos from Turning Behind',
         sensitivityLabel: 'Sensitivity',
         keywordsLabel: 'Detection Keywords',
+        uninstallLabel: 'Uninstall VR Playback',
         keywordsPlaceholder: 'VR180, re:[a-z]{2}vr-?\\d+',
       },
       nvidiaInterp: {

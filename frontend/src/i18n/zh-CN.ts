@@ -2488,6 +2488,7 @@ export const zhCN = {
         limit180Label: '180° 视频不转到背后',
         sensitivityLabel: '灵敏度',
         keywordsLabel: '识别关键词',
+        uninstallLabel: '卸载 VR 全景播放',
         keywordsPlaceholder: 'VR180, re:[a-z]{2}vr-?\\d+',
       },
       nvidiaInterp: {

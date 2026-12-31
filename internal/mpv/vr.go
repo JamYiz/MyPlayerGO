@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/i18n"
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/shaders"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/vfs"
 )
 
@@ -260,6 +262,26 @@ func vrShaderOpts(m VrMode, cam VrCamera) map[string]string {
 	}
 }
 
+/* ---------- The extension ---------- */
+
+// VrDir is where the VR 全景播放 extension keeps its shader.
+func VrDir(dataDir string) string { return filepath.Join(dataDir, "extensions", "vr-player") }
+
+// VrExtState says what dir holds, as HDRAnalysisState does.
+func VrExtState(dir string) string {
+	return stampedState(dir, shaders.VrFile, shaders.VrStamp, shaders.VrABI)
+}
+
+// vrShader is the projection's shader mpv may load, "" when the extension is
+// missing or doesn't fit this build.
+func (c *Controller) vrShader() string {
+	dir := VrDir(c.dataDir())
+	if VrExtState(dir) != "ok" {
+		return ""
+	}
+	return filepath.Join(dir, shaders.VrFile)
+}
+
 /* ---------- Controller state & methods ---------- */
 
 // vrState holds all per-controller VR projection state; mu serializes VR mode,
@@ -423,7 +445,6 @@ func (c *Controller) setVrMode(mode VrMode, detectedAt *uint64) error {
 	cam := c.vr.cam
 	aspect := c.aspectMode
 	connected := c.cmdc != nil
-	hasShader := c.shaderPaths.VrProjection != ""
 	c.dirty = true
 	c.mu.Unlock()
 
@@ -432,8 +453,8 @@ func (c *Controller) setVrMode(mode VrMode, detectedAt *uint64) error {
 	}
 	var err error
 	if norm.Enabled {
-		if !hasShader {
-			err = errors.New("vr-projection.glsl unavailable")
+		if c.vrShader() == "" {
+			err = errors.New(shaders.VrFile + " unavailable")
 		} else {
 			timeout := 2 * time.Second
 			if !wasOn {

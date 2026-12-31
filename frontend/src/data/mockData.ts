@@ -187,6 +187,18 @@ export const INITIAL_EXTENSIONS: ExtensionItem[] = [
     kind: 'download',
   },
   {
+    id: 'ext-vr-player',
+    name: 'VR 全景播放',
+    category: 'interact',
+    version: '1.0',
+    size: '4 KB',
+    author: 'MyPlayerGO / mpv360',
+    installed: true,
+    enabled: true,
+    tag: '180° / 360°',
+    kind: 'download',
+  },
+  {
     id: 'ext-enhance',
     name: '画面增强',
     category: 'quality',

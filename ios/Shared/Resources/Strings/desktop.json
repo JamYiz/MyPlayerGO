@@ -2281,6 +2281,7 @@
 "settings.lab.vr.limit180Label":["180° 视频不转到背后","Keep 180° Videos from Turning Behind","180° 影片不轉到背後"],
 "settings.lab.vr.sensitivityLabel":["灵敏度","Sensitivity","靈敏度"],
 "settings.lab.vr.keywordsLabel":["识别关键词","Detection Keywords","辨識關鍵字"],
+"settings.lab.vr.uninstallLabel":["卸载 VR 全景播放","Uninstall VR Playback","解除安裝 VR 全景播放"],
 "settings.lab.vr.keywordsPlaceholder":["VR180, re:[a-z]{2}vr-?\\d+","VR180, re:[a-z]{2}vr-?\\d+","VR180, re:[a-z]{2}vr-?\\d+"],
 "settings.lab.nvidiaInterp.gpu":["显卡","Graphics Card","顯示卡"],
 "settings.lab.nvidiaInterp.gpuOk":["NVIDIA 驱动 {driver}","NVIDIA driver {driver}","NVIDIA 驅動程式 {driver}"],

@@ -2490,6 +2490,7 @@ export const zhTW = {
         limit180Label: '180° 影片不轉到背後',
         sensitivityLabel: '靈敏度',
         keywordsLabel: '辨識關鍵字',
+        uninstallLabel: '解除安裝 VR 全景播放',
         keywordsPlaceholder: 'VR180, re:[a-z]{2}vr-?\\d+',
       },
       nvidiaInterp: {
