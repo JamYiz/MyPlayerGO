@@ -926,7 +926,7 @@ func (c *Controller) applyTone() {
 // is sent only when it changes: each change rebuilds mpv's pipeline (and
 // restarts its HDR peak detection), so switching HDR 分析's parts, which
 // are params of one shader, costs none.
-func (c *Controller) syncShaders() {
+func (c *Controller) syncShaders() error {
 	c.syncAnalysisParams()
 	anime4k := c.EnhanceShaders() // (takes a lock syncEnhance holds)
 	c.shMu.Lock()
@@ -934,6 +934,7 @@ func (c *Controller) syncShaders() {
 	c.mu.Lock()
 	mode := c.analysisMode
 	analysis := mode != "off" && mode != "" || c.analysisOv.any()
+	vrOn := c.vr.Enabled
 	split := c.splitCompare
 	sp := c.shaderPaths
 	prev := c.shaderList
@@ -944,6 +945,9 @@ func (c *Controller) syncShaders() {
 	// real and is gone; a setting saved on still does nothing.
 	_ = split
 	list := []string{}
+	if vrOn && sp.VrProjection != "" {
+		list = append(list, sp.VrProjection)
+	}
 	if sp.ToneAdjust != "" {
 		list = append(list, sp.ToneAdjust)
 	}
@@ -961,22 +965,33 @@ func (c *Controller) syncShaders() {
 	list = slices.Concat(anime4k, plugins, list)
 	key := strings.Join(list, "|")
 	if key == prev {
-		return
+		return nil
+	}
+	if vrOn {
+		if err := sp.EnsureVrProjection(); err != nil {
+			return err
+		}
 	}
 	if len(plugins) > 0 {
 		c.hearShaders()
 	}
-	if c.send("set_property", "glsl-shaders", list) == nil {
-		c.mu.Lock()
-		c.shaderList = key
-		c.mu.Unlock()
+	// The first gpu-next render can stall IPC while the driver compiles
+	// the projection. Allow that wait only for the chain switch and rebind.
+	timeout := 2 * time.Second
+	if vrOn {
+		timeout = 8 * time.Second
+	}
+	if _, err := c.conn().call(timeout, "set_property", "glsl-shaders", list); err != nil {
+		return err
 	}
 	c.mu.Lock()
+	c.shaderList = key
 	all := len(c.shOpts) > 0
 	c.mu.Unlock()
 	if all {
-		_ = c.setShaderOpts(nil)
+		return c.setShaderOptsTimeout(nil, timeout)
 	}
+	return nil
 }
 
 /* ---------- HDR 分析 ---------- */
@@ -1130,6 +1145,10 @@ func (c *Controller) watchAnalysisRate() {
 // setShaderOpts merges kv into the shaders' parameters and sends them all
 // (glsl-shader-opts is one list shared by every shader).
 func (c *Controller) setShaderOpts(kv map[string]string) error {
+	return c.setShaderOptsTimeout(kv, 2*time.Second)
+}
+
+func (c *Controller) setShaderOptsTimeout(kv map[string]string, timeout time.Duration) error {
 	c.mu.Lock()
 	if c.shOpts == nil {
 		c.shOpts = map[string]string{}
@@ -1147,7 +1166,8 @@ func (c *Controller) setShaderOpts(kv map[string]string) error {
 		parts[i] = k + "=" + c.shOpts[k]
 	}
 	c.mu.Unlock()
-	return c.send("set_property", "glsl-shader-opts", strings.Join(parts, ","))
+	_, err := c.conn().call(timeout, "set_property", "glsl-shader-opts", strings.Join(parts, ","))
+	return err
 }
 
 /* ---------- Statistics ---------- */

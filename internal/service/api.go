@@ -117,6 +117,7 @@ func NewAppAPI(st *store.Manager, fi *fonts.Indexer, gw *vfs.Gateway, mc *mpv.Co
 		api.recordHistory(req, lastTime, dur, true)
 		api.traktEnded(req, lastTime, dur)
 	}
+	mc.OnVrDetect = api.detectVrForFile
 	vfs.HostKeyLearned = api.rememberHostKey
 	mc.OnOSD = api.onMpvOSD
 	mc.OnDiscFeature = api.discHandoff

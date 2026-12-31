@@ -58,6 +58,8 @@ import type {
   SubSyncState,
   WatchedItem,
   ScreenshotFormat,
+  VrCamera,
+  VrMode,
 } from '../types/app';
 
 declare global {
@@ -375,6 +377,12 @@ export interface PlayerPrefs {
   /** The music screen's look: '' the record player, 'cover' the cover. */
   musicStyle?: '' | 'cover';
   pictureDisplay?: boolean;
+  /** Built-in VR panoramic playback switch and player preferences. */
+  vrExtOn?: boolean;
+  vrInvertMouse?: boolean;
+  vrDefaultFov?: number;
+  vrSensitivity?: number;
+  vrLimit180?: boolean;
 }
 
 /** Where the film data comes from ('' = the source's own address). */
@@ -676,6 +684,13 @@ export const desktopBridge = {
   bdjRuntimeStatus: () => rpc<BDJStatus>('BDJRuntimeStatus'),
   mpvSetChapter: (index: number) => rpc<void>('MpvSetChapter', index),
   mpvSetAspect: (mode: string) => rpc<void>('MpvSetAspect', mode),
+  mpvSetVrMode: (mode: VrMode, remember: boolean) => rpc<void>('MpvSetVrMode', mode, remember),
+  mpvSetVrCamera: (cam: VrCamera) => rpc<void>('MpvSetVrCamera', cam),
+  mpvGetVrCamera: () => rpc<VrCamera>('MpvGetVrCamera'),
+  mpvResetVrCamera: () => rpc<void>('MpvResetVrCamera'),
+  mpvRedetectVr: () => rpc<void>('MpvRedetectVr'),
+  playerSetVrInvertMouse: (invert: boolean) => rpc<void>('PlayerSetVrInvertMouse', invert),
+  playerSetVrSensitivity: (sens: number) => rpc<void>('PlayerSetVrSensitivity', sens),
   /** `floats`: how many of the first rects float (cards, menus, prompts) rather than being islands; HDR 分析's panels make room only for islands. */
   mpvSetIslandBlur: (b: { mode: 'show' | 'hide' | 'off'; rects?: number[]; title?: number[]; level?: number; floats?: number }) =>
     rpc<void>('MpvSetIslandBlur', { rects: [], title: [], level: 1, floats: 0, ...b, seq: nextBlurSeq() }),

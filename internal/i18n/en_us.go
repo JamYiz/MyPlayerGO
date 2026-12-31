@@ -81,6 +81,7 @@ var enUS = map[string]string{
 	"mpv.err.connectEvents":   "Failed to connect to mpv event channel: %v",
 	"mpv.err.startMissing":    "The player core lacks a system component: update the graphics driver and try again",
 	"mpv.err.start":           "The player core can't start (error 0x%08X)",
+	"mpv.err.vr":              "VR playback failed (%v)",
 	"mpv.err.replaced":        "mpv instance was replaced",
 	"mpv.err.openFailed":      "Unable to open this media",
 	"mpv.err.unrecognized":    "Unable to recognize or read this file",

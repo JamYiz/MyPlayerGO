@@ -1233,6 +1233,40 @@ export interface SoftwareSettings {
   downloadKeepWhilePlaying: boolean;
   /** A download is deleted once it was watched to the end. */
   downloadDeleteWatched: boolean;
+  /** VR 全景播放 settings. */
+  vrAutoDetectOff?: boolean;
+  vrAuto2to1?: boolean;
+  vrDefaultFov?: number;
+  vrInvertMouse?: boolean;
+  vrSensitivity?: number;
+  vrLimit180Off?: boolean;
+  vrKeywords?: string[];
+}
+
+export type VrGeometry = 'flat' | '180' | '360' | 'fisheye' | 'cylindrical' | 'eac';
+export type VrStereo = 'mono' | 'sbs' | 'tb';
+export type VrEye = 'left' | 'right' | 'both';
+export type VrSampling = 'linear' | 'mitchell' | 'lanczos';
+
+export interface VrMode {
+  enabled: boolean;
+  geometry: VrGeometry;
+  stereo: VrStereo;
+  eye: VrEye;
+  fov: number;
+  roll?: number;
+  fisheyeFov: number;
+  sampling: VrSampling;
+  detected?: boolean;
+  source?: string;
+}
+
+export interface VrCamera {
+  epoch: number;
+  yaw: number;
+  pitch: number;
+  roll: number;
+  fov: number;
 }
 
 export type ScreenshotFormat = 'png' | 'jpg' | 'jxr' | 'avif';
@@ -1398,6 +1432,9 @@ export interface MpvLiveSnapshot {
   splitCompare: boolean;
   /** fit, fill, stretch, original, or a forced ratio ("16:9"). */
   aspectMode?: string;
+  /** VR panoramic projection state. */
+  vr?: VrMode;
+  vrEpoch?: number;
   /** Playing backward. */
   reverse?: boolean;
   /** The automatic performance step-down in use (0/absent: none; 1, 2). */
