@@ -546,36 +546,19 @@ func (c *Controller) vrFillSnapshotLocked(s *LiveSnapshot) {
 	}
 }
 
-// vrBeforeLoad disables any active VR projection before replacing the playing
-// file so shaders and aspect ratio reset cleanly under vr.mu.
-func (c *Controller) vrBeforeLoad() {
+// vrBeginLoad holds vr.mu across a file switch so no SetVrMode, ResetVrCamera,
+// or camera write can slip between updating c.source and resetting VR state.
+// Callers must invoke the returned finish function after releasing c.mu.
+func (c *Controller) vrBeginLoad() func(wasVr bool, aspect string) {
 	c.vr.mu.Lock()
-	defer c.vr.mu.Unlock()
-	c.mu.Lock()
-	wasVr := c.resetVrForNewFileLocked()
-	c.vr.detected = true
-	aspect := c.aspectMode
-	c.mu.Unlock()
-	if wasVr {
-		if err := errors.Join(c.syncShaders(), c.SetAspect(aspect)); err != nil {
-			c.Notify(i18n.T("mpv.err.vr", err))
+	return func(wasVr bool, aspect string) {
+		defer c.vr.mu.Unlock()
+		if wasVr {
+			if err := errors.Join(c.syncShaders(), c.SetAspect(aspect)); err != nil {
+				c.Notify(i18n.T("mpv.err.vr", err))
+			}
 		}
 	}
-}
-
-// vrReadyForSourceLocked arms VR auto-detection once loadInto installs c.source.
-func (c *Controller) vrReadyForSourceLocked() {
-	c.vr.detected = false
-	c.recenterVrLocked(c.vr.cam.Fov)
-}
-
-func (c *Controller) applyAspect(keep, override, unscaled string, panscan float64) error {
-	return errors.Join(
-		c.send("set_property", "keepaspect", keep),
-		c.send("set_property", "video-aspect-override", override),
-		c.send("set_property", "video-unscaled", unscaled),
-		c.send("set_property", "panscan", panscan),
-	)
 }
 
 // resetVrForNewFileLocked clears per-file VR state when a new file starts.

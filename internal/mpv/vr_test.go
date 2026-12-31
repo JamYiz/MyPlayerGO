@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -378,5 +379,213 @@ func TestVrActivationFailure(t *testing.T) {
 	}
 	if s := c.Snapshot(); s.Vr.Enabled || s.Notice == nil || s.AspectMode != "fit" {
 		t.Fatalf("failed rollback: %+v, notice %v", s.Vr, s.Notice)
+	}
+}
+
+func TestVrSwitchToFlatRestoresAspectAndShaders(t *testing.T) {
+	root := t.TempDir()
+	paths, err := shaders.EnsureRuntimeAssets(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, server := net.Pipe()
+	defer client.Close()
+	defer server.Close()
+
+	var recMu sync.Mutex
+	var cmds []string
+	go func() {
+		dec, enc := json.NewDecoder(server), json.NewEncoder(server)
+		for {
+			var req struct {
+				ID      int64 `json:"request_id"`
+				Command []any `json:"command"`
+			}
+			if dec.Decode(&req) != nil {
+				return
+			}
+			if len(req.Command) > 0 && req.Command[0] != "disable_event" {
+				if raw, err := json.Marshal(req.Command); err == nil {
+					recMu.Lock()
+					cmds = append(cmds, string(raw))
+					recMu.Unlock()
+				}
+			}
+			if enc.Encode(map[string]any{"request_id": req.ID, "error": "success"}) != nil {
+				return
+			}
+		}
+	}()
+	takeCmds := func() []string {
+		recMu.Lock()
+		defer recMu.Unlock()
+		out := append([]string(nil), cmds...)
+		cmds = nil
+		return out
+	}
+
+	c := &Controller{cmdc: newCmdConn(client), shaderPaths: paths, portableRoot: root, aspectMode: "16:9"}
+	if err := c.SetVrMode(VrMode{Enabled: true, Geometry: "180", Stereo: "sbs"}); err != nil {
+		t.Fatal(err)
+	}
+	enableCmds := strings.Join(takeCmds(), "\n")
+	if !strings.Contains(enableCmds, "vr-projection.glsl") || !strings.Contains(enableCmds, `"keepaspect","no"`) {
+		t.Fatalf("VR enable missing shader or keepaspect=no:\n%s", enableCmds)
+	}
+
+	// Changing aspect while VR is active updates saved mode without breaking rectilinear VR output.
+	if err := c.SetAspect("fill"); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Snapshot().AspectMode; got != "fill" {
+		t.Fatalf("AspectMode = %q, want fill", got)
+	}
+	if extra := takeCmds(); len(extra) != 0 {
+		t.Fatalf("SetAspect while VR active sent unexpected IPC: %v", extra)
+	}
+
+	// Switching from a VR video to a plain 2D video resets VR, removes the VR shader,
+	// and restores the deferred "fill" aspect mode.
+	finishVrLoad := c.vrBeginLoad()
+	c.mu.Lock()
+	c.source = PlayRequest{Path: "plain-movie.mkv"}
+	wasVr, aspect := c.resetVrForNewFileLocked(), c.aspectMode
+	c.mu.Unlock()
+	finishVrLoad(wasVr, aspect)
+
+	if !wasVr || aspect != "fill" {
+		t.Fatalf("got wasVr=%v aspect=%q, want true fill", wasVr, aspect)
+	}
+	if s := c.Snapshot(); s.Vr.Enabled || s.Vr.Geometry != "flat" {
+		t.Fatalf("VR not reset after switch to flat: %+v", s.Vr)
+	}
+	resetCmds := takeCmds()
+	var sawShaderWithoutVr, sawKeepAspect, sawPanscan bool
+	for _, cmd := range resetCmds {
+		if strings.Contains(cmd, `"glsl-shaders"`) && !strings.Contains(cmd, "vr-projection.glsl") {
+			sawShaderWithoutVr = true
+		}
+		if strings.Contains(cmd, `"keepaspect","yes"`) {
+			sawKeepAspect = true
+		}
+		if strings.Contains(cmd, `"panscan",1`) {
+			sawPanscan = true
+		}
+	}
+	if !sawShaderWithoutVr || !sawKeepAspect || !sawPanscan {
+		t.Fatalf("switch to flat did not restore shaders/aspect:\n%s", strings.Join(resetCmds, "\n"))
+	}
+
+	// A consecutive plain-to-plain switch must not emit redundant VR cleanup IPC.
+	finishVrLoad = c.vrBeginLoad()
+	c.mu.Lock()
+	c.source = PlayRequest{Path: "plain-movie-2.mkv"}
+	wasVr, aspect = c.resetVrForNewFileLocked(), c.aspectMode
+	c.mu.Unlock()
+	finishVrLoad(wasVr, aspect)
+	if wasVr {
+		t.Fatal("expected wasVr=false on second flat switch")
+	}
+	if extra := takeCmds(); len(extra) != 0 {
+		t.Fatalf("plain-to-plain switch emitted unexpected IPC: %v", extra)
+	}
+}
+
+func TestVrConcurrentManualToggleDuringLoadReset(t *testing.T) {
+	root := t.TempDir()
+	paths, err := shaders.EnsureRuntimeAssets(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, server := net.Pipe()
+	defer client.Close()
+	defer server.Close()
+	go func() {
+		dec, enc := json.NewDecoder(server), json.NewEncoder(server)
+		var req struct {
+			ID int64 `json:"request_id"`
+		}
+		for dec.Decode(&req) == nil {
+			if enc.Encode(map[string]any{"request_id": req.ID, "error": "success"}) != nil {
+				return
+			}
+		}
+	}()
+
+	c := &Controller{cmdc: newCmdConn(client), shaderPaths: paths, portableRoot: root, aspectMode: "fit"}
+	if err := c.SetVrMode(VrMode{Enabled: true, Geometry: "180", Stereo: "sbs"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Hold vrBeginLoad across the source swap; a concurrent manual SetVrMode must wait
+	// until finishVrLoad completes rather than interleaving between reset and cleanup.
+	finishVrLoad := c.vrBeginLoad()
+	toggleDone := make(chan error, 1)
+	go func() {
+		toggleDone <- c.SetVrMode(VrMode{Enabled: true, Geometry: "360", Stereo: "mono"})
+	}()
+	select {
+	case err := <-toggleDone:
+		t.Fatalf("SetVrMode bypassed vrBeginLoad lock (err=%v)", err)
+	case <-time.After(40 * time.Millisecond):
+	}
+
+	c.mu.Lock()
+	c.source = PlayRequest{Path: "next.mkv"}
+	wasVr, aspect := c.resetVrForNewFileLocked(), c.aspectMode
+	c.mu.Unlock()
+	finishVrLoad(wasVr, aspect)
+
+	select {
+	case err := <-toggleDone:
+		if err != nil {
+			t.Fatalf("manual SetVrMode after load failed: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("manual SetVrMode deadlocked after finishVrLoad")
+	}
+	if s, cam := c.Snapshot(), c.VrCamera(); !s.Vr.Enabled || s.Vr.Geometry != "360" || s.VrEpoch != cam.Epoch {
+		t.Fatalf("inconsistent state after serialized manual toggle: snap=%+v cam=%+v", s.Vr, cam)
+	}
+
+	// Stress concurrent file-load resets, manual toggles, camera pushes, and snapshots.
+	var wg sync.WaitGroup
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 15; i++ {
+			finish := c.vrBeginLoad()
+			c.mu.Lock()
+			c.source = PlayRequest{Path: "stress.mkv"}
+			was, asp := c.resetVrForNewFileLocked(), c.aspectMode
+			c.mu.Unlock()
+			finish(was, asp)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 15; i++ {
+			if i%2 == 0 {
+				_ = c.SetVrMode(VrMode{Enabled: true, Geometry: "180", Stereo: "sbs"})
+			} else {
+				_ = c.SetVrMode(DefaultVrMode(100))
+			}
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 30; i++ {
+			snap := c.Snapshot()
+			_ = c.SetVrCamera(VrCamera{Epoch: snap.VrEpoch, Yaw: 0.1, Pitch: 0.05, Fov: 95})
+			_ = c.ResetVrCamera()
+		}
+	}()
+	wg.Wait()
+
+	if err := c.SetVrMode(DefaultVrMode(100)); err != nil {
+		t.Fatal(err)
+	}
+	if c.VrEnabled() {
+		t.Fatal("expected VR disabled after settling")
 	}
 }
