@@ -2599,7 +2599,7 @@ export const enUS = {
       },
       webhook: {
         label: 'Watched events',
-        desc: 'Send a viewing record when playback ends at 80% or later',
+        desc: 'Send a viewing record after playback ends with at least 80% progress and enough viewing time',
         edit: 'Configure',
         url: 'Endpoint',
         hint: 'Use HTTPS or local HTTP. Sends matched title, year, episode details, TMDB ID, progress and time. No file paths or playback URLs.',

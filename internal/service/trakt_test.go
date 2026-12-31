@@ -250,6 +250,7 @@ func TestTraktSignInAndLay(t *testing.T) {
 }
 
 func TestTraktPlaying(t *testing.T) {
+	tick := withPlaybackClock(t)
 	f := useTrakt(t)
 	pc := newTestPC(t, "Alice", 1)
 	pc.run(func(a *AppAPI) {
@@ -284,12 +285,17 @@ func TestTraktPlaying(t *testing.T) {
 
 		see("/ep.mkv", 0, true)
 		is("begins", "/scrobble/start "+ep+"0}")
+		tick(100 * time.Second)
 		see("/ep.mkv", 100, true)
+		tick(100 * time.Second)
 		see("/ep.mkv", 200, false)
 		see("/ep.mkv", 200, true)
 		is("a short pause", "/scrobble/start "+ep+"20}")
+		tick(100 * time.Second)
 		see("/ep.mkv", 300, false)
 		is("a pause", "/scrobble/pause "+ep+"30}")
+		see("/ep.mkv", 300, true)
+		tick(650 * time.Second)
 		see("/ep.mkv", 950, true)
 		// The next film: the end of the first is told once.
 		see("/film.mkv", 0, true)
@@ -313,9 +319,19 @@ func TestTraktPlaying(t *testing.T) {
 		see("", 0, false)
 		is("closed", "/scrobble/stop "+film+"10}")
 
+		// A stop at 99% would scrobble on Trakt even without a local retry.
+		see("/film.mkv", 0, true)
+		see("/film.mkv", 990, true)
+		see("", 0, false)
+		is("seek to credits", "/scrobble/pause "+film+"99}")
+		if queue() != 0 || traktSvc.watched(a.traktDir()).Items["m100"] != 0 {
+			t.Fatal("seek marked a movie watched")
+		}
+
 		// Trakt can't be reached: a film watched is told later, with its time.
 		f.set(func() { f.down = true })
 		see("/film.mkv", 10, true)
+		tick(980 * time.Second)
 		see("/film.mkv", 990, true)
 		see("", 0, false)
 		idle()
@@ -352,6 +368,7 @@ func TestTraktPlaying(t *testing.T) {
 		}
 		// No new one either: the user is asked to sign in, the film is kept.
 		f.set(func() { f.token, f.denied = "other", true })
+		tick(800 * time.Second)
 		see("/film.mkv", 900, true)
 		see("", 0, false)
 		idle()

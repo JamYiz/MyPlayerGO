@@ -22,8 +22,10 @@ This is my personal build of [WhiteBr1ck/MyPlayerGO](https://github.com/WhiteBr1
 | Multi-part Emby movies | Pick CD1, CD2 or another part on the movie page. Parts grouped by Emby, including STRM files, play in order even with auto-next off. Enable playback history to resume across parts. |
 | Panoramic VR | Enable VR in Settings → Extensions. Drag to look around, scroll to change the field of view and choose a stereo layout. Supports 180°, 360°, fisheye and EAC. Off by default. |
 | STRM playback | Open a local or shared `.strm` file. Supports relative paths, stream URLs, User-Agent and Referer. Playback history follows the original entry. Offline download is disabled for pointer files. |
-| Watched webhook | Choose sources in Settings → Account → Webhook. Playback ending at 80% or later sends a notification. Off by default. See the [Obsidian receiver](examples/obsidian_webhook.py). |
+| Watched webhook | Choose sources in Settings → Account → Webhook. Notifications require both 80% progress and sufficient playback time. Off by default. See the [Obsidian receiver](examples/obsidian_webhook.py). |
 | Backdrop view | Toggle between Poster and 16:9 Backdrop cards in media server libraries and favorites (remembered per library), or pick the Backdrops view in the file browser for files, folders and series. |
+
+Bangumi, Trakt and webhooks share the same automatic watch check. Seeking straight to the end does not count. Resuming adjusts the required viewing time, and playback speed is taken into account. Local history keeps its 95% cutoff. Manual marks and media server rules are unchanged.
 
 ## Quick start
 

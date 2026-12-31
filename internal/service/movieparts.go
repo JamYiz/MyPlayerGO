@@ -28,7 +28,7 @@ func movieResume(parts []vfs.MSItem, history []store.HistoryEntry, remember bool
 			}
 			used[h.RemoteID] = true
 			p.RuntimeSec, p.PositionSec = int(h.DurationSec), int(h.PositionSec)
-			p.Played = h.PositionSec >= h.DurationSec*store.WatchedShare
+			p.Played = h.Finished()
 			break
 		}
 	}
@@ -66,6 +66,7 @@ func (a *AppAPI) prepareMovie(req mpv.PlayRequest, item vfs.MSItem) (mpv.PlayReq
 	if at < 0 || at >= len(item.Parts) {
 		at = 0
 	}
+	st := a.store.Snapshot()
 	list := make([]PlaylistItem, len(item.Parts))
 	var pending []string
 	for i, part := range item.Parts {
@@ -78,7 +79,7 @@ func (a *AppAPI) prepareMovie(req mpv.PlayRequest, item vfs.MSItem) (mpv.PlayReq
 		if !part.Played && it.Duration > 0 {
 			it.Progress = float64(part.PositionSec) / it.Duration
 		}
-		if it.MoreParts && !part.Played {
+		if it.MoreParts && (!part.Played || partHistory(st.History, root.ServerID, part.ID).PartSkipped) {
 			pending = append(pending, part.ID)
 		}
 		list[i] = it
@@ -94,10 +95,40 @@ func (a *AppAPI) prepareMovie(req mpv.PlayRequest, item vfs.MSItem) (mpv.PlayReq
 	req.MovieID, req.MoreParts = chosen.MovieID, chosen.MoreParts
 	req.PendingParts = chosen.PendingParts
 	req.StartSec = 0
-	if !req.FromStart && !chosen.Watched && a.store.Snapshot().Settings.RememberProgress {
+	if !req.FromStart && !chosen.Watched && st.Settings.RememberProgress {
 		req.StartSec = float64(item.Parts[at].PositionSec)
 	}
 	return req, list
+}
+
+func partHistory(history []store.HistoryEntry, server, id string) store.HistoryEntry {
+	for _, h := range history {
+		if h.ServerID == server && h.RemoteID == id {
+			return h
+		}
+	}
+	return store.HistoryEntry{}
+}
+
+// Keep only the last disc's outcome for late history callbacks.
+type partResult struct {
+	account, server, item string
+	watched               bool
+}
+
+// History may arrive before endPlayback. Project the final sample on a copy
+// so saving progress never advances the real session twice.
+func (p *playbackTracker) partSkipped(req mpv.PlayRequest, pos, dur float64, account string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s := p.cur
+	if s != nil && s.account == account && s.req.ServerID == req.ServerID && s.req.ReportItemID == req.ReportItemID && s.req.Path == req.Path {
+		final := *s
+		final.advance(pos, dur, s.lastSpeed, false, playbackNow())
+		return !final.watchedEnough()
+	}
+	last := p.lastPart
+	return last.account != account || last.server != req.ServerID || last.item != req.ReportItemID || !last.watched
 }
 
 // Jumping straight to the last disc should not scrobble the whole movie.
@@ -111,10 +142,8 @@ func (a *AppAPI) canScrobbleMovie(req mpv.PlayRequest) bool {
 	}
 	history := a.store.Snapshot().History
 	for _, id := range req.PendingParts {
-		i := slices.IndexFunc(history, func(h store.HistoryEntry) bool {
-			return h.ServerID == req.ServerID && h.RemoteID == id
-		})
-		if i < 0 || history[i].DurationSec <= 0 || history[i].PositionSec*100 < history[i].DurationSec*watchedFrom {
+		h := partHistory(history, req.ServerID, id)
+		if h.PartSkipped || h.DurationSec <= 0 || h.PositionSec*100 < h.DurationSec*watchedFrom {
 			return false
 		}
 	}

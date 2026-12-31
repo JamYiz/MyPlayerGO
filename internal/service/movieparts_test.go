@@ -79,3 +79,34 @@ func TestMoviePartsIntermediateEnd(t *testing.T) {
 		t.Fatal("intermediate disc sent a notification")
 	}
 }
+
+func TestMoviePartsSeekDoesNotCompleteFilm(t *testing.T) {
+	pc := newTestPC(t, "MovieParts", 1)
+	pc.run(func(a *AppAPI) {
+		tick := withPlaybackClock(t)
+		first := mpv.PlayRequest{ServerID: "s", Path: "stream-one", MovieID: "one", ReportItemID: "one", MoreParts: true}
+		last := mpv.PlayRequest{ServerID: "s", MovieID: "one", ReportItemID: "two", PendingParts: []string{"one"}}
+		playSpan(a, tick, first, 1000, 0, 4, 1)
+		a.recordHistory(first, 990, 1000, false)
+		a.endPlayback(first, 990, 1000)
+		if a.canScrobbleMovie(last) {
+			t.Fatal("skipped CD1 counted as watched")
+		}
+		parts := []vfs.MSItem{
+			{ID: "one", ServerID: "s", Media: &vfs.MediaItem{StreamURL: "stream-one"}},
+			{ID: "two", ServerID: "s", Media: &vfs.MediaItem{StreamURL: "stream-two"}},
+		}
+		resume := movieResume(parts, a.store.Snapshot().History, true)
+		req, _ := a.prepareMovie(last, vfs.MSItem{ID: "two", Parts: parts, ResumePart: resume})
+		if !parts[0].Played || a.canScrobbleMovie(req) {
+			t.Fatal("reopening the playlist lost the distinction between resume and reporting")
+		}
+		a.observePlayback(mpv.LiveSnapshot{}, nil)
+		playSpan(a, tick, first, 1000, 0, 850, 2)
+		a.endPlayback(first, 850, 1000)
+		a.recordHistory(first, 850, 1000, false)
+		if !a.canScrobbleMovie(req) {
+			t.Fatal("genuine playback of CD1 was ignored after EOF")
+		}
+	})
+}

@@ -8,17 +8,19 @@ import (
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/trakt"
 )
 
-// Playback completion is independent of sign-in and of provider ID matching.
+// External watch reports share Trakt's threshold plus an actual-playback
+// check. The local resume cutoff (store.WatchedShare) is independent.
 const watchedFrom = 80.0
 
 // playbackNow is replaced in tests to simulate elapsed playback time deterministically.
 var playbackNow = time.Now
 
 type playbackTracker struct {
-	mu     sync.Mutex
-	cur    *playbackSession
-	over   string // ignore late snapshots for a finished file until it restarts
-	closed bool
+	mu       sync.Mutex
+	cur      *playbackSession
+	lastPart partResult // mpv may save the preceding disc after a file change
+	over     string     // ignore late snapshots for a finished file until it restarts
+	closed   bool
 }
 
 type playbackSession struct {
@@ -68,7 +70,7 @@ func (s *playbackSession) advance(pos, dur, speed float64, skip bool, now time.T
 }
 
 // minWatchSeconds is the minimum actual media duration that must be played
-// in this session before firing a watched webhook, preventing false triggers
+// in this session before reporting a watch, preventing false triggers
 // when a user opens a file and drags straight to the end while still allowing
 // resumed playback near the end to complete cleanly.
 func (s *playbackSession) minWatchSeconds() float64 {
@@ -172,18 +174,27 @@ func (a *AppAPI) finishPlaybackLocked() {
 	cur := p.cur
 	p.cur, p.over = nil, cur.path
 	close(cur.done)
-	if !a.canScrobbleMovie(cur.req) {
+	if cur.req.MoreParts {
+		p.lastPart = partResult{account: cur.account, server: cur.req.ServerID, item: cur.req.ReportItemID, watched: cur.watchedEnough()}
+	}
+	if cur.account != a.store.AccountDir() || (cur.req.BlurayMenu && cur.dur < 20*60) || !a.canScrobbleMovie(cur.req) {
 		return
 	}
 	progress := cur.progress()
+	watched := cur.watchedEnough()
 	if cur.trakt != nil {
-		a.queueTrakt(cur.trakt, trakt.Stop, progress)
-	}
-	if progress >= watchedFrom && !(cur.req.BlurayMenu && cur.dur < 20*60) && cur.account == a.store.AccountDir() {
-		a.bgmWatched(cur.movieRequest())
-		if cur.watchedEnough() {
-			a.webhookWatched(cur.account, cur.movieRequest(), progress)
+		// Trakt counts a stop at 80% as watched. A pause preserves the
+		// position after a seek without scrobbling or queuing a watch.
+		what := trakt.Stop
+		if progress >= watchedFrom && !watched {
+			what = trakt.Pause
 		}
+		a.queueTrakt(cur.trakt, what, progress)
+	}
+	if watched {
+		req := cur.movieRequest()
+		a.bgmWatched(req)
+		a.webhookWatched(cur.account, req, progress)
 	}
 }
 

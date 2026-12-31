@@ -893,6 +893,7 @@ func (a *AppAPI) recordHistory(req mpv.PlayRequest, pos, dur float64, broadcast 
 	if req.Live || vfs.IsImageFile(req.Path) {
 		return
 	}
+	partSkipped := req.MoreParts && req.MovieID != "" && a.playback.partSkipped(req, pos, dur, a.store.AccountDir())
 	round := a.tickets().roundOf(req.Path)
 	if t := musicTitle(req.Path); t != "" {
 		req.Title = t
@@ -942,6 +943,7 @@ func (a *AppAPI) recordHistory(req mpv.PlayRequest, pos, dur float64, broadcast 
 		PlayedAt:    time.Now().UnixMilli(),
 		IsRealFile:  true,
 		RemoteID:    req.ReportItemID,
+		PartSkipped: partSkipped,
 		StartedAt:   round,
 	})
 	if broadcast {
