@@ -211,10 +211,10 @@ func TestVrStaleDetection(t *testing.T) {
 		if err := c.maybeDetectVr(1920, 960, 0); err != nil {
 			t.Fatal(err)
 		}
-		if c.VrEnabled() || c.vrEpoch != 1 {
+		if c.VrEnabled() || c.vr.epoch != 1 {
 			t.Fatalf("stale detection applied (manual=%v)", manual)
 		}
-		if err := c.maybeDetectVr(1920, 960, 0); err != nil || c.vrEpoch != 1 {
+		if err := c.maybeDetectVr(1920, 960, 0); err != nil || c.vr.epoch != 1 {
 			t.Fatalf("stale event: %v", err)
 		}
 	}
@@ -270,7 +270,7 @@ func TestVrCameraCoalescingAndReset(t *testing.T) {
 			t.Fatalf("missing %s", part)
 		}
 	}
-	c := &Controller{cmdc: newCmdConn(client), vr: VrMode{Enabled: true, Geometry: "360", Fov: 100}}
+	c := &Controller{cmdc: newCmdConn(client), vr: vrState{mode: VrMode{Enabled: true, Geometry: "360", Fov: 100}}}
 	move := func(epoch uint64, yaw float64) {
 		t.Helper()
 		if err := c.SetVrCamera(VrCamera{Epoch: epoch, Yaw: yaw, Fov: 100}); err != nil {

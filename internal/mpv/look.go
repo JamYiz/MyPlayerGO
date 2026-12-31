@@ -934,7 +934,7 @@ func (c *Controller) syncShaders() error {
 	c.mu.Lock()
 	mode := c.analysisMode
 	analysis := mode != "off" && mode != "" || c.analysisOv.any()
-	vrOn := c.vr.Enabled
+	vrOn := c.vr.mode.Enabled
 	split := c.splitCompare
 	sp := c.shaderPaths
 	prev := c.shaderList

@@ -6,6 +6,7 @@ import (
 	"math"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/i18n"
@@ -480,27 +481,40 @@ func DetectVrFormat(w, h int, title, displayPath, rawPath string, customKeywords
 	return base
 }
 
-/* ---------- Controller methods ---------- */
+/* ---------- Controller state & methods ---------- */
+
+// vrState holds all per-controller VR projection state; mu serializes VR mode,
+// reset and camera IPC (always acquired before Controller.mu).
+type vrState struct {
+	mu         sync.Mutex
+	mode       VrMode
+	cam        VrCamera
+	camDirty   bool
+	camRunning bool
+	camFailed  bool
+	epoch      uint64
+	detected   bool
+}
 
 // VrEnabled reports whether VR projection is currently active.
 func (c *Controller) VrEnabled() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.vr.Enabled
+	return c.vr.mode.Enabled
 }
 
 // VrState returns the current VR projection mode.
 func (c *Controller) VrState() VrMode {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.vr
+	return c.vr.mode
 }
 
 // VrCamera returns the current live VR camera orientation.
 func (c *Controller) VrCamera() VrCamera {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.vrCam
+	return c.vr.cam
 }
 
 func (c *Controller) vrDefaultFovLocked() float64 {
@@ -519,14 +533,59 @@ func (c *Controller) vrLimit180Locked() bool {
 	return true
 }
 
-// resetVrForNewFile clears per-file VR state when a new file starts.
+func (c *Controller) vrStopLocked() {
+	c.vr.epoch++
+	c.vr.camDirty = false
+}
+
+func (c *Controller) vrFillSnapshotLocked(s *LiveSnapshot) {
+	s.Vr = c.vr.mode
+	s.VrEpoch = c.vr.epoch
+	if s.Vr.Geometry == "" {
+		s.Vr = DefaultVrMode(VrDefaultFovDeg)
+	}
+}
+
+// vrBeforeLoad disables any active VR projection before replacing the playing
+// file so shaders and aspect ratio reset cleanly under vr.mu.
+func (c *Controller) vrBeforeLoad() {
+	c.vr.mu.Lock()
+	defer c.vr.mu.Unlock()
+	c.mu.Lock()
+	wasVr := c.resetVrForNewFileLocked()
+	c.vr.detected = true
+	aspect := c.aspectMode
+	c.mu.Unlock()
+	if wasVr {
+		if err := errors.Join(c.syncShaders(), c.SetAspect(aspect)); err != nil {
+			c.Notify(i18n.T("mpv.err.vr", err))
+		}
+	}
+}
+
+// vrReadyForSourceLocked arms VR auto-detection once loadInto installs c.source.
+func (c *Controller) vrReadyForSourceLocked() {
+	c.vr.detected = false
+	c.recenterVrLocked(c.vr.cam.Fov)
+}
+
+func (c *Controller) applyAspect(keep, override, unscaled string, panscan float64) error {
+	return errors.Join(
+		c.send("set_property", "keepaspect", keep),
+		c.send("set_property", "video-aspect-override", override),
+		c.send("set_property", "video-unscaled", unscaled),
+		c.send("set_property", "panscan", panscan),
+	)
+}
+
+// resetVrForNewFileLocked clears per-file VR state when a new file starts.
 // Returns true if mpv had VR active and needs shader/aspect cleanup.
 func (c *Controller) resetVrForNewFileLocked() bool {
-	wasOn := c.vr.Enabled
+	wasOn := c.vr.mode.Enabled
 	fov := c.vrDefaultFovLocked()
-	c.vr = DefaultVrMode(fov)
+	c.vr.mode = DefaultVrMode(fov)
 	c.recenterVrLocked(fov)
-	c.vrDetected = false
+	c.vr.detected = false
 	c.dirty = true
 	return wasOn
 }
@@ -534,9 +593,9 @@ func (c *Controller) resetVrForNewFileLocked() bool {
 // Invalidate delayed camera updates from either player surface, even if
 // the previous and new cameras have exactly the same FOV and roll.
 func (c *Controller) recenterVrLocked(fov float64) {
-	c.vrEpoch++
-	c.vrCam = VrCamera{Fov: fov, Epoch: c.vrEpoch}
-	c.vrCamDirty, c.vrCamFailed = false, false
+	c.vr.epoch++
+	c.vr.cam = VrCamera{Fov: fov, Epoch: c.vr.epoch}
+	c.vr.camDirty, c.vr.camFailed = false, false
 }
 
 // SetVrMode switches VR projection on/off or updates projection, stereo, eye,
@@ -547,17 +606,17 @@ func (c *Controller) SetVrMode(mode VrMode) error {
 
 // A detection result may arrive after a file change or a manual selection.
 func (c *Controller) setVrMode(mode VrMode, detectedAt *uint64) error {
-	c.vrMu.Lock()
-	defer c.vrMu.Unlock()
+	c.vr.mu.Lock()
+	defer c.vr.mu.Unlock()
 	c.mu.Lock()
-	if detectedAt != nil && *detectedAt != c.vrEpoch {
+	if detectedAt != nil && *detectedAt != c.vr.epoch {
 		c.mu.Unlock()
 		return nil
 	}
-	c.vrDetected = true
+	c.vr.detected = true
 	defaultFov := c.vrDefaultFovLocked()
-	wasOn := c.vr.Enabled
-	prevGeom, prevStereo := c.vr.Geometry, c.vr.Stereo
+	wasOn := c.vr.mode.Enabled
+	prevGeom, prevStereo := c.vr.mode.Geometry, c.vr.mode.Stereo
 	norm := mode.Normalized(defaultFov)
 	// Keep the user's current viewing angles when adjusting FOV/roll/eye/sampling;
 	// recenter when entering VR or changing the underlying projection layout.
@@ -565,14 +624,14 @@ func (c *Controller) setVrMode(mode VrMode, detectedAt *uint64) error {
 		norm.Roll = 0
 		c.recenterVrLocked(norm.Fov)
 	} else {
-		c.vrCam.Fov = norm.Fov
-		c.vrCam.Roll = norm.Roll * math.Pi / 180.0
-		c.vrCam = clampVrCamera(c.vrCam, norm, norm.Fov, c.vrLimit180Locked())
-		norm.Roll = math.Round(c.vrCam.Roll*180.0/math.Pi*10) / 10
+		c.vr.cam.Fov = norm.Fov
+		c.vr.cam.Roll = norm.Roll * math.Pi / 180.0
+		c.vr.cam = clampVrCamera(c.vr.cam, norm, norm.Fov, c.vrLimit180Locked())
+		norm.Roll = math.Round(c.vr.cam.Roll*180.0/math.Pi*10) / 10
 	}
-	c.vr = norm
-	c.vrCamDirty = false
-	cam := c.vrCam
+	c.vr.mode = norm
+	c.vr.camDirty = false
+	cam := c.vr.cam
 	aspect := c.aspectMode
 	connected := c.cmdc != nil
 	hasShader := c.shaderPaths.VrProjection != ""
@@ -601,7 +660,7 @@ func (c *Controller) setVrMode(mode VrMode, detectedAt *uint64) error {
 		if err != nil {
 			// A partial activation must not leave a stretched 2D picture.
 			c.mu.Lock()
-			c.vr = DefaultVrMode(defaultFov)
+			c.vr.mode = DefaultVrMode(defaultFov)
 			c.recenterVrLocked(defaultFov)
 			c.dirty = true
 			c.mu.Unlock()
@@ -621,28 +680,28 @@ func (c *Controller) setVrMode(mode VrMode, detectedAt *uint64) error {
 // mpv IPC call.
 func (c *Controller) SetVrCamera(cam VrCamera) error {
 	c.mu.Lock()
-	if !c.vr.Enabled || c.cmdc == nil || cam.Epoch != c.vrEpoch {
+	if !c.vr.mode.Enabled || c.cmdc == nil || cam.Epoch != c.vr.epoch {
 		c.mu.Unlock()
 		return nil
 	}
 	limit180 := c.vrLimit180Locked()
-	fovChanged := cam.Fov > 0 && math.Abs(cam.Fov-c.vr.Fov) >= 0.05
-	cam = clampVrCamera(cam, c.vr, c.vr.Fov, limit180)
+	fovChanged := cam.Fov > 0 && math.Abs(cam.Fov-c.vr.mode.Fov) >= 0.05
+	cam = clampVrCamera(cam, c.vr.mode, c.vr.mode.Fov, limit180)
 	rollDeg := math.Round(cam.Roll*180.0/math.Pi*10) / 10
-	rollChanged := math.Abs(rollDeg-c.vr.Roll) >= 0.05
-	c.vrCam = cam
+	rollChanged := math.Abs(rollDeg-c.vr.mode.Roll) >= 0.05
+	c.vr.cam = cam
 	if fovChanged {
-		c.vr.Fov = cam.Fov
+		c.vr.mode.Fov = cam.Fov
 		c.dirty = true
 	}
 	if rollChanged {
-		c.vr.Roll = rollDeg
+		c.vr.mode.Roll = rollDeg
 		c.dirty = true
 	}
 	if c.shOpts == nil {
 		c.shOpts = map[string]string{}
 	}
-	fovDeg := c.vr.Fov
+	fovDeg := c.vr.mode.Fov
 	if cam.Fov > 0 {
 		fovDeg = cam.Fov
 	}
@@ -650,30 +709,30 @@ func (c *Controller) SetVrCamera(cam VrCamera) error {
 	c.shOpts["vrYaw"] = fmt.Sprintf("%.5f", cam.Yaw)
 	c.shOpts["vrPitch"] = fmt.Sprintf("%.5f", cam.Pitch)
 	c.shOpts["vrRoll"] = fmt.Sprintf("%.5f", cam.Roll)
-	c.vrCamDirty = true
-	if !c.vrCamRunning {
-		c.vrCamRunning = true
+	c.vr.camDirty = true
+	if !c.vr.camRunning {
+		c.vr.camRunning = true
 		go c.sendVrCamera()
 	}
 	c.mu.Unlock()
 	return nil
 }
 
-// Drain only the latest camera. Input never waits for IPC. Taking vrMu
+// Drain only the latest camera. Input never waits for IPC. Taking vr.mu
 // before reading the delta orders each write against resets and file changes.
 func (c *Controller) sendVrCamera() {
 	for {
-		c.vrMu.Lock()
+		c.vr.mu.Lock()
 		c.mu.Lock()
 		cc := c.cmdc
-		if !c.vrCamDirty || !c.vr.Enabled || cc == nil {
-			c.vrCamDirty, c.vrCamRunning = false, false
+		if !c.vr.camDirty || !c.vr.mode.Enabled || cc == nil {
+			c.vr.camDirty, c.vr.camRunning = false, false
 			c.mu.Unlock()
-			c.vrMu.Unlock()
+			c.vr.mu.Unlock()
 			return
 		}
-		c.vrCamDirty = false
-		delta := vrCamDeltaOpt(c.vr, c.vrCam)
+		c.vr.camDirty = false
+		delta := vrCamDeltaOpt(c.vr.mode, c.vr.cam)
 		c.mu.Unlock()
 		_, err := cc.call(400*time.Millisecond, "change-list", "glsl-shader-opts", "add", delta)
 		if err != nil {
@@ -681,30 +740,30 @@ func (c *Controller) sendVrCamera() {
 			err = c.setShaderOpts(nil)
 		}
 		c.mu.Lock()
-		notify := err != nil && !c.vrCamFailed && c.cmdc == cc
-		c.vrCamFailed = err != nil
+		notify := err != nil && !c.vr.camFailed && c.cmdc == cc
+		c.vr.camFailed = err != nil
 		c.mu.Unlock()
 		if notify {
 			c.Notify(i18n.T("mpv.err.vr", err))
 		}
-		c.vrMu.Unlock()
+		c.vr.mu.Unlock()
 	}
 }
 
 // ResetVrCamera recenters yaw/pitch/roll and resets FOV to the configured default.
 func (c *Controller) ResetVrCamera() error {
-	c.vrMu.Lock()
-	defer c.vrMu.Unlock()
+	c.vr.mu.Lock()
+	defer c.vr.mu.Unlock()
 	c.mu.Lock()
-	if !c.vr.Enabled || c.cmdc == nil {
+	if !c.vr.mode.Enabled || c.cmdc == nil {
 		c.mu.Unlock()
 		return nil
 	}
 	fov := c.vrDefaultFovLocked()
-	c.vr.Fov = fov
-	c.vr.Roll = 0
+	c.vr.mode.Fov = fov
+	c.vr.mode.Roll = 0
 	c.recenterVrLocked(fov)
-	m, cam := c.vr, c.vrCam
+	m, cam := c.vr.mode, c.vr.cam
 	c.dirty = true
 	c.mu.Unlock()
 	err := c.setShaderOpts(vrShaderOpts(m, cam))
@@ -719,12 +778,12 @@ func (c *Controller) ResetVrCamera() error {
 func (c *Controller) maybeDetectVr(w, h int, epoch uint64) error {
 	c.mu.Lock()
 	req, cb := c.source, c.OnVrDetect
-	if epoch != c.vrEpoch || c.vrDetected || cb == nil || w <= 0 || h <= 0 ||
+	if epoch != c.vr.epoch || c.vr.detected || cb == nil || w <= 0 || h <= 0 ||
 		req.Path == "" || req.BlurayMenu || c.snap.DiscMenuActive || vfs.IsAudioFile(req.Path) || vfs.IsImageFile(req.Path) {
 		c.mu.Unlock()
 		return nil
 	}
-	c.vrDetected = true
+	c.vr.detected = true
 	c.mu.Unlock()
 	if mode := cb(req, w, h); mode != nil {
 		return c.setVrMode(*mode, &epoch)
@@ -735,8 +794,8 @@ func (c *Controller) maybeDetectVr(w, h int, epoch uint64) error {
 // ClearVrDetection allows OnVrDetect to run again for the current file.
 func (c *Controller) ClearVrDetection() error {
 	c.mu.Lock()
-	c.vrDetected = false
-	w, h, epoch := c.snap.VideoWidth, c.snap.VideoHeight, c.vrEpoch
+	c.vr.detected = false
+	w, h, epoch := c.snap.VideoWidth, c.snap.VideoHeight, c.vr.epoch
 	c.mu.Unlock()
 	return c.maybeDetectVr(w, h, epoch)
 }
