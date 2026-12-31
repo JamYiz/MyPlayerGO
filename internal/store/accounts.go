@@ -94,7 +94,7 @@ var settingScopes = map[string]Scope{
 var stateScopes = map[string]Scope{
 	"servers": ScopeAccount, "shortcuts": ScopeAccount, "favoriteIds": ScopeAccount, "songs": ScopeAccount, "history": ScopeAccount, "pins": ScopeAccount, "msFavorites": ScopeAccount, "sidebarOrder": ScopeAccount, "watched": ScopeAccount,
 	"defaultSubtitleStyle": ScopeAccount, "vrMemory": ScopeAccount,
-	"fontFolders":          ScopeMachine, "extensions": ScopeMachine, "plugins": ScopeMachine,
+	"fontFolders": ScopeMachine, "extensions": ScopeMachine, "plugins": ScopeMachine,
 }
 
 // hdrMachine are the HDR fields of this PC's display; the rest is the
