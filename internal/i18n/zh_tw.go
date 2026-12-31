@@ -93,6 +93,8 @@ var zhTW = map[string]string{
 	"mpv.interp.xessStopped":  "XeSS 影格插補停止運作，已關閉",
 	"mpv.interp.xessMemory":   "剩餘記憶體不足，沒有開啟 XeSS 影格插補",
 	"mpv.interp.xessFailed":   "XeSS 影格插補無法啟動，已關閉",
+	"mpv.nscale.failed":       "顯示卡不支援影視放大，已關閉",
+	"mpv.nscale.slow":         "顯示卡跟不上，影視放大已關閉",
 	"mpv.err.anime4kMissing":  "Anime4K 未安裝",
 	"mpv.err.probeRead":       "無法讀取這個檔案",
 	"mpv.err.probeUnrec":      "無法辨識或讀取這個檔案",

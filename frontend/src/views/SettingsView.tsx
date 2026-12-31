@@ -1314,7 +1314,7 @@ const SubTransSheet: React.FC<{ open: boolean; onClose: () => void; onUninstall:
   );
 };
 
-const NO_FEATURES: EnhanceFeatures = { anime4k: true, anime4kInstalled: false, sdrToHdr: true, hdrToSdr: true, interp: true, rtx: true };
+const NO_FEATURES: EnhanceFeatures = { anime4k: true, anime4kInstalled: false, nscale: true, nscaleInstalled: false, sdrToHdr: true, hdrToSdr: true, interp: true, rtx: true };
 
 /** 画面增强: one row per part, and 卸载. */
 const EnhanceSheet: React.FC<{ open: boolean; onClose: () => void; onUninstall: () => void; ext?: ExtensionItem; noRtx: boolean }> = ({ open, onClose, onUninstall, ext, noRtx }) => {
@@ -1329,6 +1329,7 @@ const EnhanceSheet: React.FC<{ open: boolean; onClose: () => void; onUninstall: 
   return (
     <ExtSheet open={open} onClose={onClose} ext={ext} subtitle={ext?.enabled === false ? tr('settings.lab.enhance.disabledSub') : tr('settings.lab.enhance.enabledSub')}>
       <SettingRow icon="sparkles" label={tr('settings.lab.ext.anime4kName')} description={tr('settings.lab.enhance.a4kInstalledDesc')} control={toggle('anime4k', tr('settings.lab.ext.anime4kName'))} />
+      {f.nscaleInstalled && <SettingRow icon="fullscreen" label={tr('settings.lab.enhance.nscaleName')} description={tr('settings.lab.enhance.nscaleDesc')} control={toggle('nscale', tr('settings.lab.enhance.nscaleName'))} />}
       <SettingRow icon="film" label={tr('player.enhance.groupInterp')} description={tr('settings.lab.enhance.interpDesc')} control={toggle('interp', tr('player.enhance.groupInterp'))} />
       {!noHdrOutput() && <SettingRow icon="sun" label={tr('settings.lab.ext.sdr2hdrName')} description={tr('settings.lab.enhance.sdr2hdrDesc')} control={toggle('sdrToHdr', tr('settings.lab.ext.sdr2hdrName'))} />}
       <SettingRow icon="sliders" label={tr('settings.lab.ext.hdr2sdrName')} description={tr('settings.lab.enhance.hdr2sdrDesc')} last={notWindows() && !ext?.installed} control={toggle('hdrToSdr', tr('settings.lab.ext.hdr2sdrName'))} />

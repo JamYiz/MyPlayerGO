@@ -93,6 +93,8 @@ var enUS = map[string]string{
 	"mpv.interp.xessStopped":  "XeSS interpolation stopped working and is off",
 	"mpv.interp.xessMemory":   "Too little free memory: XeSS interpolation is off",
 	"mpv.interp.xessFailed":   "XeSS interpolation couldn't start and is off",
+	"mpv.nscale.failed":       "This GPU can't run film upscaling, it is off",
+	"mpv.nscale.slow":         "The GPU can't keep up, film upscaling is off",
 	"mpv.err.anime4kMissing":  "Anime4K is not installed",
 	"mpv.err.probeRead":       "Unable to read this file",
 	"mpv.err.probeUnrec":      "Unable to recognize or read this file",

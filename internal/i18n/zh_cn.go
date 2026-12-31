@@ -93,6 +93,8 @@ var zhCN = map[string]string{
 	"mpv.interp.xessStopped":  "XeSS 插帧停止工作，已关闭",
 	"mpv.interp.xessMemory":   "剩余内存不够，没有开启 XeSS 插帧",
 	"mpv.interp.xessFailed":   "XeSS 插帧没能启动，已关闭",
+	"mpv.nscale.failed":       "显卡不支持影视放大，已关闭",
+	"mpv.nscale.slow":         "显卡跟不上，影视放大已关闭",
 	"mpv.err.anime4kMissing":  "Anime4K 未安装",
 	"mpv.err.probeRead":       "无法读取这个文件",
 	"mpv.err.probeUnrec":      "无法识别或读取这个文件",

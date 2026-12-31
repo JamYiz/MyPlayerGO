@@ -836,6 +836,9 @@ export interface ExtensionItem {
 export interface EnhanceFeatures {
   anime4k: boolean;
   anime4kInstalled: boolean;
+  /** 影视放大 (CB1 NScale), which comes with version 1.1 of the extension. */
+  nscale: boolean;
+  nscaleInstalled: boolean;
   sdrToHdr: boolean;
   hdrToSdr: boolean;
   interp: boolean;
@@ -843,7 +846,7 @@ export interface EnhanceFeatures {
 }
 
 /** A switchable part of 画面增强. */
-export type EnhanceFeatureKey = 'anime4k' | 'sdrToHdr' | 'hdrToSdr' | 'interp' | 'rtx';
+export type EnhanceFeatureKey = 'anime4k' | 'nscale' | 'sdrToHdr' | 'hdrToSdr' | 'interp' | 'rtx';
 
 /** An extension download's state (phase '' when none runs). */
 /** The extension catalogue (ExtensionCatalog): state ok | none (not published) | unavailable. */
@@ -1436,6 +1439,8 @@ export interface MpvLiveSnapshot {
   notice?: { seq: number; text: string };
   /** Why the 插帧 chosen isn't at work: its program gave up, too little memory is free, or it didn't start. */
   interpOff?: 'stopped' | 'memory' | 'failed';
+  /** Why the 影视放大 chosen isn't at work: the card can't, or can't keep up, or the picture is of a kind it isn't made for. */
+  nscaleOff?: 'failed' | 'slow' | 'film';
   discPlaylist?: string;
   discTitles?: DiscTitleItem[];
   analysisMode: AnalysisMode;
@@ -1595,6 +1600,8 @@ export interface EnhanceSettings {
   nvidiaVsr: boolean;
   nvidiaHdr: boolean;
   intelVsr: boolean;
+  /** 影视放大 with CB1 NScale: the lighter model or the full one (instead of Anime4K and the cards' own super resolution). */
+  nscale: '' | 'fast' | 'full';
   /** 插帧: off, mpv's own in step with the display, AMD's driver or XeSS (twice the film's rate), or NVIDIA AI 插帧. */
   interp: '' | 'motion' | 'amd' | 'xess' | 'nvidia';
   /** How many times the film's rate NVIDIA AI 插帧 makes (4: up to 1080p), and the least mpv's own does. */

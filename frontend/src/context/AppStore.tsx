@@ -1066,7 +1066,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     // The browser preview: 画面增强's Anime4K part comes with it.
     setExtensions((prev) => {
-      const next = prev.map((e) => (e.id === id ? { ...e, installed: true, enabled: true, ...(e.enhance ? { enhance: { ...e.enhance, anime4kInstalled: true } } : {}) } : e));
+      const next = prev.map((e) => (e.id === id ? { ...e, installed: true, enabled: true, ...(e.enhance ? { enhance: { ...e.enhance, anime4kInstalled: true, nscaleInstalled: true } } : {}) } : e));
       persistExtensions(next);
       return next;
     });
@@ -1087,7 +1087,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
     setExtensions((prev) => {
-      const next = prev.map((e) => (e.id === id ? { ...e, installed: false, enabled: false, ...(e.enhance ? { enhance: { ...e.enhance, anime4kInstalled: false } } : {}) } : e));
+      const next = prev.map((e) => (e.id === id ? { ...e, installed: false, enabled: false, ...(e.enhance ? { enhance: { ...e.enhance, anime4kInstalled: false, nscaleInstalled: false } } : {}) } : e));
       persistExtensions(next);
       return next;
     });

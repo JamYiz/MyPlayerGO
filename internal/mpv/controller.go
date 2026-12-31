@@ -169,7 +169,11 @@ type LiveSnapshot struct {
 	Notice *PlayerNotice `json:"notice,omitempty"`
 	// InterpOff is why the 插帧 chosen isn't at work: "stopped" (its program
 	// gave up), "memory" (too little is free), "failed" (it didn't start).
-	InterpOff    string `json:"interpOff,omitempty"`
+	InterpOff string `json:"interpOff,omitempty"`
+	// NScaleOff is why the NScale chosen isn't at work: "failed" (the card
+	// can't), "slow" (frames were dropped) or "film" (a kind of picture the
+	// models aren't made for).
+	NScaleOff    string `json:"nscaleOff,omitempty"`
 	AnalysisMode string `json:"analysisMode"`
 	// AnalysisOverlays are HDR 分析's measuring overlays.
 	AnalysisOverlays AnalysisOverlays `json:"analysisOverlays"`
@@ -366,6 +370,7 @@ type Controller struct {
 	haSent       string
 	shMu         sync.Mutex  // one change of the list at a time
 	plug         plugShaders // the plugins' (plugshader.go)
+	shaderErrors int64       // shaders mpv left out so far (hearShaders)
 	pipe         string      // mpv's IPC address
 	splitCompare bool
 	passthrough  bool
