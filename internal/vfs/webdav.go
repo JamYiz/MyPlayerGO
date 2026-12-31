@@ -254,7 +254,7 @@ func listWebDAV(srv store.MountServer, gatewayBase, p string) ([]Entry, error) {
 		size, _ := strconv.ParseInt(strings.TrimSpace(prop.ContentLength), 10, 64)
 		stream := fmt.Sprintf("%s/stream/webdav/%s?target=%s", gatewayBase, url.PathEscape(srv.ID), url.QueryEscape(abs.String()))
 		m := BuildMediaItemFromPath(abs.String(), name, size, srv.ID, "", stream, false)
-		out = append(out, Entry{Name: name, Path: child, Kind: kindForExt(ext), Size: size, ModTime: mod, Media: &m})
+		out = append(out, Entry{Name: name, Path: child, Kind: kindForExt(ext), Size: m.SizeBytes, ModTime: mod, Media: &m})
 	}
 	// Probe likely Blu-ray disc folders (or small listings) concurrently.
 	if len(dirs) > 0 {

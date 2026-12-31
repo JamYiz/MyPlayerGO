@@ -355,7 +355,7 @@ export const LocalSeriesPage: React.FC<{ group: LocalSeriesGroup; onBack: () => 
   }, [seasons, season]);
   const shown = group.episodes.map((e, i) => ({ ...e, i })).filter((e) => (e.meta.season ?? 0) === season);
   const { servers } = useApp();
-  const downloadable = canDownload(group.episodes[0].item, servers);
+  const downloadable = shown.filter((e) => canDownload(e.item, servers));
 
   useBack(onBack);
 
@@ -462,15 +462,15 @@ export const LocalSeriesPage: React.FC<{ group: LocalSeriesGroup; onBack: () => 
             <span className="t-xs t-num ml-1" style={{ color: 'var(--ink-3)' }}>
               {t('detail.series.watchedOf', { done: shown.filter((e) => st.progress[e.i] >= DONE).length, total: shown.length })}
             </span>
-            {downloadable && (
+            {downloadable.length > 0 && (
               <div className="ml-auto">
-                <SeasonDownloads eps={shown.map((e) => ({ k: e.item, req: () => requestFromItem(withMeta(e.item, e.meta)), watched: st.progress[e.i] >= DONE }))} />
+                <SeasonDownloads eps={downloadable.map((e) => ({ k: e.item, req: () => requestFromItem(withMeta(e.item, e.meta)), watched: st.progress[e.i] >= DONE }))} />
               </div>
             )}
           </div>
           <div className="space-y-1.5">
             {shown.map((e, k) => (
-              <EpisodeRow key={e.item.path} item={e.item} seed={e.meta} progress={st.progress[e.i]} index={k} downloadable={downloadable} />
+              <EpisodeRow key={e.item.path} item={e.item} seed={e.meta} progress={st.progress[e.i]} index={k} downloadable={canDownload(e.item, servers)} />
             ))}
           </div>
         </section>
