@@ -44,7 +44,7 @@ import type {
   MSUser, MSViewCount,
   PlexAccount,
   PlexPin,
-  TraktState, BangumiState, CalendarArt, CalendarShow, CalendarState, PlexServer,
+  WebhookSettings, TraktState, BangumiState, CalendarArt, CalendarShow, CalendarState, PlexServer,
   PluginInfo,
   PluginPick,
   ProbeResult,
@@ -482,6 +482,9 @@ export const desktopBridge = {
   plexSignInCheck: (id: number) => rpc<PlexAccount>('PlexSignInCheck', id),
   plexServers: (token: string) => rpc<PlexServer[]>('PlexServers', token),
   // Trakt
+  webhookSettings: () => rpc<WebhookSettings>('WebhookSettings'),
+  saveWebhook: (s: WebhookSettings, token: string, clear: boolean) => rpc<WebhookSettings>('SaveWebhook', s, token, clear),
+  testWebhook: (s: WebhookSettings, token: string, clear: boolean) => rpc<void>('TestWebhook', s, token, clear),
   traktState: () => rpc<TraktState>('TraktState'),
   traktSignIn: () => rpc<TraktState>('TraktSignIn'),
   traktSignInCancel: () => rpc<void>('TraktSignInCancel'),

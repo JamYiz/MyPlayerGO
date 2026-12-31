@@ -258,7 +258,7 @@ func TestTraktPlaying(t *testing.T) {
 		_ = a.meta().store.Put("local|/film.mkv", scrape.Meta{Source: "tmdb", ID: 100, Kind: "movie"})
 		_ = a.meta().store.Put("local|/none.mkv", scrape.Meta{Source: "tmdb", ID: 300, Kind: "tv", Season: 1, Episode: 99})
 		see := func(p string, pos float64, playing bool) {
-			a.traktObserve(mpv.LiveSnapshot{Running: p != "", Path: p, TimePos: pos, Duration: 1000, Playing: playing}, func() mpv.PlayRequest { return mpv.PlayRequest{Path: p, ServerID: "local"} })
+			a.observePlayback(mpv.LiveSnapshot{Running: p != "", Path: p, TimePos: pos, Duration: 1000, Playing: playing}, func() mpv.PlayRequest { return mpv.PlayRequest{Path: p, ServerID: "local"} })
 		}
 		idle := func() {
 			t.Helper()
@@ -293,7 +293,7 @@ func TestTraktPlaying(t *testing.T) {
 		see("/ep.mkv", 950, true)
 		// The next film: the end of the first is told once.
 		see("/film.mkv", 0, true)
-		a.traktEnded(mpv.PlayRequest{Path: "/ep.mkv"}, 1000, 1000)
+		a.endPlayback(mpv.PlayRequest{Path: "/ep.mkv"}, 1000, 1000)
 		is("another film", "/scrobble/stop "+ep+"95}", "/scrobble/start "+film+"0}")
 		if queue() != 0 {
 			t.Fatal("a film told of is still kept")
@@ -301,13 +301,13 @@ func TestTraktPlaying(t *testing.T) {
 		if w := traktSvc.watched(a.traktDir()); w.Items["e300/1/2"] == 0 {
 			t.Fatalf("not noted as watched: %v", w.Items)
 		}
-		a.traktEnded(mpv.PlayRequest{Path: "/film.mkv"}, 500, 1000)
+		a.endPlayback(mpv.PlayRequest{Path: "/film.mkv"}, 500, 1000)
 		see("/film.mkv", 500, false)
 		see("", 0, false)
 		is("stopped half-way", "/scrobble/stop "+film+"50}")
 		// Closing the player: its position falls back to 0 before it is gone.
 		see("/film.mkv", 100, true)
-		a.traktEnded(mpv.PlayRequest{Path: "/film.mkv"}, 0, 0)
+		a.endPlayback(mpv.PlayRequest{Path: "/film.mkv"}, 0, 0)
 		see("/film.mkv", 0, true)
 		see("/film.mkv", 2, true)
 		see("", 0, false)

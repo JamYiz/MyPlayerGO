@@ -25,6 +25,7 @@ import { SearchExcludeList } from '../components/SearchExcludeList';
 import { Select } from '../components/ui/Select';
 import { AccountSettings } from '../components/AccountSettings';
 import { TraktSettings } from '../components/TraktSettings';
+import { WebhookSettings } from '../components/WebhookSettings';
 import { BangumiSettings } from '../components/BangumiSettings';
 import { findSettings, jumpToSetting, settingsQuery, SettingsFindResults, useCjkVersion, useHarvest, type FindEntry, type FindSection } from '../components/SettingsFind';
 import { HOME_STYLES } from './HomeView';
@@ -2699,6 +2700,7 @@ export const SettingsView: React.FC = () => {
             <AccountSettings />
             <TraktSettings />
             <BangumiSettings />
+            <WebhookSettings />
             <SettingGroup title={tr('settings.account.groupMigration')}>
               <SettingRow
                 icon="copy"

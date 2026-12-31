@@ -58,6 +58,7 @@
 - **Custom shortcuts**: Every player action can get its own key, wheel direction, or middle or side mouse button. Holding a seek key plays fast forwards or backwards.
 - **Resume & Watched Marks**: Every title resumes where you left off. Finished films and episodes carry a watched mark on posters and lists, can be marked by hand, and stay in step with Jellyfin, Emby, Plex, and fnOS Video.
 - **Trakt & Bangumi Sync**: Sign in and finished films and episodes are recorded on Trakt, anime on Bangumi; what you watched elsewhere is marked as watched. Titles on media servers can be left out.
+- **[Watched webhook](docs/webhook.md)** — On desktop, send a viewing record when playback ends at 80% or later. Opt in by folder or server.
 - **Calendar**: This week's anime by day, with times, episodes, and Bangumi scores. Choose the regions to show. Open a show to play it; with several sources you can switch, and watched episodes count for all of them. Without a source, it leads to Bangumi or TMDB.
 - **Intro & Credits Skip**: Reads media server markers and chapter names to detect intros, recaps, credits, and previews, with one-click skip, auto-skip, and auto-play next episode.
 - **Offline Downloads**: Download files, matching external subtitles, whole seasons, or entire folders (including Blu-ray discs) from SMB, WebDAV, NFS, SFTP, FTP, Jellyfin, Emby, and Plex, with resume, speed limits, and concurrency control. Downloaded titles play from disk while keeping original library progress, with optional pause-while-playing and delete-after-watching.

@@ -35,7 +35,7 @@ import (
 //
 // Which subject a file is comes from its match with Bangumi, or from its
 // TMDB ID through the table of package bangumi. What isn't certain is left
-// out. The sittings are Trakt's (trakt.go): an episode counts from 80 %.
+// out. Playback sessions are shared (playback.go).
 
 const bgmEvery = 6 * time.Hour
 
@@ -336,7 +336,7 @@ func (b *bgmService) ofServer(o vfs.OutsideItem) (bgmRef, bool) {
 /* ---------- Watched here ---------- */
 
 // bgmWatched marks what req played, once its end was reached. It is counted
-// as on its way before this returns (traktFlush waits for it).
+// as on its way before this returns (flushPlayback waits for it).
 func (a *AppAPI) bgmWatched(req mpv.PlayRequest) {
 	dir := a.bgmDir()
 	acc, ok := readBgm(dir)

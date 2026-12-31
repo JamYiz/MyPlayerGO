@@ -337,9 +337,6 @@ const (
 	Stop  = "stop"
 )
 
-// WatchedFrom is the share of a film (in percent) from which Stop counts.
-const WatchedFrom = 80.0
-
 // Scrobble tells that i plays, pauses or ended, at progress percent.
 func (c *Client) Scrobble(ctx context.Context, token, what string, i Item, progress float64) error {
 	type ref struct {

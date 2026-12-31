@@ -628,6 +628,13 @@ export interface BangumiState {
 }
 
 /** The Trakt sign-in, and how syncing with it goes. */
+export interface WebhookSettings {
+  enabled: boolean;
+  url: string;
+  sources: string[] | null;
+  hasToken?: boolean;
+}
+
 export interface TraktState {
   /** '' while nobody is signed in. */
   user: string;

@@ -203,8 +203,8 @@ func TestBangumi(t *testing.T) {
 		// last one the subject is finished.
 		see := func(p string, pos float64) {
 			req := func() mpv.PlayRequest { return mpv.PlayRequest{Path: p, ServerID: "local"} }
-			a.traktObserve(mpv.LiveSnapshot{Running: true, Path: p, TimePos: pos, Duration: 1000, Playing: true}, req)
-			a.traktObserve(mpv.LiveSnapshot{}, req)
+			a.observePlayback(mpv.LiveSnapshot{Running: true, Path: p, TimePos: pos, Duration: 1000, Playing: true}, req)
+			a.observePlayback(mpv.LiveSnapshot{}, req)
 		}
 		see(later, 500)
 		told("half of it")
