@@ -1,6 +1,7 @@
 package mpv
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -272,6 +273,19 @@ type vrState struct {
 	camFailed  bool
 	epoch      uint64
 	detected   bool
+
+	// The settings, kept here: the store may be busy saving, and a mouse
+	// move must not wait for it.
+	fov     float64 // 0: VrDefaultFovDeg
+	turnAll bool    // 180° films turn all the way round
+
+	// The size of a film says something only once it is this film's: while
+	// the next one loads, what arrives is still the last one's. loading:
+	// loadfile hasn't answered; entry: the playlist entry it answered with
+	// (0 for mpv's first file); started: the entry of the last start-file.
+	loading        bool
+	entry, started int64
+	w, h           int // since the last start-file, 0 none yet
 }
 
 // VrEnabled reports whether VR projection is currently active.
@@ -296,19 +310,30 @@ func (c *Controller) VrCamera() VrCamera {
 }
 
 func (c *Controller) vrDefaultFovLocked() float64 {
-	if c.store != nil {
-		if f := c.store.Snapshot().Settings.VrDefaultFov; f >= VrMinFovDeg && f <= VrMaxFovDeg {
-			return f
-		}
+	if f := c.vr.fov; f >= VrMinFovDeg && f <= VrMaxFovDeg {
+		return f
 	}
 	return VrDefaultFovDeg
 }
 
-func (c *Controller) vrLimit180Locked() bool {
-	if c.store != nil {
-		return !c.store.Snapshot().Settings.VrLimit180Off
-	}
-	return true
+func (c *Controller) vrLimit180Locked() bool { return !c.vr.turnAll }
+
+func (c *Controller) setVrPrefsLocked(fov float64, limit180 bool) {
+	c.vr.fov, c.vr.turnAll = fov, !limit180
+}
+
+// SetVrPrefs follows the settings.
+func (c *Controller) SetVrPrefs(fov float64, limit180 bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.setVrPrefsLocked(fov, limit180)
+}
+
+// VrFile is the file the VR state belongs to: the one being loaded, too.
+func (c *Controller) VrFile() PlayRequest {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.source
 }
 
 func (c *Controller) vrStopLocked() {
@@ -379,6 +404,9 @@ func (c *Controller) setVrMode(mode VrMode, detectedAt *uint64) error {
 	wasOn := c.vr.mode.Enabled
 	prevGeom, prevStereo := c.vr.mode.Geometry, c.vr.mode.Stereo
 	norm := mode.Normalized(defaultFov)
+	// Once VR, a film stays one for its button and keys, also while it
+	// shows flat.
+	norm.Detected = norm.Detected || norm.Enabled || c.vr.mode.Detected
 	// Keep the user's current viewing angles when adjusting FOV/roll/eye/sampling;
 	// recenter when entering VR or changing the underlying projection layout.
 	if !wasOn || !norm.Enabled || norm.Geometry != prevGeom || norm.Stereo != prevStereo {
@@ -422,6 +450,7 @@ func (c *Controller) setVrMode(mode VrMode, detectedAt *uint64) error {
 			// A partial activation must not leave a stretched 2D picture.
 			c.mu.Lock()
 			c.vr.mode = DefaultVrMode(defaultFov)
+			c.vr.mode.Detected = norm.Detected
 			c.recenterVrLocked(defaultFov)
 			c.dirty = true
 			c.mu.Unlock()
@@ -534,29 +563,80 @@ func (c *Controller) ResetVrCamera() error {
 	return err
 }
 
-// The event handler captures the epoch before spawning this goroutine.
-// source is installed before loadfile; currentReq may still be the last file.
-func (c *Controller) maybeDetectVr(w, h int, epoch uint64) error {
+// vrFileStartedLocked: from here on, sizes are those of the playlist entry id.
+func (c *Controller) vrFileStartedLocked(id int64) {
+	c.vr.started, c.vr.w, c.vr.h = id, 0, 0
+}
+
+// vrFileLoaded takes loadfile's answer. The file may have started already.
+func (c *Controller) vrFileLoaded(answer json.RawMessage) {
+	var a struct {
+		ID int64 `json:"playlist_entry_id"`
+	}
+	_ = json.Unmarshal(answer, &a)
 	c.mu.Lock()
-	req, cb := c.source, c.OnVrDetect
-	if epoch != c.vr.epoch || c.vr.detected || cb == nil || w <= 0 || h <= 0 ||
+	c.vr.loading, c.vr.entry = false, a.ID
+	epoch := c.vr.epoch
+	c.mu.Unlock()
+	go c.detectVr(epoch)
+}
+
+// vrSizedLocked notes the playing file's size and looks at it, once.
+func (c *Controller) vrSizedLocked(w, h int) {
+	if w <= 0 || h <= 0 || c.vr.w > 0 {
+		return
+	}
+	c.vr.w, c.vr.h = w, h
+	go c.detectVr(c.vr.epoch)
+}
+
+// detectVr asks OnVrDetect about the file, once its size is known. epoch is
+// the caller's: a file, a choice or a reset since then has settled it.
+func (c *Controller) detectVr(epoch uint64) error {
+	c.mu.Lock()
+	req, cb, w, h := c.source, c.OnVrDetect, c.vr.w, c.vr.h
+	if epoch != c.vr.epoch || c.vr.detected || cb == nil || w <= 0 || c.vr.loading || c.vr.started < c.vr.entry ||
 		req.Path == "" || req.BlurayMenu || c.snap.DiscMenuActive || vfs.IsAudioFile(req.Path) || vfs.IsImageFile(req.Path) {
 		c.mu.Unlock()
 		return nil
 	}
 	c.vr.detected = true
 	c.mu.Unlock()
-	if mode := cb(req, w, h); mode != nil {
+	mode, on := cb(req, w, h)
+	if mode != nil && on {
 		return c.setVrMode(*mode, &epoch)
+	}
+	if !on {
+		c.mu.Lock()
+		if epoch == c.vr.epoch {
+			c.vr.detected = false
+		}
+		c.mu.Unlock()
 	}
 	return nil
 }
 
-// ClearVrDetection allows OnVrDetect to run again for the current file.
-func (c *Controller) ClearVrDetection() error {
+// DetectVr looks at the open film unless that was done, or the user chose.
+func (c *Controller) DetectVr() error {
 	c.mu.Lock()
-	c.vr.detected = false
-	w, h, epoch := c.snap.VideoWidth, c.snap.VideoHeight, c.vr.epoch
+	epoch := c.vr.epoch
 	c.mu.Unlock()
-	return c.maybeDetectVr(w, h, epoch)
+	return c.detectVr(epoch)
+}
+
+// ForgetVr makes the open film a plain one nothing is known of.
+func (c *Controller) ForgetVr() error {
+	c.mu.Lock()
+	known := c.vr.mode.Enabled || c.vr.mode.Detected || c.vr.detected
+	mode := DefaultVrMode(c.vrDefaultFovLocked())
+	c.mu.Unlock()
+	if !known {
+		return nil
+	}
+	err := c.setVrMode(mode, nil)
+	c.mu.Lock()
+	c.vr.detected, c.vr.mode.Detected = false, false
+	c.dirty = true
+	c.mu.Unlock()
+	return err
 }

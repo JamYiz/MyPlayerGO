@@ -469,8 +469,9 @@ type Controller struct {
 	// OnFileEnded runs when a file stops playing while mpv keeps running
 	// (another file replaced it, or it reached its end).
 	OnFileEnded func(lastTime, duration float64, req PlayRequest, reason string)
-	// OnVrDetect resolves the initial VR mode once a file's dimensions arrive.
-	OnVrDetect func(req PlayRequest, w, h int) *VrMode
+	// OnVrDetect resolves the initial VR mode once a file's dimensions arrive;
+	// on is false while VR 全景播放 is off (it is asked again once it is on).
+	OnVrDetect func(req PlayRequest, w, h int) (mode *VrMode, on bool)
 	// OnEOF runs when playback reaches the end of a file (mpv then holds the
 	// last frame, paused); it is not called while the file loops.
 	OnEOF func()
@@ -575,7 +576,7 @@ func (c *Controller) CurrentRequest() PlayRequest {
 // SetRequestForTest makes req the playing file, with no mpv behind it.
 func (c *Controller) SetRequestForTest(req PlayRequest) {
 	c.mu.Lock()
-	c.currentReq = req
+	c.currentReq, c.source = req, req
 	c.mu.Unlock()
 }
 
@@ -1014,7 +1015,9 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 	c.sound, c.soundOff = soundWatch{}, false
 	c.spdif = spdifWatch{}
 	c.aspectMode = "fit"
+	c.setVrPrefsLocked(st.Settings.VrDefaultFov, !st.Settings.VrLimit180Off)
 	c.resetVrForNewFileLocked()
+	c.vr.loading, c.vr.entry, c.vr.started = false, 0, 0
 	c.islandBlur = false
 	c.subStyle = st.DefaultSubtitleStyle
 	c.subFont = st.Settings.FallbackFont
@@ -1303,6 +1306,7 @@ func (c *Controller) loadInto(req PlayRequest) error {
 	c.snap.DoviEL = ""
 	c.hdr10Plus, c.vpKey = false, ""
 	wasVr, aspect := c.resetVrForNewFileLocked(), c.aspectMode
+	c.vr.loading = true
 	c.resetDiscMenu()
 	c.mu.Unlock()
 	finishVrLoad(wasVr, aspect)
@@ -1323,9 +1327,11 @@ func (c *Controller) loadInto(req PlayRequest) error {
 	c.mu.Lock()
 	restarts := c.restarts
 	c.mu.Unlock()
-	if _, err := cc.call(3*time.Second, "loadfile", target, "replace", -1, strings.Join(opts, ",")); err != nil {
+	loaded, err := cc.call(3*time.Second, "loadfile", target, "replace", -1, strings.Join(opts, ","))
+	if err != nil {
 		return err
 	}
+	c.vrFileLoaded(loaded)
 	// Only now: a file held at its end by --keep-open (a song above all) is
 	// paused again at once when it is told to go on before the next one loads.
 	_, _ = cc.call(time.Second, "set_property", "pause", false)
@@ -1555,6 +1561,7 @@ func (c *Controller) onEvent(m ipcLine) {
 		c.snap.Error = ""
 		c.snap.EOF = false
 		c.dirty = true
+		c.vrFileStartedLocked(m.EntryID)
 		c.mu.Unlock()
 	case "playback-restart":
 		// The first frame is ready (file-loaded comes before it, and on a
@@ -1566,6 +1573,7 @@ func (c *Controller) onEvent(m ipcLine) {
 		menu := c.currentReq.BlurayMenu
 		kf := c.kfPending
 		c.kfPending = false
+		c.vrSizedLocked(c.snap.VideoWidth, c.snap.VideoHeight)
 		c.mu.Unlock()
 		if kf {
 			go c.noteKeyframeLanding()
@@ -1791,7 +1799,7 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 			go c.applyScaling()
 			go c.syncAnalysisParams()
 			go c.syncPluginShaders()
-			go c.maybeDetectVr(vp.W, vp.H, c.vr.epoch)
+			c.vrSizedLocked(vp.W, vp.H)
 			c.setHdrFormat(s)
 		}
 	case "hwdec-current":

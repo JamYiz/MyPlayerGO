@@ -194,7 +194,8 @@ func TestVrModeNormalizedRoll(t *testing.T) {
 func TestVrStaleDetection(t *testing.T) {
 	for _, manual := range []bool{false, true} {
 		c := &Controller{source: PlayRequest{Path: "video.mp4"}}
-		c.OnVrDetect = func(req PlayRequest, w, h int) *VrMode {
+		c.vr.w, c.vr.h = 1920, 960
+		c.OnVrDetect = func(req PlayRequest, w, h int) (*VrMode, bool) {
 			if req.Path != "video.mp4" {
 				t.Fatalf("detected %q", req.Path)
 			}
@@ -207,15 +208,15 @@ func TestVrStaleDetection(t *testing.T) {
 				c.resetVrForNewFileLocked()
 				c.mu.Unlock()
 			}
-			return &VrMode{Enabled: true, Geometry: "360"}
+			return &VrMode{Enabled: true, Geometry: "360"}, true
 		}
-		if err := c.maybeDetectVr(1920, 960, 0); err != nil {
+		if err := c.detectVr(0); err != nil {
 			t.Fatal(err)
 		}
 		if c.VrEnabled() || c.vr.epoch != 1 {
 			t.Fatalf("stale detection applied (manual=%v)", manual)
 		}
-		if err := c.maybeDetectVr(1920, 960, 0); err != nil || c.vr.epoch != 1 {
+		if err := c.detectVr(0); err != nil || c.vr.epoch != 1 {
 			t.Fatalf("stale event: %v", err)
 		}
 	}

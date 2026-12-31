@@ -1399,6 +1399,7 @@ func (a *AppAPI) MpvSeekKeyframe(dir int) error {
 func (a *AppAPI) emitPlayerPrefs() {
 	go a.mpv.KeepDolby(a.store.Snapshot().Settings.KeepDolbyVision)
 	p := a.PlayerPrefs()
+	a.mpv.SetVrPrefs(p.VrDefaultFov, p.VrLimit180)
 	for _, w := range a.playerWindows() {
 		_ = PlayerPrefsEvent.Emit(w, p)
 	}

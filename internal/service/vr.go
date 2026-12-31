@@ -57,13 +57,17 @@ func vrMemoryKey(req mpv.PlayRequest) string {
 
 // detectVrForFile resolves the initial VR mode for a newly opened video:
 // user-saved memory wins first (including an explicit "flat" override),
-// followed by filename/aspect auto-detection when enabled.
-func (a *AppAPI) detectVrForFile(req mpv.PlayRequest, w, h int) *mpv.VrMode {
+// followed by filename/aspect auto-detection when enabled. on: the extension is.
+func (a *AppAPI) detectVrForFile(req mpv.PlayRequest, w, h int) (mode *mpv.VrMode, on bool) {
 	st := a.store.Snapshot()
 	if !vrExtEnabled(st) {
-		return nil
+		return nil, false
 	}
 	defaultFov := st.Settings.VrDefaultFov
+	var found mpv.VrMode
+	if !st.Settings.VrAutoDetectOff {
+		found = mpv.DetectVrFormat(w, h, req.Title, req.DisplayPath, req.Path, st.Settings.VrKeywords, st.Settings.VrAuto2to1, defaultFov)
+	}
 	if key := vrMemoryKey(req); key != "" {
 		if saved, ok := st.VrMemory[key]; ok {
 			m := mpv.DefaultVrMode(defaultFov)
@@ -74,27 +78,29 @@ func (a *AppAPI) detectVrForFile(req mpv.PlayRequest, w, h int) *mpv.VrMode {
 			if saved.FisheyeFov > 0 {
 				m.FisheyeFov = saved.FisheyeFov
 			}
-			m.Detected = saved.Enabled
+			// A VR film the user watches flat keeps its button and keys.
+			m.Detected = saved.Enabled || found.Enabled
 			m.Source = "memory"
 			norm := m.Normalized(defaultFov)
-			return &norm
+			return &norm, true
 		}
 	}
-	if st.Settings.VrAutoDetectOff {
-		return nil
+	if !found.Enabled {
+		return nil, true
 	}
-	m := mpv.DetectVrFormat(w, h, req.Title, req.DisplayPath, req.Path, st.Settings.VrKeywords, st.Settings.VrAuto2to1, defaultFov)
-	if !m.Enabled {
-		return nil
-	}
-	return &m
+	return &found, true
 }
 
-// vrExtensionChanged turns VR off if the user disabled the built-in VR
-// extension while playing, and notifies player windows via PlayerPrefs.
+// vrExtensionChanged follows the extension's switch in an open player: off,
+// the film shows flat again; on, it is looked at as one just opened.
 func (a *AppAPI) vrExtensionChanged() {
-	if a.mpv != nil && !vrExtEnabled(a.store.Snapshot()) && a.mpv.VrEnabled() {
-		_ = a.mpv.SetVrMode(mpv.DefaultVrMode(mpv.VrDefaultFovDeg))
+	if a.mpv == nil {
+		return
+	}
+	if vrExtEnabled(a.store.Snapshot()) {
+		_ = a.mpv.DetectVr()
+	} else {
+		_ = a.mpv.ForgetVr()
 	}
 	a.emitPlayerPrefs()
 }
@@ -112,7 +118,7 @@ func (a *AppAPI) MpvSetVrMode(mode mpv.VrMode, remember bool) error {
 		return err
 	}
 	if remember {
-		if key := vrMemoryKey(a.mpv.CurrentRequest()); key != "" {
+		if key := vrMemoryKey(a.mpv.VrFile()); key != "" {
 			cur := a.mpv.VrState()
 			saved := store.VrSavedMode{
 				Enabled:    cur.Enabled,
@@ -148,7 +154,7 @@ func (a *AppAPI) MpvResetVrCamera() error {
 // MpvRedetectVr clears the current file's remembered VR mode and re-runs
 // automatic format detection.
 func (a *AppAPI) MpvRedetectVr() error {
-	if key := vrMemoryKey(a.mpv.CurrentRequest()); key != "" {
+	if key := vrMemoryKey(a.mpv.VrFile()); key != "" {
 		if err := a.store.Update(func(st *store.State) {
 			st.SetVrMemory(key, nil)
 		}); err != nil {
@@ -156,10 +162,10 @@ func (a *AppAPI) MpvRedetectVr() error {
 		}
 	}
 	// Reset to 2D first so a non-VR file returns to flat when redetected.
-	if err := a.mpv.SetVrMode(mpv.DefaultVrMode(a.store.Snapshot().Settings.VrDefaultFov)); err != nil {
+	if err := a.mpv.ForgetVr(); err != nil {
 		return err
 	}
-	return a.mpv.ClearVrDetection()
+	return a.mpv.DetectVr()
 }
 
 // PlayerSetVrInvertMouse toggles mouse drag/free-look inversion from the player.
