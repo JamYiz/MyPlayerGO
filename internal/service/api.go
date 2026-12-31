@@ -107,6 +107,7 @@ func NewAppAPI(st *store.Manager, fi *fonts.Indexer, gw *vfs.Gateway, mc *mpv.Co
 		go dropServerSubs()
 		api.dropExtLeftovers()
 		api.startTrakt()
+		api.startWebhook()
 	}
 	mpv.OpenAs = gw.LightAddress
 	mc.OnState = api.onMpvState

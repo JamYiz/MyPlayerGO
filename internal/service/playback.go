@@ -11,6 +11,9 @@ import (
 // Playback completion is independent of sign-in and of provider ID matching.
 const watchedFrom = 80.0
 
+// playbackNow is replaced in tests to simulate elapsed playback time deterministically.
+var playbackNow = time.Now
+
 type playbackTracker struct {
 	mu     sync.Mutex
 	cur    *playbackSession
@@ -19,17 +22,67 @@ type playbackTracker struct {
 }
 
 type playbackSession struct {
-	path     string
-	req      mpv.PlayRequest
-	pos, dur float64
-	paused   bool
-	done     chan struct{}
-	trakt    *traktSitting
-	account  string
+	path      string
+	req       mpv.PlayRequest
+	startPos  float64
+	pos, dur  float64
+	lastPos   float64
+	lastAt    time.Time
+	lastSpeed float64
+	watched   float64
+	paused    bool
+	done      chan struct{}
+	trakt     *traktSitting
+	account   string
 }
 
 func (s *playbackSession) progress() float64 {
 	return min(100, 100*s.pos/s.dur)
+}
+
+// advance accumulates actually played media seconds while ignoring scrubber jumps.
+func (s *playbackSession) advance(pos, dur, speed float64, skip bool, now time.Time) {
+	if pos < 0 {
+		pos = 0
+	}
+	if !s.paused && !skip && !s.lastAt.IsZero() {
+		dtMedia := pos - s.lastPos
+		dtWall := max(0.0, now.Sub(s.lastAt).Seconds())
+		rate := s.lastSpeed
+		if rate < 0.25 || rate > 4 {
+			rate = 1
+		}
+		maxStep := dtWall*rate*2.0 + 2.0
+		if dtMedia > 0 && dtMedia <= maxStep {
+			s.watched += dtMedia
+			if dur > 0 && s.watched > dur {
+				s.watched = dur
+			}
+		}
+	}
+	s.pos, s.dur = pos, dur
+	s.lastPos, s.lastAt = pos, now
+	if speed >= 0.25 && speed <= 4 {
+		s.lastSpeed = speed
+	}
+}
+
+// minWatchSeconds is the minimum actual media duration that must be played
+// in this session before firing a watched webhook, preventing false triggers
+// when a user opens a file and drags straight to the end while still allowing
+// resumed playback near the end to complete cleanly.
+func (s *playbackSession) minWatchSeconds() float64 {
+	if s.dur <= 0 {
+		return 0
+	}
+	remaining := max(0.0, s.dur-s.startPos)
+	floor := min(min(s.dur*0.10, 30.0), max(min(5.0, s.dur*0.5), remaining*0.70))
+	need := (s.dur*watchedFrom/100 - s.startPos) * 0.70
+	return max(floor, min(s.dur*0.60, need))
+}
+
+func (s *playbackSession) watchedEnough() bool {
+	return s.dur > 0 && s.progress() >= watchedFrom && s.watched >= s.minWatchSeconds()
 }
 
 func (a *AppAPI) observePlayback(s mpv.LiveSnapshot, request func() mpv.PlayRequest) {
@@ -45,17 +98,33 @@ func (a *AppAPI) observePlayback(s mpv.LiveSnapshot, request func() mpv.PlayRequ
 	if !s.Running || s.Path == "" || s.Loading || s.Duration <= 0 || s.Error != "" || s.Audio || s.Image || s.Live || s.DiscMenuActive {
 		return
 	}
+	now := playbackNow()
 	if p.cur == nil {
 		if p.over != "" && (p.closed || !s.Playing || s.TimePos < 1 || s.TimePos >= s.Duration*watchedFrom/100) {
 			return
 		}
 		p.over = ""
-		cur := &playbackSession{path: s.Path, req: request(), paused: true, done: make(chan struct{}), account: a.store.AccountDir()}
+		speed := s.Speed
+		if speed < 0.25 || speed > 4 {
+			speed = 1
+		}
+		startPos := max(0.0, s.TimePos)
+		cur := &playbackSession{
+			path:      s.Path,
+			req:       request(),
+			startPos:  startPos,
+			lastPos:   startPos,
+			lastAt:    now,
+			lastSpeed: speed,
+			paused:    true,
+			done:      make(chan struct{}),
+			account:   a.store.AccountDir(),
+		}
 		p.cur = cur
 		cur.trakt = a.matchTrakt(cur.req, s.Duration, cur.done)
 	}
 	cur := p.cur
-	cur.pos, cur.dur = s.TimePos, s.Duration
+	cur.advance(s.TimePos, s.Duration, s.Speed, s.Seeking || s.Buffering, now)
 	if cur.paused == s.Playing {
 		cur.paused = !s.Playing
 		what := trakt.Start
@@ -78,7 +147,7 @@ func (a *AppAPI) endPlayback(req mpv.PlayRequest, pos, dur float64) {
 		return
 	}
 	if dur > 0 && pos > 0 {
-		p.cur.pos, p.cur.dur = pos, dur
+		p.cur.advance(pos, dur, p.cur.lastSpeed, false, playbackNow())
 	}
 	a.finishPlaybackLocked()
 }
@@ -93,7 +162,9 @@ func (a *AppAPI) finishPlaybackLocked() {
 	a.queueTrakt(cur.trakt, trakt.Stop, progress)
 	if progress >= watchedFrom && !(cur.req.BlurayMenu && cur.dur < 20*60) && cur.account == a.store.AccountDir() {
 		a.bgmWatched(cur.req)
-		a.webhookWatched(cur.account, cur.req, progress)
+		if cur.watchedEnough() {
+			a.webhookWatched(cur.account, cur.req, progress)
+		}
 	}
 }
 

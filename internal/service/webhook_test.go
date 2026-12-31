@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -18,8 +19,34 @@ import (
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/vfs"
 )
 
+func withPlaybackClock(t *testing.T) func(time.Duration) {
+	t.Helper()
+	now := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)
+	prev := playbackNow
+	playbackNow = func() time.Time { return now }
+	t.Cleanup(func() { playbackNow = prev })
+	return func(d time.Duration) { now = now.Add(d) }
+}
+
+// playSpan simulates realistic continuous playback from start to end on dur.
+func playSpan(a *AppAPI, tick func(time.Duration), req mpv.PlayRequest, dur, start, end, speed float64) {
+	if speed <= 0 {
+		speed = 1
+	}
+	getReq := func() mpv.PlayRequest { return req }
+	a.observePlayback(mpv.LiveSnapshot{Running: true, Playing: true, Path: req.Path, Duration: dur, TimePos: start, Speed: speed}, getReq)
+	pos := start
+	for pos < end {
+		step := min(4.0*speed, end-pos)
+		tick(time.Duration(step / speed * float64(time.Second)))
+		pos += step
+		a.observePlayback(mpv.LiveSnapshot{Running: true, Playing: true, Path: req.Path, Duration: dur, TimePos: pos, Speed: speed}, getReq)
+	}
+}
+
 func TestWebhookPlayback(t *testing.T) {
 	useTrakt(t) // no account signed in
+	tick := withPlaybackClock(t)
 	received := make(chan string, 12)
 	var attempts atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -45,7 +72,7 @@ func TestWebhookPlayback(t *testing.T) {
 		}
 		put(scrape.Meta{Source: "tmdb", ID: 123, Title: "Example", Kind: "tv", Season: 2, Episode: 3, Year: 2025})
 		play := func(pos float64) {
-			a.observePlayback(mpv.LiveSnapshot{Running: true, Playing: true, Path: req.Path, Duration: 100, TimePos: pos}, func() mpv.PlayRequest { return req })
+			playSpan(a, tick, req, 100, 0, pos, 1)
 			a.endPlayback(req, pos, 100)
 			// A snapshot left in the event queue after EOF is not a replay.
 			if pos >= 80 {
@@ -88,6 +115,174 @@ func TestWebhookPlayback(t *testing.T) {
 			t.Fatal("adult title sent")
 		}
 	})
+}
+
+func TestWebhookIgnoresSeekToEnd(t *testing.T) {
+	useTrakt(t)
+	tick := withPlaybackClock(t)
+	received := make(chan watchedEvent, 8)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var e watchedEvent
+		if json.NewDecoder(r.Body).Decode(&e) == nil {
+			received <- e
+		}
+	}))
+	defer srv.Close()
+	path := filepath.Join(t.TempDir(), "movie.mkv")
+	pc := newTestPC(t, "WatchTime", 1)
+	pc.run(func(a *AppAPI) {
+		req := mpv.PlayRequest{ServerID: "local", Path: path, Title: "movie.mkv"}
+		getReq := func() mpv.PlayRequest { return req }
+		if err := a.meta().store.Put("local|"+path, scrape.Meta{Source: "tmdb", ID: 99, Title: "Long Film", Kind: "movie", Year: 2025}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.SaveWebhook(WebhookSettings{Enabled: true, URL: srv.URL, Sources: []string{"local"}}, "", false); err != nil {
+			t.Fatal(err)
+		}
+		finish := func(pos, dur float64) {
+			a.endPlayback(req, pos, dur)
+			a.endPlayback(req, 0, 0)
+			a.observePlayback(mpv.LiveSnapshot{}, nil)
+			a.flushPlayback(2 * time.Second)
+		}
+
+		// 1) Watch 6s from start, scrub straight to 95%, watch 4s: must NOT fire.
+		playSpan(a, tick, req, 2000, 0, 6, 1)
+		tick(200 * time.Millisecond)
+		a.observePlayback(mpv.LiveSnapshot{Running: true, Playing: true, Path: req.Path, Duration: 2000, TimePos: 1900, Seeking: true}, getReq)
+		tick(4 * time.Second)
+		a.observePlayback(mpv.LiveSnapshot{Running: true, Playing: true, Path: req.Path, Duration: 2000, TimePos: 1904}, getReq)
+		finish(1904, 2000)
+		if len(received) != 0 {
+			t.Fatalf("scrub to end triggered watched: %d", len(received))
+		}
+
+		// 2) Resume at 75% (1500s), immediately scrub to 95%: must NOT fire.
+		playSpan(a, tick, req, 2000, 1500, 1502, 1)
+		tick(200 * time.Millisecond)
+		a.observePlayback(mpv.LiveSnapshot{Running: true, Playing: true, Path: req.Path, Duration: 2000, TimePos: 1900}, getReq)
+		finish(1900, 2000)
+		if len(received) != 0 {
+			t.Fatalf("resumed scrub to end triggered watched: %d", len(received))
+		}
+
+		// 3) Resume at 75% (1500s) and genuinely watch to 86% (1720s): MUST fire.
+		playSpan(a, tick, req, 2000, 1500, 1720, 1)
+		finish(1720, 2000)
+		if len(received) != 1 {
+			t.Fatalf("resumed continuous playback did not fire: got %d", len(received))
+		}
+		<-received
+
+		// 4) Watch at 2x speed from 0 to 82.5% on a 200s clip: MUST fire.
+		playSpan(a, tick, req, 200, 0, 165, 2.0)
+		finish(165, 200)
+		if len(received) != 1 {
+			t.Fatalf("2x playback did not fire: got %d", len(received))
+		}
+		<-received
+	})
+}
+
+func TestWebhookPersistentQueueSurvivesRestart(t *testing.T) {
+	useTrakt(t)
+	tick := withPlaybackClock(t)
+	prevBackoffs := webhookBackoffs
+	webhookBackoffs = []time.Duration{50 * time.Millisecond, 10 * time.Minute}
+	t.Cleanup(func() { webhookBackoffs = prevBackoffs })
+
+	var online atomic.Bool
+	var deliveredIDs []string
+	var deliveredAuth []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var e watchedEvent
+		if err := json.NewDecoder(r.Body).Decode(&e); err != nil {
+			t.Error(err)
+			return
+		}
+		if !online.Load() {
+			w.WriteHeader(503)
+			return
+		}
+		deliveredIDs = append(deliveredIDs, e.ID)
+		deliveredAuth = append(deliveredAuth, r.Header.Get("Authorization"))
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	path := filepath.Join(t.TempDir(), "persist.mkv")
+	st1 := store.NewManagerAt(dir, dir)
+	a1 := &AppAPI{store: st1}
+	if err := a1.meta().store.Put("local|"+path, scrape.Meta{Source: "tmdb", ID: 7, Title: "Persist", Kind: "movie", Year: 2026}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a1.SaveWebhook(WebhookSettings{Enabled: true, URL: srv.URL, Sources: []string{"local"}}, "restart-secret", false); err != nil {
+		t.Fatal(err)
+	}
+	req := mpv.PlayRequest{ServerID: "local", Path: path, Title: "persist.mkv"}
+	playSpan(a1, tick, req, 100, 0, 90, 1)
+	a1.endPlayback(req, 90, 100)
+	a1.flushPlayback(2 * time.Second)
+	a1.cancelWebhookWait() // simulate app exit before endpoint recovers
+
+	qdir := webhookQueueDir(st1.AccountDir())
+	es, err := os.ReadDir(qdir)
+	if err != nil || len(es) != 1 {
+		t.Fatalf("expected 1 persisted queue item, got %v (%v)", len(es), err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(qdir, es[0].Name()))
+	if strings.Contains(string(raw), "restart-secret") {
+		t.Fatalf("queue file leaked bearer token: %s", raw)
+	}
+	var q queuedWebhook
+	if err := json.Unmarshal(raw, &q); err != nil || q.Event.ID == "" {
+		t.Fatalf("invalid queue file: %v", err)
+	}
+	// Make the queued item immediately eligible for replay after restart.
+	q.NextAttempt = time.Now().Add(-time.Second)
+	if err := writeJSONFile(filepath.Join(qdir, es[0].Name()), q); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate fresh process restart after the receiver comes back online.
+	online.Store(true)
+	st2 := store.NewManagerAt(dir, dir)
+	a2 := &AppAPI{store: st2}
+	a2.drainWebhook(st2.AccountDir(), false)
+	if len(deliveredIDs) != 1 || deliveredIDs[0] != q.Event.ID || deliveredAuth[0] != "Bearer restart-secret" {
+		t.Fatalf("replayed delivery mismatch: ids=%v auth=%v want=%s", deliveredIDs, deliveredAuth, q.Event.ID)
+	}
+	if hasQueuedWebhooks(st2.AccountDir()) {
+		t.Fatal("queue file not removed after successful replay")
+	}
+}
+
+func TestWebhookQueueDropsOnConfigChange(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	st := store.NewManagerAt(dir, dir)
+	a := &AppAPI{store: st}
+	s := WebhookSettings{Enabled: true, URL: srv.URL, Sources: []string{"local"}}
+	if _, err := a.SaveWebhook(s, "tok-1", false); err != nil {
+		t.Fatal(err)
+	}
+	cfg := readWebhook(st.AccountDir())
+	if err := a.enqueueWebhook(st.AccountDir(), cfg, watchedEvent{Event: "playback.watched", ID: "ev1", At: time.Now(), Kind: "movie", Title: "Old", Progress: 90}); err != nil {
+		t.Fatal(err)
+	}
+	// Changing token must drop queued events created under the previous config.
+	if _, err := a.SaveWebhook(s, "tok-2", false); err != nil {
+		t.Fatal(err)
+	}
+	a.flushPlayback(2 * time.Second)
+	if calls.Load() != 0 || hasQueuedWebhooks(st.AccountDir()) {
+		t.Fatalf("stale event sent or left behind: calls=%d queued=%v", calls.Load(), hasQueuedWebhooks(st.AccountDir()))
+	}
 }
 
 func TestWebhookSettings(t *testing.T) {
@@ -165,6 +360,7 @@ func TestWebhookSources(t *testing.T) {
 
 func TestWebhookSwitchAndDisable(t *testing.T) {
 	useTrakt(t)
+	tick := withPlaybackClock(t)
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -183,7 +379,7 @@ func TestWebhookSwitchAndDisable(t *testing.T) {
 			if err := a.meta().store.Put("local|"+req.Path, scrape.Meta{Source: "tmdb", Kind: "movie", Title: "Film"}); err != nil {
 				t.Fatal(err)
 			}
-			a.observePlayback(mpv.LiveSnapshot{Running: true, Playing: true, Path: req.Path, Duration: 100, TimePos: pos}, func() mpv.PlayRequest { return req })
+			playSpan(a, tick, req, 100, 0, pos, 1)
 			return req
 		}
 		first := play("a.mkv", 93)
@@ -196,8 +392,8 @@ func TestWebhookSwitchAndDisable(t *testing.T) {
 		}
 		a.observePlayback(mpv.LiveSnapshot{}, nil)
 		a.flushPlayback(3 * time.Second)
-		if calls.Load() != 1 || a.webhook.pending.Load() != 0 {
-			t.Fatal("retried after disabling")
+		if calls.Load() != 1 || a.webhook.pending.Load() != 0 || hasQueuedWebhooks(a.store.AccountDir()) {
+			t.Fatal("retried or kept queue after disabling")
 		}
 	})
 }
