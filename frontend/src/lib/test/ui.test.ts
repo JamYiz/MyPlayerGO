@@ -1,3 +1,4 @@
+import { isStrmPath } from '../strm';
 import { chapterMarks, followsDrag } from '../../components/player/scrubMath';
 import type { PluginInfo } from '../../types/app';
 import { accentInUse, LOOK_VARS, lookVars, pluginText, themeInUse } from '../pluginLook';
@@ -26,6 +27,12 @@ function eq<T>(name: string, got: T, want: T) {
 const navs = (p: Page[]) => p.map((x) => x.nav);
 
 export function run(): number {
+  eq('local STRM with a hash', isStrmPath('D:/video/#1.strm'), true);
+  eq('STRM case and query', isStrmPath('https://nas/film.STRM?token=x'), true);
+  eq('STRM gateway path', isStrmPath('http://localhost/stream/smb/s?path=share%2Ffilm.strm'), true);
+  eq('STRM nested WebDAV URL', isStrmPath('http://localhost/stream/webdav/s?target=https%3A%2F%2Fnas%2Ffilm.strm%3Fa%3Db'), true);
+  eq('ordinary video in a STRM folder', isStrmPath('smb://nas/test.strm/film.mkv'), false);
+  eq('ordinary video with a query', isStrmPath('https://nas/film.mkv?name=film.strm'), false);
   // The home's cards
   const file = (path: string, more: Partial<MediaItem> = {}) => ({ id: path, path, serverId: 'nas', ...more }) as MediaItem;
   const units = shelfUnits([file('/a/2.mp4', { showPath: '/a' }), file('/f/film.mkv'), file('/f/film-trailer.mp4', { extra: true }), file('/a/1.mp4', { showPath: '/a' })]);

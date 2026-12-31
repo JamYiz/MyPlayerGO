@@ -29,6 +29,7 @@ import (
 )
 
 type TrackInfo struct {
+	DemuxBitrate float64 `json:"-"` // bits/s reported by the demuxer, when available
 	ID           int     `json:"id"`
 	Type         string  `json:"type"`
 	Title        string  `json:"title"`
@@ -1509,6 +1510,7 @@ func rawTrackID(raw json.RawMessage) int {
 }
 
 type mpvTrack struct {
+	DemuxBitrate  float64 `json:"demux-bitrate"`
 	ID            int     `json:"id"`
 	SrcID         int     `json:"src-id"`
 	Type          string  `json:"type"`
@@ -1688,7 +1690,7 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 					CodecDesc: t.CodecDesc, Profile: t.CodecProfile, Selected: t.Selected,
 					External: t.External, Default: t.Default, Forced: t.Forced, Image: t.Image,
 					Channels: t.DemuxChannels, ChannelCount: t.ChannelCount, SampleRate: t.SampleRate,
-					Width: t.W, Height: t.H, FPS: t.FPS, DoviProfile: t.DoviProfile, ExternalFile: t.ExternalFile,
+					Width: t.W, Height: t.H, FPS: t.FPS, DoviProfile: t.DoviProfile, ExternalFile: t.ExternalFile, DemuxBitrate: t.DemuxBitrate,
 					SrcID: t.SrcID, Made: madeOf(t.ExternalFile),
 				})
 				if t.Type == "video" && t.DoviProfile > 0 && (t.Selected || s.DoviProfile == 0) {
