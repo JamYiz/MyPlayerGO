@@ -180,6 +180,7 @@ type bgmPending struct {
 type bgmChange struct {
 	Refs       []bgmRef     `json:"refs,omitempty"` // of one subject
 	Pending    []bgmPending `json:"pending,omitempty"`
+	NextSeq    int          `json:"nextSeq,omitempty"`
 	On         bool         `json:"on"`
 	FromServer bool         `json:"fromServer,omitempty"`
 	Source     string       `json:"source,omitempty"`
@@ -199,24 +200,43 @@ type bgmService struct {
 }
 
 var (
-	bgmOnce     sync.Once
-	bgmSvc      *bgmService
-	bgmQueueSeq atomic.Uint64
+	bgmOnce             sync.Once
+	bgmSvc              *bgmService
+	bgmQueueSeq         atomic.Uint64
+	bgmPendingChunkSize = 25
+	bgmResolveBudget    = 90 * time.Second
+	bgmQueueWriteHook   func(path string) error
 )
 
 func bgmQueueFile(dir string) string {
-	return filepath.Join(dir, "queue", fmt.Sprintf("%020d-%06d.json", time.Now().UnixNano(), bgmQueueSeq.Add(1)))
+	return filepath.Join(dir, "queue", fmt.Sprintf("%019d-%06d.json", time.Now().UnixNano(), bgmQueueSeq.Add(1)))
 }
 
-func removeQueueFile(p string) {
+func writeQueueFile(p string, v any) error {
+	if bgmQueueWriteHook != nil {
+		if err := bgmQueueWriteHook(p); err != nil {
+			return err
+		}
+	}
+	return writeJSONFile(p, v)
+}
+
+func removeQueueFile(p string) error {
 	err := os.Remove(p)
 	for i := 0; err != nil && !os.IsNotExist(err) && i < 20; i++ {
 		time.Sleep(10 * time.Millisecond)
 		err = os.Remove(p)
 	}
+	if os.IsNotExist(err) {
+		return nil
+	}
+	return err
 }
 
-var errBgmLost = errors.New("bangumi: the token no longer holds")
+var (
+	errBgmLost    = errors.New("bangumi: the token no longer holds")
+	errBgmAborted = errors.New("bangumi: sync aborted by account or setting change")
+)
 
 func (a *AppAPI) bgm() *bgmService {
 	bgmOnce.Do(func() {
@@ -396,36 +416,63 @@ func (a *AppAPI) BangumiServers(on bool) {
 
 /* ---------- Which episode it is ---------- */
 
-func parsePositiveInt(s string) int {
+type bgmIDState int
+
+const (
+	bgmIDAbsent bgmIDState = iota
+	bgmIDValid
+	bgmIDInvalid
+)
+
+func parsePositiveIntStrict(s string) (int, bgmIDState) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return 0
+		return 0, bgmIDAbsent
 	}
 	for i := 0; i < len(s); i++ {
 		if s[i] < '0' || s[i] > '9' {
-			return 0
+			return 0, bgmIDInvalid
 		}
 	}
 	n, err := strconv.Atoi(s)
 	if err != nil || n <= 0 {
-		return 0
+		return 0, bgmIDInvalid
 	}
-	return n
+	return n, bgmIDValid
+}
+
+func parseOutsideID(m map[string]string, key string) (int, bgmIDState) {
+	if len(m) == 0 {
+		return 0, bgmIDAbsent
+	}
+	var found int
+	state := bgmIDAbsent
+	for k, v := range m {
+		if !strings.EqualFold(k, key) {
+			continue
+		}
+		n, st := parsePositiveIntStrict(v)
+		switch st {
+		case bgmIDAbsent:
+			continue
+		case bgmIDInvalid:
+			return 0, bgmIDInvalid
+		case bgmIDValid:
+			if state == bgmIDValid && found != n {
+				return 0, bgmIDInvalid
+			}
+			found, state = n, bgmIDValid
+		}
+	}
+	return found, state
 }
 
 func outsideID(m map[string]string, key string) int {
-	if len(m) == 0 {
+	n, st := parseOutsideID(m, key)
+	if st != bgmIDValid {
 		return 0
 	}
-	if v, ok := m[key]; ok {
-		return parsePositiveInt(v)
-	}
-	for k, v := range m {
-		if strings.EqualFold(k, key) {
-			return parsePositiveInt(v)
-		}
-	}
-	return 0
+	return n
 }
 
 func (b *bgmService) ofMeta(m scrape.Meta) (bgmRef, bool) {
@@ -484,6 +531,7 @@ const (
 	bgmMatchRef
 	bgmMatchPending
 	bgmMatchConflict
+	bgmMatchRetry
 )
 
 type bgmMatch struct {
@@ -497,21 +545,37 @@ type bgmMatch struct {
 func (b *bgmService) matchServer(o vfs.OutsideItem) bgmMatch {
 	switch o.Type {
 	case "Movie":
-		if s := outsideID(o.IDs, "bangumi"); s > 0 {
-			return bgmMatch{kind: bgmMatchRef, ref: bgmRef{Subject: s}, source: "movie_bgm"}
+		movieBgm, movieState := parseOutsideID(o.IDs, "bangumi")
+		if movieState == bgmIDInvalid {
+			return bgmMatch{kind: bgmMatchConflict, source: "movie_bgm", reason: "invalid_id"}
 		}
-		if r, ok := b.ofTMDB(false, outsideID(o.IDs, "tmdb"), 0, 0); ok {
-			return bgmMatch{kind: bgmMatchRef, ref: r, source: "movie_tmdb"}
+		if movieState == bgmIDValid {
+			return bgmMatch{kind: bgmMatchRef, ref: bgmRef{Subject: movieBgm}, source: "movie_bgm"}
+		}
+		if tmdbID, tmdbState := parseOutsideID(o.IDs, "tmdb"); tmdbState == bgmIDValid {
+			if r, ok := b.ofTMDB(false, tmdbID, 0, 0); ok {
+				return bgmMatch{kind: bgmMatchRef, ref: r, source: "movie_tmdb"}
+			}
 		}
 		return bgmMatch{kind: bgmMatchNone, source: "movie", reason: "unmatched"}
 	case "Episode":
 		if o.Season <= 0 || o.Episode <= 0 {
 			return bgmMatch{kind: bgmMatchNone, source: "episode", reason: "invalid_number"}
 		}
-		epBgmID := outsideID(o.IDs, "bangumi")
-		seasonBgmID := outsideID(o.SeasonIDs, "bangumi")
-		showBgmID := outsideID(o.Show, "bangumi")
-		showTMDB := outsideID(o.Show, "tmdb")
+		epBgmID, epState := parseOutsideID(o.IDs, "bangumi")
+		seasonBgmID, seasonState := parseOutsideID(o.SeasonIDs, "bangumi")
+		showBgmID, showState := parseOutsideID(o.Show, "bangumi")
+		showTMDB, _ := parseOutsideID(o.Show, "tmdb")
+
+		// Explicitly provided malformed IDs must be rejected as conflicts rather than
+		// silently falling back to ordinal matching.
+		if epState == bgmIDInvalid {
+			return bgmMatch{kind: bgmMatchConflict, source: "episode_id", reason: "invalid_episode_id"}
+		}
+		if seasonState == bgmIDInvalid {
+			return bgmMatch{kind: bgmMatchConflict, source: "season_id", reason: "invalid_season_id"}
+		}
+
 		tmdbSubject, tmdbEp := 0, 0
 		if showTMDB > 0 {
 			tmdbSubject, tmdbEp = b.tables.Get().Show(showTMDB, o.Season, o.Episode)
@@ -520,16 +584,17 @@ func (b *bgmService) matchServer(o vfs.OutsideItem) bgmMatch {
 			}
 		}
 
-		// When S02+ reuses the series' S01 subject ID on the season object, do not
-		// trust that season ID unless independent evidence confirms the target.
+		// For S02+, distinguish "show lookup failed" from "show lookup succeeded with no ID":
+		// if the show lookup failed, we cannot tell whether seasonBgmID reused S01's ID.
+		showUnknownOnLaterSeason := o.Season > 1 && o.ShowFetchFailed
 		seasonReusedShow := o.Season > 1 && seasonBgmID > 0 && showBgmID > 0 && seasonBgmID == showBgmID
 		reliableSeasonID := seasonBgmID
-		if seasonReusedShow {
+		if seasonReusedShow || showUnknownOnLaterSeason {
 			reliableSeasonID = 0
 		}
 
 		// 1. Emby Episode Bangumi ID. Never silently degrade to ep-number matching.
-		if epBgmID > 0 {
+		if epState == bgmIDValid {
 			if reliableSeasonID > 0 {
 				if tmdbSubject > 0 && tmdbSubject != reliableSeasonID {
 					return bgmMatch{
@@ -592,6 +657,12 @@ func (b *bgmService) matchServer(o vfs.OutsideItem) bgmMatch {
 			}
 		}
 
+		// On S02+, if the series lookup failed and no independent episode/TMDB evidence
+		// exists, stop instead of inferring from an unverified season subject.
+		if showUnknownOnLaterSeason && tmdbSubject == 0 {
+			return bgmMatch{kind: bgmMatchRetry, source: "season_id", reason: "show_fetch_failed"}
+		}
+
 		// 3. TMDB series ID + season + episode.
 		if tmdbSubject > 0 && tmdbEp > 0 {
 			return bgmMatch{
@@ -602,11 +673,16 @@ func (b *bgmService) matchServer(o vfs.OutsideItem) bgmMatch {
 		}
 
 		// 4. Series Bangumi ID alone: strictly S01 with valid positive episode.
-		if showBgmID > 0 && o.Season == 1 {
-			return bgmMatch{
-				kind:   bgmMatchRef,
-				ref:    bgmRef{Subject: showBgmID, Ep: o.Episode},
-				source: "series_s1",
+		if o.Season == 1 {
+			if showState == bgmIDInvalid {
+				return bgmMatch{kind: bgmMatchConflict, source: "series_s1", reason: "invalid_show_id"}
+			}
+			if showBgmID > 0 {
+				return bgmMatch{
+					kind:   bgmMatchRef,
+					ref:    bgmRef{Subject: showBgmID, Ep: o.Episode},
+					source: "series_s1",
+				}
 			}
 		}
 		if seasonReusedShow {
@@ -637,13 +713,18 @@ func logServerMatchSkip(o vfs.OutsideItem, m bgmMatch) {
 		return
 	}
 	result := "unmatched"
-	if m.kind == bgmMatchConflict {
+	switch m.kind {
+	case bgmMatchConflict:
 		result = "conflict"
+	case bgmMatchRetry:
+		result = "retry"
 	}
 	if o.Type == "Episode" {
 		log.Printf("bangumi: match source=%s S%02dE%02d ep_id=%d season_subject=%d show_subject=%d result=%s",
 			bgmSource(m.source), o.Season, o.Episode,
 			outsideID(o.IDs, "bangumi"), outsideID(o.SeasonIDs, "bangumi"), outsideID(o.Show, "bangumi"), result)
+	} else {
+		log.Printf("bangumi: match source=%s subject=%d result=%s", bgmSource(m.source), outsideID(o.IDs, "bangumi"), result)
 	}
 }
 
@@ -706,6 +787,22 @@ func (a *AppAPI) bgmWatched(req mpv.PlayRequest) {
 			o, err := vfs.MediaServerOutside(srv, req.ReportItemID)
 			if err != nil {
 				return
+			}
+			// If a later-season episode had a transient series lookup failure and has no
+			// independent episode Bangumi ID, retry the lookup once before giving up.
+			if o.ShowFetchFailed && o.Type == "Episode" && o.Season > 1 {
+				if _, epState := parseOutsideID(o.IDs, "bangumi"); epState == bgmIDAbsent {
+					time.Sleep(bangumi.Pace)
+					if a.bgmDir() != dir {
+						return
+					}
+					if nowAcc, ok := readBgm(dir); !ok || nowAcc.User != acc.User || nowAcc.NoServers {
+						return
+					}
+					if retryItem, rerr := vfs.MediaServerOutside(srv, req.ReportItemID); rerr == nil {
+						o = retryItem
+					}
+				}
 			}
 			items := []vfs.OutsideItem{o}
 			fillServerSeasons(srv, items)
@@ -809,13 +906,13 @@ func (a *AppAPI) bgmQueueAndSend(dir string, refs []bgmRef, refSources map[int]s
 	}
 	for _, s := range order {
 		p := bgmQueueFile(dir)
-		if err := writeJSONFile(p, bgmChange{Refs: bySubject[s], On: on, FromServer: fromServer, Source: bySource[s]}); err != nil {
+		if err := writeQueueFile(p, bgmChange{Refs: bySubject[s], On: on, FromServer: fromServer, Source: bySource[s]}); err != nil {
 			log.Printf("bangumi: queue write failed")
 		}
 	}
 	if len(uniqPending) > 0 {
 		p := bgmQueueFile(dir)
-		if err := writeJSONFile(p, bgmChange{Pending: uniqPending, On: on, FromServer: fromServer, Source: "episode_id"}); err != nil {
+		if err := writeQueueFile(p, bgmChange{Pending: uniqPending, On: on, FromServer: fromServer, Source: "episode_id"}); err != nil {
 			log.Printf("bangumi: queue write failed")
 		}
 	}
@@ -1006,170 +1103,300 @@ func (b *bgmService) resolvePending(ctx context.Context, p bgmPending, epsCache 
 	return bgmRef{Subject: info.Subject, Ep: epNum, EpisodeID: p.EpisodeID}, bgmResolveOK, nil
 }
 
-// bgmSendKept sends what waits in the queue. Callers hold b.round.
+type bgmWriteGuard func() (string, error)
+
+func (a *AppAPI) bgmGuard(dir string, acc bgmAccount, fromServer bool) bgmWriteGuard {
+	return func() (string, error) {
+		if a.bgmDir() != dir {
+			return "", errBgmAborted
+		}
+		nowAcc, ok := readBgm(dir)
+		if !ok {
+			return "", errBgmLost
+		}
+		if nowAcc.User != acc.User || nowAcc.Token != acc.Token {
+			return "", errBgmAborted
+		}
+		if fromServer && nowAcc.NoServers {
+			return "", errBgmAborted
+		}
+		return nowAcc.Token, nil
+	}
+}
+
+func sortedQueueFiles(qdir string) []os.DirEntry {
+	es, _ := os.ReadDir(qdir)
+	var out []os.DirEntry
+	for _, e := range es {
+		if !e.IsDir() && filepath.Ext(e.Name()) == ".json" {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// bgmSendKept sends what waits in the queue strictly in FIFO order. Callers hold b.round.
 func (a *AppAPI) bgmSendKept(dir string) error {
 	b := a.bgm()
-	for pass := 0; pass < 4; pass++ {
-		es, _ := os.ReadDir(filepath.Join(dir, "queue"))
-		expanded := false
-		for _, e := range es {
-			p := filepath.Join(dir, "queue", e.Name())
-			fi, err := e.Info()
-			if err != nil || filepath.Ext(p) != ".json" {
-				continue
+	qdir := filepath.Join(dir, "queue")
+	for {
+		es := sortedQueueFiles(qdir)
+		if len(es) == 0 {
+			return nil
+		}
+		e := es[0]
+		p := filepath.Join(qdir, e.Name())
+		fi, err := e.Info()
+		if err != nil {
+			return err
+		}
+		var c bgmChange
+		if !readJSONFile(p, &c) || (len(c.Refs) == 0 && len(c.Pending) == 0) || time.Since(fi.ModTime()) > traktKeep {
+			if rerr := removeQueueFile(p); rerr != nil {
+				return rerr
 			}
-			var c bgmChange
-			if !readJSONFile(p, &c) || (len(c.Refs) == 0 && len(c.Pending) == 0) || time.Since(fi.ModTime()) > traktKeep {
-				removeQueueFile(p)
-				continue
+			continue
+		}
+		if a.bgmDir() != dir {
+			return nil
+		}
+		acc, ok := readBgm(dir)
+		if !ok {
+			return errBgmLost
+		}
+		if c.FromServer && acc.NoServers {
+			log.Printf("bangumi: queue source=%s result=skipped_servers_disabled", bgmSource(c.Source))
+			if rerr := removeQueueFile(p); rerr != nil {
+				return rerr
 			}
-			acc, ok := readBgm(dir)
-			if !ok {
-				return errBgmLost
+			continue
+		}
+		allowWrite := a.bgmGuard(dir, acc, c.FromServer)
+
+		if len(c.Pending) > 0 {
+			chunkMax := bgmPendingChunkSize
+			if chunkMax <= 0 {
+				chunkMax = 25
 			}
-			if c.FromServer && acc.NoServers {
-				log.Printf("bangumi: queue source=%s result=skipped_servers_disabled", bgmSource(c.Source))
-				removeQueueFile(p)
-				continue
+			budget := bgmResolveBudget
+			if budget <= 0 {
+				budget = 90 * time.Second
 			}
-			if len(c.Pending) > 0 {
-				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-				epsCache := map[int][]bangumi.Episode{}
-				var resolved []bgmRef
-				var retryErr error
-				for i, pend := range c.Pending {
-					if i > 0 {
-						time.Sleep(bangumi.Pace)
-					}
-					ref, outcome, rerr := b.resolvePending(ctx, pend, epsCache)
-					if rerr != nil {
-						retryErr = rerr
+			deadline := time.Now().Add(budget)
+			epsCache := map[int][]bangumi.Episode{}
+			var resolved []bgmRef
+			var retryErr error
+			processed := 0
+			for i := 0; i < len(c.Pending) && i < chunkMax; i++ {
+				if _, gerr := allowWrite(); gerr != nil {
+					retryErr = gerr
+					break
+				}
+				if i > 0 {
+					rem := time.Until(deadline)
+					if rem <= 0 {
 						break
 					}
-					switch outcome {
-					case bgmResolveOK:
-						resolved = append(resolved, ref)
-					case bgmResolveConflict:
-						log.Printf("bangumi: resolve source=episode_id S%02dE%02d ep_id=%d season_subject=%d result=conflict",
-							pend.Season, pend.Episode, pend.EpisodeID, pend.SeasonBgmID)
-					default:
-						log.Printf("bangumi: resolve source=episode_id S%02dE%02d ep_id=%d season_subject=%d result=unmatched",
-							pend.Season, pend.Episode, pend.EpisodeID, pend.SeasonBgmID)
+					wait := min(bangumi.Pace, rem)
+					time.Sleep(wait)
+					if !time.Now().Before(deadline) {
+						break
 					}
 				}
+				ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+				ref, outcome, rerr := b.resolvePending(ctx, c.Pending[i], epsCache)
 				cancel()
+				if rerr != nil {
+					retryErr = rerr
+					break
+				}
+				processed = i + 1
+				switch outcome {
+				case bgmResolveOK:
+					resolved = append(resolved, ref)
+				case bgmResolveConflict:
+					log.Printf("bangumi: resolve source=episode_id S%02dE%02d ep_id=%d season_subject=%d result=conflict",
+						c.Pending[i].Season, c.Pending[i].Episode, c.Pending[i].EpisodeID, c.Pending[i].SeasonBgmID)
+				default:
+					log.Printf("bangumi: resolve source=episode_id S%02dE%02d ep_id=%d season_subject=%d result=unmatched",
+						c.Pending[i].Season, c.Pending[i].Episode, c.Pending[i].EpisodeID, c.Pending[i].SeasonBgmID)
+				}
+			}
+
+			if errors.Is(retryErr, errBgmLost) {
+				return errBgmLost
+			}
+			if errors.Is(retryErr, errBgmAborted) {
+				if nowAcc, ok := readBgm(dir); ok && a.bgmDir() == dir && nowAcc.User == acc.User && c.FromServer && nowAcc.NoServers {
+					_ = removeQueueFile(p)
+					continue
+				}
+				return nil
+			}
+			if processed == 0 {
 				if retryErr != nil {
 					log.Printf("bangumi: resolve source=episode_id result=retry status=%d", bangumi.Status(retryErr))
 					return retryErr
 				}
-				nowAcc, ok := readBgm(dir)
-				if !ok {
+				return nil
+			}
+			if _, gerr := allowWrite(); gerr != nil {
+				if errors.Is(gerr, errBgmLost) {
 					return errBgmLost
 				}
-				if nowAcc.User != acc.User {
-					return nil
-				}
-				if c.FromServer && nowAcc.NoServers {
-					removeQueueFile(p)
+				if nowAcc, ok := readBgm(dir); ok && a.bgmDir() == dir && nowAcc.User == acc.User && c.FromServer && nowAcc.NoServers {
+					_ = removeQueueFile(p)
 					continue
 				}
-				if len(resolved) > 0 {
-					was := b.seen(dir)
-					b.note(dir, func(s *bgmSeen) {
-						for _, r := range resolved {
-							if c.On {
-								delete(s.Not, r.key())
-								if k := r.idKey(); k != "" {
-									delete(s.Not, k)
-								}
-							} else if s.has(r) {
-								s.Not[r.key()] = true
-								if k := r.idKey(); k != "" {
-									s.Not[k] = true
-								}
-							}
-						}
-					})
-					bySubject := map[int][]bgmRef{}
-					var order []int
-					for _, r := range resolved {
-						if !c.On && (r.isFilm() || was.Subjects[r.Subject].All) || slices.Contains(bySubject[r.Subject], r) {
-							continue
-						}
-						if bySubject[r.Subject] == nil {
-							order = append(order, r.Subject)
-						}
-						bySubject[r.Subject] = append(bySubject[r.Subject], r)
-					}
-					for _, subj := range order {
-						np := bgmQueueFile(dir)
-						if err := writeJSONFile(np, bgmChange{Refs: bySubject[subj], On: c.On, FromServer: c.FromServer, Source: "episode_id"}); err != nil {
-							log.Printf("bangumi: queue write failed")
-						} else {
-							expanded = true
-						}
-					}
-				}
-				removeQueueFile(p)
-				continue
+				return nil
 			}
 
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-			res, err := b.send(ctx, acc, c)
-			cancel()
-			if bangumi.Status(err) == http.StatusUnauthorized {
-				b.lost(dir, acc.Token)
-				return errBgmLost
-			}
-			if bangumi.Again(err) {
-				log.Printf("bangumi: send source=%s subject=%d result=retry status=%d", bgmSource(c.Source), c.Refs[0].Subject, bangumi.Status(err))
-				return err
-			}
-			if err != nil {
-				log.Printf("bangumi: send source=%s subject=%d result=dropped status=%d", bgmSource(c.Source), c.Refs[0].Subject, bangumi.Status(err))
-			} else {
-				outcome := "unmatched"
-				switch {
-				case res.written > 0:
-					outcome = "written"
-				case res.already > 0:
-					outcome = "already"
-				case res.conflict > 0:
-					outcome = "conflict"
+			was := b.seen(dir)
+			bySubject := map[int][]bgmRef{}
+			var order []int
+			for _, r := range resolved {
+				if !c.On && (r.isFilm() || was.Subjects[r.Subject].All) || slices.Contains(bySubject[r.Subject], r) {
+					continue
 				}
-				log.Printf("bangumi: send source=%s subject=%d written=%d already=%d unmatched=%d conflict=%d result=%s",
-					bgmSource(c.Source), c.Refs[0].Subject, res.written, res.already, res.unmatched, res.conflict, outcome)
-				if res.written > 0 && c.On {
-					if nowAcc, ok := readBgm(dir); ok && nowAcc.User == acc.User {
-						subj := c.Refs[0].Subject
-						isFilm := c.Refs[0].isFilm()
-						b.setCollection(dir, func(m map[int]bgmCollected) map[int]bgmCollected {
-							x := m[subj]
-							if isFilm || res.finalKind == bangumi.Done {
-								x.Kind = bangumi.Done
-								m[subj] = x
-							} else if x.Kind != bangumi.Done {
-								x.Kind = bangumi.Doing
-								m[subj] = x
+				if bySubject[r.Subject] == nil {
+					order = append(order, r.Subject)
+				}
+				bySubject[r.Subject] = append(bySubject[r.Subject], r)
+			}
+
+			// Expand in-place with "<origBase>-<subSeq>.json" so children sort
+			// strictly before "<origBase>.json" and before any later queued events.
+			base := strings.TrimSuffix(e.Name(), ".json")
+			nextSeq := c.NextSeq
+			var writtenPaths []string
+			var persistErr error
+			for _, subj := range order {
+				np := filepath.Join(qdir, fmt.Sprintf("%s-%06d.json", base, nextSeq))
+				nextSeq++
+				if werr := writeQueueFile(np, bgmChange{Refs: bySubject[subj], On: c.On, FromServer: c.FromServer, Source: "episode_id"}); werr != nil {
+					persistErr = werr
+					break
+				}
+				writtenPaths = append(writtenPaths, np)
+			}
+			if persistErr != nil {
+				for _, wp := range writtenPaths {
+					_ = removeQueueFile(wp)
+				}
+				log.Printf("bangumi: queue expand write failed result=retry")
+				return persistErr
+			}
+			remaining := c.Pending[processed:]
+			if len(remaining) > 0 {
+				updated := c
+				updated.Pending = remaining
+				updated.NextSeq = nextSeq
+				if werr := writeQueueFile(p, updated); werr != nil {
+					for _, wp := range writtenPaths {
+						_ = removeQueueFile(wp)
+					}
+					log.Printf("bangumi: queue chunk update failed result=retry")
+					return werr
+				}
+			} else if rerr := removeQueueFile(p); rerr != nil {
+				for _, wp := range writtenPaths {
+					_ = removeQueueFile(wp)
+				}
+				log.Printf("bangumi: queue remove failed result=retry")
+				return rerr
+			}
+
+			if len(resolved) > 0 {
+				b.note(dir, func(s *bgmSeen) {
+					for _, r := range resolved {
+						if c.On {
+							delete(s.Not, r.key())
+							if k := r.idKey(); k != "" {
+								delete(s.Not, k)
 							}
-							return m
-						})
-						if dir == a.bgmDir() {
-							a.calendarChanged()
+						} else if s.has(r) {
+							s.Not[r.key()] = true
+							if k := r.idKey(); k != "" {
+								s.Not[k] = true
+							}
 						}
+					}
+				})
+			}
+
+			if retryErr != nil {
+				log.Printf("bangumi: resolve source=episode_id result=retry status=%d", bangumi.Status(retryErr))
+				return retryErr
+			}
+			continue
+		}
+
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		res, err := b.send(ctx, acc, c, allowWrite)
+		cancel()
+		if errors.Is(err, errBgmLost) {
+			return errBgmLost
+		}
+		if bangumi.Status(err) == http.StatusUnauthorized {
+			b.lost(dir, acc.Token)
+			return errBgmLost
+		}
+		if errors.Is(err, errBgmAborted) {
+			log.Printf("bangumi: send source=%s subject=%d result=aborted", bgmSource(c.Source), c.Refs[0].Subject)
+			if nowAcc, ok := readBgm(dir); ok && a.bgmDir() == dir && nowAcc.User == acc.User && c.FromServer && nowAcc.NoServers {
+				if rerr := removeQueueFile(p); rerr != nil {
+					return rerr
+				}
+				continue
+			}
+			return nil
+		}
+		if bangumi.Again(err) {
+			log.Printf("bangumi: send source=%s subject=%d result=retry status=%d", bgmSource(c.Source), c.Refs[0].Subject, bangumi.Status(err))
+			return err
+		}
+		if err != nil {
+			log.Printf("bangumi: send source=%s subject=%d result=dropped status=%d", bgmSource(c.Source), c.Refs[0].Subject, bangumi.Status(err))
+		} else {
+			outcome := "unmatched"
+			switch {
+			case res.written > 0:
+				outcome = "written"
+			case res.already > 0:
+				outcome = "already"
+			case res.conflict > 0:
+				outcome = "conflict"
+			}
+			log.Printf("bangumi: send source=%s subject=%d written=%d already=%d unmatched=%d conflict=%d result=%s",
+				bgmSource(c.Source), c.Refs[0].Subject, res.written, res.already, res.unmatched, res.conflict, outcome)
+			if res.written > 0 && c.On {
+				if _, gerr := allowWrite(); gerr == nil {
+					subj := c.Refs[0].Subject
+					isFilm := c.Refs[0].isFilm()
+					b.setCollection(dir, func(m map[int]bgmCollected) map[int]bgmCollected {
+						x := m[subj]
+						if isFilm || res.finalKind == bangumi.Done {
+							x.Kind = bangumi.Done
+							m[subj] = x
+						} else if x.Kind != bangumi.Done {
+							x.Kind = bangumi.Doing
+							m[subj] = x
+						}
+						return m
+					})
+					if dir == a.bgmDir() {
+						a.calendarChanged()
 					}
 				}
 			}
-			removeQueueFile(p)
-			if res.written > 0 {
-				time.Sleep(bangumi.Pace)
-			}
 		}
-		if !expanded {
-			return nil
+		if rerr := removeQueueFile(p); rerr != nil {
+			return rerr
+		}
+		if res.written > 0 {
+			time.Sleep(bangumi.Pace)
 		}
 	}
-	return nil
 }
 
 func (b *bgmService) lost(dir, token string) {
@@ -1185,11 +1412,18 @@ type bgmSendResult struct {
 }
 
 // send makes one change. The subject has to be in the collection before its
-// episodes can be marked, and is finished with its last one.
-func (b *bgmService) send(ctx context.Context, acc bgmAccount, c bgmChange) (bgmSendResult, error) {
+// episodes can be marked, and is finished with its last one. allowWrite is
+// re-checked before every remote write.
+func (b *bgmService) send(ctx context.Context, acc bgmAccount, c bgmChange, allowWrite bgmWriteGuard) (bgmSendResult, error) {
 	var res bgmSendResult
 	if len(c.Refs) == 0 {
 		return res, nil
+	}
+	guard := func() (string, error) {
+		if allowWrite == nil {
+			return acc.Token, nil
+		}
+		return allowWrite()
 	}
 	subject := c.Refs[0].Subject
 	if subject <= 0 {
@@ -1206,7 +1440,11 @@ func (b *bgmService) send(ctx context.Context, acc bgmAccount, c bgmChange) (bgm
 			res.already = 1
 			return res, nil
 		}
-		if err := b.cl.SetCollection(ctx, acc.Token, subject, bangumi.Done); err != nil {
+		tok, err := guard()
+		if err != nil {
+			return res, err
+		}
+		if err := b.cl.SetCollection(ctx, tok, subject, bangumi.Done); err != nil {
 			return res, err
 		}
 		res.written = 1
@@ -1269,18 +1507,30 @@ func (b *bgmService) send(ctx context.Context, acc bgmAccount, c bgmChange) (bgm
 		return res, nil
 	}
 	if c.On && col.Kind != bangumi.Doing && col.Kind != bangumi.Done {
-		if err := b.cl.SetCollection(ctx, acc.Token, subject, bangumi.Doing); err != nil {
+		tok, err := guard()
+		if err != nil {
+			return res, err
+		}
+		if err := b.cl.SetCollection(ctx, tok, subject, bangumi.Doing); err != nil {
 			return res, err
 		}
 		col.Kind = bangumi.Doing
 	}
-	if err := b.cl.SetEpisodes(ctx, acc.Token, subject, ids, c.On); err != nil {
+	tok, err := guard()
+	if err != nil {
+		return res, err
+	}
+	if err := b.cl.SetEpisodes(ctx, tok, subject, ids, c.On); err != nil {
 		return res, err
 	}
 	res.written = len(ids)
 	res.finalKind = col.Kind
 	if c.On && col.Kind != bangumi.Done && len(eps) > 0 && !slices.ContainsFunc(eps, func(e bangumi.Episode) bool { return !e.Seen }) {
-		if err := b.cl.SetCollection(ctx, acc.Token, subject, bangumi.Done); err != nil {
+		tok, err := guard()
+		if err != nil {
+			return res, err
+		}
+		if err := b.cl.SetCollection(ctx, tok, subject, bangumi.Done); err != nil {
 			return res, err
 		}
 		res.finalKind = bangumi.Done

@@ -17,6 +17,7 @@ type OutsideItem struct {
 	SeasonIDs       map[string]string // the season's ProviderIds
 	ShowID          string            // the show's ID on the server
 	Show            map[string]string // the show's ProviderIds
+	ShowFetchFailed bool              // true when the show lookup failed (Show is unknown, not known empty)
 	Season, Episode int
 }
 
@@ -63,10 +64,13 @@ func MediaServerOutside(srv store.MountServer, itemID string) (OutsideItem, erro
 				if ue, ok := err.(*UserError); ok && strings.Contains(ue.Detail, "401") {
 					return err
 				}
+				out.ShowFetchFailed = true
 				return nil // preserve already-fetched episode/season evidence
 			}
 			if show.Type == "" || show.Type == "Series" {
 				out.Show = lowerKeys(show.ProviderIds)
+			} else {
+				out.ShowFetchFailed = true
 			}
 		}
 		return nil

@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -1124,6 +1125,439 @@ func TestBangumiEmbyMovieAndMultiCDPreserved(t *testing.T) {
 		writes := m.popWrites()
 		if len(writes) != 1 || writes[0].Method != http.MethodPost || writes[0].Subject != 8888 || writes[0].Type != bangumi.Done {
 			t.Fatalf("CD2 movie finish failed: %+v", writes)
+		}
+	})
+}
+
+func TestBangumiShowFetchFailedGuardsS12Reuse(t *testing.T) {
+	useTrakt(t)
+	m := newMockBangumiServer()
+	m.addRange(123735, 7, 12373500, 0)
+	m.addRange(126512, 21, 487574, 0)
+
+	pc := newTestPC(t, "Alice", 1)
+	pc.run(func(a *AppAPI) {
+		setupMockBangumi(t, a, m)
+		var transientShowCalls atomic.Int32
+		srv := addFakeEmbyServer(t, a, "emby-show-status", func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/Users/u1/Items/show-down":
+				w.WriteHeader(http.StatusServiceUnavailable)
+			case "/Users/u1/Items/s12-reused":
+				fmt.Fprint(w, `{"Id":"s12-reused","Type":"Season","SeriesId":"show-down","IndexNumber":12,"ProviderIds":{"Bangumi":"123735"}}`)
+			case "/Users/u1/Items/s12e05-down":
+				fmt.Fprint(w, `{"Id":"s12e05-down","Type":"Episode","SeriesId":"show-down","SeasonId":"s12-reused","ParentIndexNumber":12,"IndexNumber":5}`)
+			case "/Users/u1/Items/show-flaky":
+				if transientShowCalls.Add(1) == 1 {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+				fmt.Fprint(w, `{"Id":"show-flaky","Type":"Series","ProviderIds":{}}`)
+			case "/Users/u1/Items/s12-valid":
+				fmt.Fprint(w, `{"Id":"s12-valid","Type":"Season","SeriesId":"show-flaky","IndexNumber":12,"ProviderIds":{"Bangumi":"126512"}}`)
+			case "/Users/u1/Items/s12e08-flaky":
+				fmt.Fprint(w, `{"Id":"s12e08-flaky","Type":"Episode","SeriesId":"show-flaky","SeasonId":"s12-valid","ParentIndexNumber":12,"IndexNumber":8}`)
+			case "/Users/u1/Items/show-empty":
+				fmt.Fprint(w, `{"Id":"show-empty","Type":"Series","ProviderIds":{}}`)
+			case "/Users/u1/Items/s12-empty-show":
+				fmt.Fprint(w, `{"Id":"s12-empty-show","Type":"Season","SeriesId":"show-empty","IndexNumber":12,"ProviderIds":{"Bangumi":"126512"}}`)
+			case "/Users/u1/Items/s12e07-empty-show":
+				fmt.Fprint(w, `{"Id":"s12e07-empty-show","Type":"Episode","SeriesId":"show-empty","SeasonId":"s12-empty-show","ParentIndexNumber":12,"IndexNumber":7}`)
+			default:
+				http.NotFound(w, r)
+			}
+		})
+
+		// 1. Series endpoint returns 503 while season reuses S01 ID 123735 -> MUST NOT write S01E05.
+		finishEmbyPlay(a, mpv.PlayRequest{ServerID: srv.ID, Path: "stream://s12e05-down", ReportItemID: "s12e05-down"})
+		soon(t, "s12e05 down", func() bool { return a.bgm().idle() })
+		if w := m.popWrites(); len(w) != 0 || m.seen[12373505] || m.kind[123735] != 0 {
+			t.Fatalf("S12E05 wrote to 123735 during series 503: writes=%+v seen=%v kind=%d", w, m.seen, m.kind[123735])
+		}
+
+		// 2. Transient 503 on series recovers on retry -> marks S12E08 (487582) under 126512.
+		finishEmbyPlay(a, mpv.PlayRequest{ServerID: srv.ID, Path: "stream://s12e08-flaky", ReportItemID: "s12e08-flaky"})
+		soon(t, "s12e08 flaky", func() bool { return a.bgm().idle() })
+		if !m.seen[487582] || m.kind[126512] != bangumi.Doing {
+			t.Fatalf("transient 503 retry should have marked 487582 under 126512: seen=%v kind=%v", m.seen, m.kind)
+		}
+		m.popWrites()
+
+		// 3. Upstream series succeeds with empty ProviderIds -> season-only 126512 works normally.
+		finishEmbyPlay(a, mpv.PlayRequest{ServerID: srv.ID, Path: "stream://s12e07-empty-show", ReportItemID: "s12e07-empty-show"})
+		soon(t, "s12e07 empty show", func() bool { return a.bgm().idle() })
+		if !m.seen[487581] {
+			t.Fatalf("season-only path with valid empty series failed: seen=%v", m.seen)
+		}
+	})
+}
+
+func TestBangumiGuardBeforeEveryRemoteWrite(t *testing.T) {
+	useTrakt(t)
+	m := newMockBangumiServer()
+	m.addRange(126512, 21, 487574, 0)
+	// Single-episode subject 700001 to trigger POST Doing -> PATCH -> POST Done.
+	m.addRange(700001, 1, 70000100, 0)
+
+	pc := newTestPC(t, "Alice", 1)
+	pc.run(func(a *AppAPI) {
+		setupMockBangumi(t, a, m)
+		var hook func(r *http.Request)
+		proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if hook != nil {
+				hook(r)
+			}
+			m.ServeHTTP(w, r)
+		}))
+		defer proxy.Close()
+		a.bgm().cl = &bangumi.Client{API: proxy.URL, HTTP: proxy.Client()}
+
+		ep := vfs.OutsideItem{Type: "Episode", Season: 12, Episode: 8, SeasonIDs: map[string]string{"bangumi": "126512"}, IDs: map[string]string{"bangumi": "487582"}}
+
+		// 1. Disable server sync during GET /v0/episodes -> neither POST Doing nor PATCH runs.
+		hook = func(r *http.Request) {
+			if r.Method == http.MethodGet && r.URL.Path == "/v0/episodes" {
+				a.BangumiServers(false)
+			}
+		}
+		a.bgmMarkServer(store.MountServer{}, ep, nil, true)
+		if w := m.popWrites(); len(w) != 0 || m.seen[487582] || m.kind[126512] != 0 {
+			t.Fatalf("disabled during GET episodes still wrote: %+v", w)
+		}
+
+		// 2. Disable server sync AFTER POST Doing returns and BEFORE PATCH -> PATCH must NOT be sent.
+		a.BangumiServers(true)
+		var postDone atomic.Bool
+		hook = nil
+		proxy2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			m.ServeHTTP(w, r)
+			if r.Method == http.MethodPost && r.URL.Path == "/v0/users/-/collections/126512" && !postDone.Swap(true) {
+				a.BangumiServers(false)
+			}
+		}))
+		defer proxy2.Close()
+		a.bgm().cl = &bangumi.Client{API: proxy2.URL, HTTP: proxy2.Client()}
+		a.bgmMarkServer(store.MountServer{}, ep, nil, true)
+		writes := m.popWrites()
+		if m.seen[487582] {
+			t.Fatalf("PATCH still sent after disabling between POST Doing and PATCH: %+v", writes)
+		}
+		for _, w := range writes {
+			if w.Method == http.MethodPatch {
+				t.Fatalf("unexpected PATCH after disable: %+v", w)
+			}
+		}
+
+		// 3. Disable server sync AFTER PATCH and BEFORE POST Done -> POST Done must NOT be sent.
+		a.BangumiServers(true)
+		var patchDone atomic.Bool
+		proxy3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			m.ServeHTTP(w, r)
+			if r.Method == http.MethodPatch && r.URL.Path == "/v0/users/-/collections/700001/episodes" && !patchDone.Swap(true) {
+				a.BangumiServers(false)
+			}
+		}))
+		defer proxy3.Close()
+		a.bgm().cl = &bangumi.Client{API: proxy3.URL, HTTP: proxy3.Client()}
+		a.bgmMarkServer(store.MountServer{}, vfs.OutsideItem{
+			Type: "Episode", Season: 1, Episode: 1,
+			SeasonIDs: map[string]string{"bangumi": "700001"},
+		}, nil, true)
+		if m.kind[700001] == bangumi.Done {
+			t.Fatalf("POST Done still sent after disabling between PATCH and POST Done")
+		}
+		m.popWrites()
+
+		// 4. Disable server sync during movie GET collection -> movie POST Done must NOT be sent.
+		a.BangumiServers(true)
+		a.bgm().cl = &bangumi.Client{API: proxy.URL, HTTP: proxy.Client()}
+		hook = func(r *http.Request) {
+			if r.Method == http.MethodGet && r.URL.Path == "/v0/users/ann/collections/8888" {
+				a.BangumiServers(false)
+			}
+		}
+		a.bgmMarkServer(store.MountServer{}, vfs.OutsideItem{
+			Type: "Movie", IDs: map[string]string{"bangumi": "8888"},
+		}, nil, true)
+		if w := m.popWrites(); len(w) != 0 || m.kind[8888] != 0 {
+			t.Fatalf("movie written after disabling server sync: %+v", w)
+		}
+	})
+}
+
+func TestBangumiQueuePreservesOrderOnPendingResolve(t *testing.T) {
+	useTrakt(t)
+	m := newMockBangumiServer()
+	m.addRange(126512, 21, 487574, 0) // ep 8 -> 487582, ep 9 -> 487583
+
+	pc := newTestPC(t, "Alice", 1)
+	pc.run(func(a *AppAPI) {
+		setupMockBangumi(t, a, m)
+
+		// 1. Watch (ep-ID-only, 429) -> later Unwatch (season ID) -> final state must be unwatched.
+		ep8 := vfs.OutsideItem{Type: "Episode", Season: 12, Episode: 8, IDs: map[string]string{"bangumi": "487582"}}
+		m.mu.Lock()
+		m.statusEpGet = http.StatusTooManyRequests
+		m.mu.Unlock()
+		a.bgmMarkServer(store.MountServer{}, ep8, nil, true)
+		ep8WithSeason := ep8
+		ep8WithSeason.SeasonIDs = map[string]string{"bangumi": "126512"}
+		m.mu.Lock()
+		m.statusEpGet = 0
+		m.mu.Unlock()
+		a.bgmMarkServer(store.MountServer{}, ep8WithSeason, nil, false)
+		if m.seen[487582] {
+			t.Fatalf("older queued watch overrode newer unwatch")
+		}
+		m.popWrites()
+
+		// 2. Reverse order: already watched -> Unwatch (ep-ID-only, 429) -> later Watch -> final state must be watched.
+		m.mu.Lock()
+		m.kind[126512] = bangumi.Doing
+		m.seen[487582] = true
+		m.statusEpGet = http.StatusTooManyRequests
+		m.mu.Unlock()
+		a.bgmMarkServer(store.MountServer{}, ep8, nil, false)
+		m.mu.Lock()
+		m.statusEpGet = 0
+		m.mu.Unlock()
+		a.bgmMarkServer(store.MountServer{}, ep8WithSeason, nil, true)
+		if !m.seen[487582] {
+			t.Fatalf("older queued unwatch overrode newer watch")
+		}
+		m.popWrites()
+
+		// 3. Same subject different episodes + simulated restart:
+		// older ep 8 watch (pending, 429) -> newer ep 9 watch -> newer ep 8 unwatch -> restart & drain.
+		m.mu.Lock()
+		delete(m.seen, 487582)
+		delete(m.seen, 487583)
+		m.statusEpGet = http.StatusTooManyRequests
+		m.mu.Unlock()
+		a.bgmMarkServer(store.MountServer{}, ep8, nil, true)
+		ep9 := vfs.OutsideItem{Type: "Episode", Season: 12, Episode: 9, SeasonIDs: map[string]string{"bangumi": "126512"}, IDs: map[string]string{"bangumi": "487583"}}
+		a.bgmMarkServer(store.MountServer{}, ep9, nil, true)
+		a.bgmMarkServer(store.MountServer{}, ep8WithSeason, nil, false)
+		// Still blocked at head on 429; none of the 3 should have executed out of order.
+		if m.seen[487582] || m.seen[487583] {
+			t.Fatalf("later events jumped ahead of blocked pending head: seen=%v", m.seen)
+		}
+		// Simulate restart & recovery.
+		m.mu.Lock()
+		m.statusEpGet = 0
+		m.mu.Unlock()
+		a.bgmSync(false)
+		if m.seen[487582] || !m.seen[487583] {
+			t.Fatalf("unexpected final state after ordered drain: ep8=%v ep9=%v", m.seen[487582], m.seen[487583])
+		}
+	})
+}
+
+func TestBangumiExplicitInvalidIDStopsFallback(t *testing.T) {
+	useTrakt(t)
+	m := newMockBangumiServer()
+	m.addRange(126512, 21, 487574, 0)
+
+	pc := newTestPC(t, "Alice", 1)
+	pc.run(func(a *AppAPI) {
+		setupMockBangumi(t, a, m)
+
+		badCases := []struct {
+			name string
+			item vfs.OutsideItem
+		}{
+			{"non-numeric episode ID", vfs.OutsideItem{Type: "Episode", Season: 12, Episode: 8, SeasonIDs: map[string]string{"bangumi": "126512"}, IDs: map[string]string{"bangumi": "broken-id"}}},
+			{"negative episode ID", vfs.OutsideItem{Type: "Episode", Season: 12, Episode: 8, SeasonIDs: map[string]string{"bangumi": "126512"}, IDs: map[string]string{"Bangumi": "-5"}}},
+			{"zero episode ID", vfs.OutsideItem{Type: "Episode", Season: 12, Episode: 8, SeasonIDs: map[string]string{"bangumi": "126512"}, IDs: map[string]string{"bangumi": "0"}}},
+			{"overflow episode ID", vfs.OutsideItem{Type: "Episode", Season: 12, Episode: 8, SeasonIDs: map[string]string{"bangumi": "126512"}, IDs: map[string]string{"BANGUMI": "999999999999999999999999999999"}}},
+			{"conflicting duplicate case keys", vfs.OutsideItem{Type: "Episode", Season: 12, Episode: 8, SeasonIDs: map[string]string{"bangumi": "126512"}, IDs: map[string]string{"bangumi": "487582", "Bangumi": "487583"}}},
+			{"invalid season ID", vfs.OutsideItem{Type: "Episode", Season: 12, Episode: 8, SeasonIDs: map[string]string{"Bangumi": "bad-season"}, Show: map[string]string{"tmdb": "209867"}}},
+			{"invalid movie ID", vfs.OutsideItem{Type: "Movie", IDs: map[string]string{"Bangumi": "not-an-id", "tmdb": "12345"}}},
+		}
+		for _, tc := range badCases {
+			a.bgmMarkServer(store.MountServer{}, tc.item, nil, true)
+			if w := m.popWrites(); len(w) != 0 {
+				t.Fatalf("%s unexpectedly wrote: %+v", tc.name, w)
+			}
+		}
+
+		// Whitespace-only episode ID is treated as absent (falls through cleanly to Season ID).
+		a.bgmMarkServer(store.MountServer{}, vfs.OutsideItem{
+			Type: "Episode", Season: 12, Episode: 7,
+			SeasonIDs: map[string]string{"Bangumi": " 126512 "},
+			IDs:       map[string]string{"Bangumi": "   "},
+		}, nil, true)
+		if !m.seen[487581] {
+			t.Fatalf("whitespace-only episode ID should be treated as absent: seen=%v", m.seen)
+		}
+		m.popWrites()
+
+		// Trimmed positive ID with mixed-case key succeeds.
+		a.bgmMarkServer(store.MountServer{}, vfs.OutsideItem{
+			Type: "Episode", Season: 12, Episode: 8,
+			SeasonIDs: map[string]string{"bangumi": "126512"},
+			IDs:       map[string]string{"BaNgUmI": " 487582 "},
+		}, nil, true)
+		if !m.seen[487582] {
+			t.Fatalf("trimmed mixed-case valid ID failed: seen=%v", m.seen)
+		}
+	})
+}
+
+func TestBangumiLongPendingBatchChunksAndResumes(t *testing.T) {
+	useTrakt(t)
+	m := newMockBangumiServer()
+	m.addRange(126512, 21, 487574, 0) // eps 1..5 -> 487575..487579
+
+	oldChunk, oldBudget := bgmPendingChunkSize, bgmResolveBudget
+	bgmPendingChunkSize = 2
+	bgmResolveBudget = 5 * time.Second
+	defer func() { bgmPendingChunkSize, bgmResolveBudget = oldChunk, oldBudget }()
+
+	pc := newTestPC(t, "Alice", 1)
+	pc.run(func(a *AppAPI) {
+		setupMockBangumi(t, a, m)
+		var epGetCounts sync.Map
+		var failFourth atomic.Bool
+		failFourth.Store(true)
+		proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v0/episodes/") {
+				id := strings.TrimPrefix(r.URL.Path, "/v0/episodes/")
+				if id == "487578" && failFourth.Load() {
+					w.WriteHeader(http.StatusBadGateway)
+					return
+				}
+				v, _ := epGetCounts.LoadOrStore(id, new(atomic.Int32))
+				v.(*atomic.Int32).Add(1)
+			}
+			m.ServeHTTP(w, r)
+		}))
+		defer proxy.Close()
+		a.bgm().cl = &bangumi.Client{API: proxy.URL, HTTP: proxy.Client()}
+
+		var eps []vfs.OutsideItem
+		for i := 1; i <= 5; i++ {
+			eps = append(eps, vfs.OutsideItem{
+				Type: "Episode", Season: 12, Episode: i,
+				IDs: map[string]string{"bangumi": strconv.Itoa(487574 + i)},
+			})
+		}
+		a.bgmMarkServer(store.MountServer{}, vfs.OutsideItem{Type: "Series"}, eps, true)
+
+		// Chunk 1 (eps 1, 2) must already be written; item 3 (487577) was resolved & persisted before item 4 hit 502!
+		if !m.seen[487575] || !m.seen[487576] {
+			t.Fatalf("first chunk should already be delivered before later 502: seen=%v", m.seen)
+		}
+		if m.seen[487578] || m.seen[487579] {
+			t.Fatalf("items after 502 should not be written yet: seen=%v", m.seen)
+		}
+		// Recover from 502 and resume.
+		failFourth.Store(false)
+		a.bgmSync(false)
+		for i := 1; i <= 5; i++ {
+			id := 487574 + i
+			if !m.seen[id] {
+				t.Fatalf("ep %d (%d) missing after resume: seen=%v", i, id, m.seen)
+			}
+			v, ok := epGetCounts.Load(strconv.Itoa(id))
+			if !ok || v.(*atomic.Int32).Load() != 1 {
+				t.Fatalf("ep %d (%d) fetched %v times, want 1 (progress lost on retry)", i, id, v)
+			}
+		}
+		if fs := queueFiles(filepath.Join(a.bgmDir(), "queue")); len(fs) != 0 {
+			t.Fatalf("queue should be empty after resume, left %v", fs)
+		}
+
+		// Also verify short time budget splits a large batch across persisted chunks without re-fetching completed items.
+		bgmPendingChunkSize = 100
+		bgmResolveBudget = 35 * time.Millisecond
+		var budgetGets sync.Map
+		slowProxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v0/episodes/") {
+				time.Sleep(15 * time.Millisecond)
+				id := strings.TrimPrefix(r.URL.Path, "/v0/episodes/")
+				v, _ := budgetGets.LoadOrStore(id, new(atomic.Int32))
+				v.(*atomic.Int32).Add(1)
+			}
+			m.ServeHTTP(w, r)
+		}))
+		defer slowProxy.Close()
+		a.bgm().cl = &bangumi.Client{API: slowProxy.URL, HTTP: slowProxy.Client()}
+
+		var moreEps []vfs.OutsideItem
+		for i := 6; i <= 9; i++ {
+			moreEps = append(moreEps, vfs.OutsideItem{
+				Type: "Episode", Season: 12, Episode: i,
+				IDs: map[string]string{"bangumi": strconv.Itoa(487574 + i)},
+			})
+		}
+		a.bgmMarkServer(store.MountServer{}, vfs.OutsideItem{Type: "Series"}, moreEps, true)
+		for i := 6; i <= 9; i++ {
+			id := 487574 + i
+			if !m.seen[id] {
+				t.Fatalf("budget-chunked ep %d (%d) missing: seen=%v", i, id, m.seen)
+			}
+			v, ok := budgetGets.Load(strconv.Itoa(id))
+			if !ok || v.(*atomic.Int32).Load() != 1 {
+				t.Fatalf("budget-chunked ep %d (%d) fetched %v times, want 1", i, id, v)
+			}
+		}
+	})
+}
+
+func TestBangumiPendingExpandWriteFailureKeepsOriginal(t *testing.T) {
+	useTrakt(t)
+	m := newMockBangumiServer()
+	m.addRange(126512, 21, 487574, 0) // ep 8 -> 487582
+	m.addRange(126513, 18, 490000, 0) // ep 1 -> 490001
+
+	pc := newTestPC(t, "Alice", 1)
+	pc.run(func(a *AppAPI) {
+		setupMockBangumi(t, a, m)
+		qdir := filepath.Join(a.bgmDir(), "queue")
+		origPath := filepath.Join(qdir, "1700000000000000000-000001.json")
+		if err := writeJSONFile(origPath, bgmChange{
+			Pending: []bgmPending{
+				{Season: 12, Episode: 8, EpisodeID: 487582},
+				{Season: 13, Episode: 1, EpisodeID: 490001},
+			},
+			On:         true,
+			FromServer: true,
+			Source:     "episode_id",
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		// Fail writing the 2nd child file during expansion.
+		var childWrites atomic.Int32
+		bgmQueueWriteHook = func(path string) error {
+			if strings.Contains(filepath.Base(path), "1700000000000000000-000001-") {
+				if childWrites.Add(1) == 2 {
+					return errors.New("injected disk full")
+				}
+			}
+			return nil
+		}
+		defer func() { bgmQueueWriteHook = nil }()
+
+		a.bgmSync(false)
+		// Original pending file MUST still exist and no partial orphan child files should remain!
+		fs := queueFiles(qdir)
+		if !slices.Equal(fs, []string{"1700000000000000000-000001.json"}) {
+			t.Fatalf("original pending file lost or orphan children left: %v", fs)
+		}
+		if w := m.popWrites(); len(w) != 0 {
+			t.Fatalf("nothing should be sent when child persist failed: %+v", w)
+		}
+
+		// Clear fault and retry -> both subjects succeed cleanly and queue drains.
+		bgmQueueWriteHook = nil
+		a.bgmSync(false)
+		if !m.seen[487582] || !m.seen[490001] {
+			t.Fatalf("retry after write failure did not deliver both subjects: seen=%v", m.seen)
+		}
+		if fs := queueFiles(qdir); len(fs) != 0 {
+			t.Fatalf("queue should be empty after recovery: %v", fs)
 		}
 	})
 }

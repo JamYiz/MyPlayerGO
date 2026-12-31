@@ -693,13 +693,14 @@ func (a *AppAPI) markElsewhere(srv store.MountServer, id string, on bool) {
 		for _, e := range list {
 			if e.Type == "Episode" && e.Index > 0 {
 				ep := vfs.OutsideItem{
-					Type:     "Episode",
-					IDs:      e.ProviderIDs,
-					SeasonID: e.SeasonID,
-					ShowID:   o.ShowID,
-					Show:     o.Show,
-					Season:   e.ParentIndex,
-					Episode:  e.Index,
+					Type:            "Episode",
+					IDs:             e.ProviderIDs,
+					SeasonID:        e.SeasonID,
+					ShowID:          o.ShowID,
+					Show:            o.Show,
+					ShowFetchFailed: o.ShowFetchFailed,
+					Season:          e.ParentIndex,
+					Episode:         e.Index,
 				}
 				if o.Type == "Season" && e.ParentIndex == o.Season && (e.SeasonID == "" || e.SeasonID == o.SeasonID) {
 					ep.SeasonID = o.SeasonID

@@ -44,6 +44,20 @@ func TestEmbyOutsideSeasonAndEpisodeEvidence(t *testing.T) {
 				"ParentIndexNumber":12,"IndexNumber":8,
 				"ProviderIds":{"Bangumi":"487582"}
 			}`)
+		case "/Users/u1/Items/series-empty":
+			fmt.Fprint(w, `{"Id":"series-empty","Type":"Series","ProviderIds":{}}`)
+		case "/Users/u1/Items/ep-empty-series":
+			fmt.Fprint(w, `{
+				"Id":"ep-empty-series","Type":"Episode","SeriesId":"series-empty","SeasonId":"season-12",
+				"ParentIndexNumber":12,"IndexNumber":8
+			}`)
+		case "/Users/u1/Items/series-503":
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case "/Users/u1/Items/ep-503-series":
+			fmt.Fprint(w, `{
+				"Id":"ep-503-series","Type":"Episode","SeriesId":"series-503","SeasonId":"season-12",
+				"ParentIndexNumber":12,"IndexNumber":5
+			}`)
 		case "/Shows/series-fg/Episodes":
 			fmt.Fprint(w, `{"Items":[
 				{"Id":"ep-1208","Name":"Christmas Guy","Type":"Episode","SeriesId":"series-fg","SeasonId":"season-12","ParentIndexNumber":12,"IndexNumber":8,"ProviderIds":{"Bangumi":"487582"}},
@@ -90,13 +104,25 @@ func TestEmbyOutsideSeasonAndEpisodeEvidence(t *testing.T) {
 		t.Fatalf("unexpected season outside item: %+v", so)
 	}
 
-	// Missing series object still preserves episode-level evidence.
+	// Missing series object still preserves episode-level evidence and marks ShowFetchFailed.
 	orphan, err := MediaServerOutside(srv, "ep-missing-series")
 	if err != nil {
 		t.Fatalf("MediaServerOutside with missing series should preserve episode evidence: %v", err)
 	}
-	if orphan.IDs["bangumi"] != "487582" || orphan.Season != 12 || orphan.Episode != 8 {
-		t.Fatalf("orphan episode lost evidence: %+v", orphan)
+	if !orphan.ShowFetchFailed || orphan.IDs["bangumi"] != "487582" || orphan.Season != 12 || orphan.Episode != 8 {
+		t.Fatalf("orphan episode lost evidence or ShowFetchFailed: %+v", orphan)
+	}
+	// Distinguish 503 series failure from 200 series with empty ProviderIds.
+	if o.ShowFetchFailed {
+		t.Fatalf("valid series should not set ShowFetchFailed")
+	}
+	emptyShowEp, err := MediaServerOutside(srv, "ep-empty-series")
+	if err != nil || emptyShowEp.ShowFetchFailed || emptyShowEp.Show == nil {
+		t.Fatalf("empty series ProviderIds should succeed with ShowFetchFailed=false: %+v, %v", emptyShowEp, err)
+	}
+	errShowEp, err := MediaServerOutside(srv, "ep-503-series")
+	if err != nil || !errShowEp.ShowFetchFailed {
+		t.Fatalf("503 series lookup should set ShowFetchFailed=true: %+v, %v", errShowEp, err)
 	}
 
 	// MediaServerEpisodes preserves per-episode ProviderIDs and SeasonID.
