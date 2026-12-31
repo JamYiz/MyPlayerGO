@@ -65,6 +65,8 @@ type MSItem struct {
 	Media        *MediaItem `json:"media,omitempty"`
 	// Missing: the server knows of it but has no file.
 	Missing bool `json:"-"`
+	// ProviderIDs are kept for internal sync matchers when requested.
+	ProviderIDs map[string]string `json:"-"`
 }
 
 // MSUser is the signed-in user of a media server.
@@ -141,25 +143,26 @@ type MSPage struct {
 
 type msRaw struct {
 	mbItem
-	PartCount       int      `json:"PartCount"`
-	ParentID        string   `json:"ParentId"`
-	ExtraType       string   `json:"ExtraType"`
-	Overview        string   `json:"Overview"`
-	Genres          []string `json:"Genres"`
-	CommunityRating float64  `json:"CommunityRating"`
-	OfficialRating  string   `json:"OfficialRating"`
-	SeriesID        string   `json:"SeriesId"`
-	SeasonID        string   `json:"SeasonId"`
-	SeasonName      string   `json:"SeasonName"`
-	PremiereDate    string   `json:"PremiereDate"`
-	Status          string   `json:"Status"`
-	SeriesPrimary   string   `json:"SeriesPrimaryImageTag"`
-	ParentThumbID   string   `json:"ParentThumbItemId"`
-	ParentThumbTag  string   `json:"ParentThumbImageTag"`
-	ParentLogoID    string   `json:"ParentLogoItemId"`
-	ParentLogoTag   string   `json:"ParentLogoImageTag"`
-	RecursiveCount  int      `json:"RecursiveItemCount"`
-	LocationType    string   `json:"LocationType"`
+	PartCount       int               `json:"PartCount"`
+	ParentID        string            `json:"ParentId"`
+	ExtraType       string            `json:"ExtraType"`
+	Overview        string            `json:"Overview"`
+	Genres          []string          `json:"Genres"`
+	CommunityRating float64           `json:"CommunityRating"`
+	OfficialRating  string            `json:"OfficialRating"`
+	SeriesID        string            `json:"SeriesId"`
+	SeasonID        string            `json:"SeasonId"`
+	SeasonName      string            `json:"SeasonName"`
+	PremiereDate    string            `json:"PremiereDate"`
+	Status          string            `json:"Status"`
+	SeriesPrimary   string            `json:"SeriesPrimaryImageTag"`
+	ParentThumbID   string            `json:"ParentThumbItemId"`
+	ParentThumbTag  string            `json:"ParentThumbImageTag"`
+	ParentLogoID    string            `json:"ParentLogoItemId"`
+	ParentLogoTag   string            `json:"ParentLogoImageTag"`
+	RecursiveCount  int               `json:"RecursiveItemCount"`
+	LocationType    string            `json:"LocationType"`
+	ProviderIds     map[string]string `json:"ProviderIds"`
 }
 
 // msListFields are the fields list pages ask for (no media sources: they
@@ -177,6 +180,9 @@ func msConvert(srv store.MountServer, gw string, s mbSession, r msRaw) MSItem {
 		ChildCount: it.ChildCount, SeriesID: r.SeriesID, SeriesName: it.SeriesName, SeasonID: r.SeasonID,
 		SeasonName: r.SeasonName, Index: it.IndexNumber, ParentIndex: it.ParentIndex, Status: r.Status,
 		Missing: r.LocationType == "Virtual",
+	}
+	if len(r.ProviderIds) > 0 {
+		m.ProviderIDs = lowerKeys(r.ProviderIds)
 	}
 	if srv.Protocol == "Emby" {
 		if it.Type == "Movie" {
@@ -785,7 +791,7 @@ func MediaServerEpisodes(srv store.MountServer, gw, seriesID, seasonID string) (
 	err := mbCall(srv, func(s mbSession) error {
 		q := url.Values{}
 		q.Set("UserId", s.userID)
-		q.Set("Fields", msListFields+",MediaSources")
+		q.Set("Fields", msListFields+",MediaSources,ProviderIds")
 		if seasonID != "" {
 			q.Set("SeasonId", seasonID)
 		}

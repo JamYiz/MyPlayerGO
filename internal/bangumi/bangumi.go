@@ -171,10 +171,32 @@ func (c *Client) Collections(ctx context.Context, token, user string, kind int) 
 // Episode is one of a subject's, in its order.
 type Episode struct {
 	ID   int     `json:"id"`
+	Type int     `json:"type,omitempty"`
 	Ep   float64 `json:"ep"`   // counted in the subject
 	Sort float64 `json:"sort"` // counted on from the seasons before
 	Air  string  `json:"airdate"`
 	Seen bool    `json:"-"`
+}
+
+// EpisodeDetail is a single episode returned by the public /v0/episodes/{id} endpoint.
+type EpisodeDetail struct {
+	ID      int     `json:"id"`
+	Subject int     `json:"subject_id"`
+	Type    int     `json:"type"`
+	Ep      float64 `json:"ep"`
+	Sort    float64 `json:"sort"`
+	Air     string  `json:"airdate"`
+}
+
+// EpisodeInfo reads one episode from Bangumi's public endpoint without sending
+// a user token.
+func (c *Client) EpisodeInfo(ctx context.Context, episodeID int) (EpisodeDetail, error) {
+	var out EpisodeDetail
+	if episodeID <= 0 {
+		return out, &StatusError{Code: http.StatusBadRequest}
+	}
+	err := c.do(ctx, http.MethodGet, fmt.Sprintf("/v0/episodes/%d", episodeID), "", nil, &out)
+	return out, err
 }
 
 // EpisodeText is one with what is said of it.
@@ -267,35 +289,78 @@ func pause(ctx context.Context) error {
 	}
 }
 
-// Find is the place of episode number n among a subject's: by its number in
-// the subject, else by the one counted on from the seasons before; -1 if
-// there is none.
+// Find is the place of episode number n among a subject's proper episodes:
+// by its unique number in the subject, else by its unique number counted on
+// from the seasons before; -1 if there is none or more than one candidate.
 func Find(eps []Episode, n int) int {
+	if n <= 0 {
+		return -1
+	}
+	idx := -1
 	for i, e := range eps {
+		if e.Type != 0 {
+			continue
+		}
 		if e.Ep == float64(n) {
-			return i
+			if idx >= 0 {
+				return -1
+			}
+			idx = i
 		}
+	}
+	if idx >= 0 {
+		return idx
 	}
 	for i, e := range eps {
+		if e.Type != 0 {
+			continue
+		}
 		if e.Sort == float64(n) {
-			return i
+			if idx >= 0 {
+				return -1
+			}
+			idx = i
 		}
 	}
-	return -1
+	return idx
 }
 
-// Nth is the place of a subject's episode n, by its number in the subject
-// only (what Table.Show gives); -1 if it has none.
+// Nth is the place of a subject's proper episode n by its unique season-local
+// number (or unique sort number only when the subject has no ep numbers at
+// all); -1 if there is none, numbering is missing, or more than one matches.
 func Nth(eps []Episode, n int) int {
+	if n <= 0 {
+		return -1
+	}
 	numbered := false
+	idx := -1
 	for i, e := range eps {
-		if e.Ep == float64(n) {
-			return i
+		if e.Type != 0 {
+			continue
 		}
-		numbered = numbered || e.Ep > 0
+		if e.Ep > 0 {
+			numbered = true
+		}
+		if e.Ep == float64(n) {
+			if idx >= 0 {
+				return -1
+			}
+			idx = i
+		}
 	}
-	if !numbered && n > 0 && n <= len(eps) {
-		return n - 1
+	if idx >= 0 || numbered {
+		return idx
 	}
-	return -1
+	for i, e := range eps {
+		if e.Type != 0 {
+			continue
+		}
+		if e.Sort == float64(n) {
+			if idx >= 0 {
+				return -1
+			}
+			idx = i
+		}
+	}
+	return idx
 }

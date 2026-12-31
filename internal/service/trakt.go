@@ -669,8 +669,10 @@ func (a *AppAPI) traktMarkFiles(items []store.WatchedItem, on bool) {
 // markElsewhere tells Trakt and Bangumi of a media server's film, episode,
 // season or show marked as watched or not.
 func (a *AppAPI) markElsewhere(srv store.MountServer, id string, on bool) {
-	tr, trOK := readTrakt(a.traktDir())
-	bg, bgOK := readBgm(a.bgmDir())
+	trDir := a.traktDir()
+	tr, trOK := readTrakt(trDir)
+	bgDir := a.bgmDir()
+	bg, bgOK := readBgm(bgDir)
 	if (!trOK || tr.NoServers) && (!bgOK || bg.NoServers) {
 		return
 	}
@@ -690,20 +692,35 @@ func (a *AppAPI) markElsewhere(srv store.MountServer, id string, on bool) {
 		}
 		for _, e := range list {
 			if e.Type == "Episode" && e.Index > 0 {
-				eps = append(eps, vfs.OutsideItem{Type: "Episode", Show: o.Show, Season: e.ParentIndex, Episode: e.Index})
+				ep := vfs.OutsideItem{
+					Type:     "Episode",
+					IDs:      e.ProviderIDs,
+					SeasonID: e.SeasonID,
+					ShowID:   o.ShowID,
+					Show:     o.Show,
+					Season:   e.ParentIndex,
+					Episode:  e.Index,
+				}
+				if o.Type == "Season" && e.ParentIndex == o.Season && (e.SeasonID == "" || e.SeasonID == o.SeasonID) {
+					ep.SeasonID = o.SeasonID
+					ep.SeasonIDs = o.SeasonIDs
+				}
+				eps = append(eps, ep)
 			}
 		}
 	}
-	if trOK && !tr.NoServers {
+	if trOK && !tr.NoServers && trDir == a.traktDir() {
 		var out []trakt.Item
 		for _, x := range append([]vfs.OutsideItem{o}, eps...) {
 			if i, ok := traktOfServer(x); ok {
 				out = append(out, i)
 			}
 		}
-		a.traktMark(a.traktDir(), out, on)
+		a.traktMark(trDir, out, on)
 	}
-	a.bgmMarkServer(srv, o, eps, on)
+	if bgOK && !bg.NoServers {
+		a.bgmMarkServerIn(bgDir, bg.User, srv, o, eps, on)
+	}
 }
 
 // traktSendKept sends what waits in the queue, oldest first.
