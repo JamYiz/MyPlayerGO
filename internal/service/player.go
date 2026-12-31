@@ -530,7 +530,7 @@ func (a *AppAPI) onPlayerClosed(w *mygo.Window) {
 		a.SpeechStop()
 		a.SubTransStop()
 		a.saveProgress(true)
-		a.traktEnded(a.mpv.CurrentRequest(), 0, 0)
+		a.endPlayback(a.mpv.CurrentRequest(), 0, 0)
 		a.ticketOnPlayerClosed()
 		a.mpv.Stop()
 		// Stop doesn't report an exit: tell the downloads playback is over.
@@ -548,7 +548,7 @@ func (a *AppAPI) onPlayerClosed(w *mygo.Window) {
 		mw := a.mainWin
 		a.mu.Unlock()
 		if standalone || a.isInstance() {
-			a.traktFlush(3 * time.Second)
+			a.flushPlayback(3 * time.Second)
 		}
 		if standalone && (mw == nil || mw.IsDestroyed()) {
 			mygo.RunOnMain(mygo.App.Quit)
@@ -840,7 +840,7 @@ func (a *AppAPI) onMpvState(s mpv.LiveSnapshot, fast bool) {
 	}
 
 	a.reportPauseChange(s)
-	a.traktObserve(s, a.mpv.CurrentRequest)
+	a.observePlayback(s, a.mpv.CurrentRequest)
 
 	ps.mu.Lock()
 	due := s.Playing && s.TimePos > 5 && time.Since(ps.lastSaved) > 15*time.Second

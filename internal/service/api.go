@@ -68,7 +68,9 @@ type AppAPI struct {
 	frames           *frameThumbs
 	pictures         *pictureStore
 
-	plugins pluginSet
+	plugins  pluginSet
+	playback playbackTracker
+	webhook  webhookService
 
 	// dl is the download queue (downloads.go), made on first use.
 	dlOnce sync.Once
@@ -110,12 +112,12 @@ func NewAppAPI(st *store.Manager, fi *fonts.Indexer, gw *vfs.Gateway, mc *mpv.Co
 	mc.OnState = api.onMpvState
 	mc.OnExit = func(lastTime, dur float64, req mpv.PlayRequest) {
 		api.recordHistory(req, lastTime, dur, true)
-		api.traktEnded(req, lastTime, dur)
+		api.endPlayback(req, lastTime, dur)
 		api.downloadsObserve(mpv.LiveSnapshot{}) // playback over: downloads carry on
 	}
 	mc.OnFileEnded = func(lastTime, dur float64, req mpv.PlayRequest, _ string) {
 		api.recordHistory(req, lastTime, dur, true)
-		api.traktEnded(req, lastTime, dur)
+		api.endPlayback(req, lastTime, dur)
 	}
 	mc.OnVrDetect = api.detectVrForFile
 	vfs.HostKeyLearned = api.rememberHostKey

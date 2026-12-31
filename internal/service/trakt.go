@@ -82,12 +82,8 @@ type traktChange struct {
 	Watch  []trakt.Watch `json:"watch"`
 }
 
-// traktSitting is a film playing.
+// traktSitting is the Trakt match for one playback session.
 type traktSitting struct {
-	path     string
-	req      mpv.PlayRequest
-	pos, dur float64
-	paused   bool
 	// Known once ready is closed.
 	ready chan struct{}
 	item  trakt.Item
@@ -105,9 +101,6 @@ type traktService struct {
 	cl *trakt.Client
 
 	mu      sync.Mutex
-	cur     *traktSitting
-	over    string // the path whose end was told
-	closed  bool   // and its player closed: what mpv still reports is no new start
 	jobs    []traktJob
 	working bool
 	telling bool   // a job is on its way
@@ -441,110 +434,37 @@ func (a *AppAPI) traktItem(req mpv.PlayRequest) (trakt.Item, bool) {
 
 /* ---------- What plays ---------- */
 
-// traktObserve follows mpv's state: Trakt is told when a film begins,
-// pauses, goes on and ends.
-func (a *AppAPI) traktObserve(s mpv.LiveSnapshot, request func() mpv.PlayRequest) {
-	t := a.trakt()
-	t.mu.Lock()
-	if t.cur != nil && (!s.Running || s.Path != t.cur.path) {
-		a.traktEndLocked(t)
-	}
-	if s.Path != t.over || !s.Running || s.Loading {
-		t.over, t.closed = "", false
-	}
-	if !s.Running || s.Path == "" || s.Loading || s.Duration <= 0 || s.Error != "" || s.Audio || s.Image || s.Live || s.DiscMenuActive {
-		t.mu.Unlock()
-		return
-	}
-	if t.cur == nil {
-		// Over, until it is played again from earlier.
-		if t.over != "" && (t.closed || !s.Playing || s.TimePos < 1 || s.TimePos > s.Duration*trakt.WatchedFrom/100) {
-			t.mu.Unlock()
+// A file just added may be matched only after playback starts.
+func (a *AppAPI) matchTrakt(req mpv.PlayRequest, dur float64, done <-chan struct{}) *traktSitting {
+	sit := &traktSitting{ready: make(chan struct{})}
+	dir := a.traktDir()
+	go func() {
+		defer close(sit.ready)
+		if _, ok := readTrakt(dir); !ok || req.BlurayMenu && dur < 20*60 {
 			return
 		}
-		t.over = ""
-		req := request()
-		cur := &traktSitting{path: s.Path, req: req, paused: true, ready: make(chan struct{})}
-		t.cur = cur
-		t.mu.Unlock()
-		dir := a.traktDir()
-		go func() {
-			defer close(cur.ready)
-			if _, ok := readTrakt(dir); !ok || req.BlurayMenu && s.Duration < 20*60 {
+		sit.dir = dir
+		for range 5 {
+			if item, ok := a.traktItem(req); ok {
+				sit.item = item
 				return
 			}
-			cur.dir = dir
-			// A file just added may be matched only now.
-			for range 5 {
-				i, ok := a.traktItem(req)
-				if ok {
-					cur.item = i
-					return
-				}
-				for range 20 {
-					time.Sleep(500 * time.Millisecond)
-					t.mu.Lock()
-					gone := t.cur != cur
-					t.mu.Unlock()
-					if gone {
-						return
-					}
-				}
+			select {
+			case <-done:
+				return
+			case <-time.After(10 * time.Second):
 			}
-		}()
-		t.mu.Lock()
-		if t.cur != cur {
-			t.mu.Unlock()
-			return
 		}
-	}
-	cur := t.cur
-	cur.pos, cur.dur = s.TimePos, s.Duration
-	if cur.paused == s.Playing {
-		cur.paused = !s.Playing
-		what := trakt.Start
-		if cur.paused {
-			what = trakt.Pause
-		}
-		a.traktPutLocked(t, traktJob{sit: cur, what: what})
-	}
-	t.mu.Unlock()
+	}()
+	return sit
 }
 
-// traktEnded is the end of req as mpv reports it; pos is where, 0 with a
-// dur of 0 when the player closes. The next film may have begun by then.
-func (a *AppAPI) traktEnded(req mpv.PlayRequest, pos, dur float64) {
+// Replace a pending pause when playback resumes at once.
+func (a *AppAPI) queueTrakt(sit *traktSitting, what string, progress float64) {
 	t := a.trakt()
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if dur == 0 {
-		t.closed = true
-	}
-	if t.cur == nil || t.cur.req.Path != req.Path || t.cur.req.ReportItemID != req.ReportItemID {
-		return
-	}
-	if dur > 0 && pos > 0 {
-		t.cur.pos, t.cur.dur = pos, dur
-	}
-	a.traktEndLocked(t)
-}
-
-func (a *AppAPI) traktEndLocked(t *traktService) {
-	cur := t.cur
-	t.cur, t.over = nil, cur.path
-	if cur.dur > 0 {
-		a.traktPutLocked(t, traktJob{sit: cur, what: trakt.Stop})
-		if 100*cur.pos/cur.dur >= trakt.WatchedFrom && !(cur.req.BlurayMenu && cur.dur < 20*60) {
-			a.bgmWatched(cur.req)
-		}
-	}
-}
-
-// traktPutLocked adds a job; one of the same film not sent yet is replaced
-// (a pause and going on at once are nothing to tell). Callers hold t.mu.
-func (a *AppAPI) traktPutLocked(t *traktService, j traktJob) {
-	j.at = time.Now()
-	j.progress = min(100, 100*j.sit.pos/j.sit.dur)
+	j := traktJob{sit: sit, what: what, progress: progress, at: time.Now()}
 	if n := len(t.jobs); n > 0 && t.jobs[n-1].sit == j.sit {
 		t.jobs[n-1] = j
 	} else {
@@ -596,7 +516,7 @@ func (a *AppAPI) traktWork(t *traktService) {
 // for later if Trakt can't be reached, or the program ends.
 func (a *AppAPI) traktSend(t *traktService, j traktJob) {
 	kept := ""
-	if j.what == trakt.Stop && j.progress >= trakt.WatchedFrom {
+	if j.what == trakt.Stop && j.progress >= watchedFrom {
 		t.mu.Lock()
 		t.sending = j.sit.item
 		t.mu.Unlock()
@@ -630,20 +550,6 @@ func (a *AppAPI) traktSend(t *traktService, j traktJob) {
 // signed in again.
 func traktLater(err error) bool {
 	return errors.Is(err, errTraktLost) || !errors.Is(err, trakt.ErrUnknown) && trakt.Again(err)
-}
-
-// traktFlush waits a little for what is still to be told, to Bangumi too, before an extra
-// player's process goes.
-func (a *AppAPI) traktFlush(wait time.Duration) {
-	t := a.trakt()
-	for end := time.Now().Add(wait); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
-		t.mu.Lock()
-		done := len(t.jobs) == 0 && !t.telling
-		t.mu.Unlock()
-		if done && a.bgm().idle() {
-			return
-		}
-	}
 }
 
 /* ---------- Marked by hand ---------- */
