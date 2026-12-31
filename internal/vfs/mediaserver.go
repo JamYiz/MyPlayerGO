@@ -58,6 +58,8 @@ type MSItem struct {
 	Media        *MediaItem `json:"media,omitempty"`
 	// Missing: the server knows of it but has no file.
 	Missing bool `json:"-"`
+
+	ProviderIDs map[string]string `json:"-"`
 }
 
 // MSUser is the signed-in user of a media server.
@@ -150,6 +152,8 @@ type msRaw struct {
 	ParentLogoTag   string   `json:"ParentLogoImageTag"`
 	RecursiveCount  int      `json:"RecursiveItemCount"`
 	LocationType    string   `json:"LocationType"`
+
+	ProviderIDs map[string]string `json:"ProviderIds"`
 }
 
 // msListFields are the fields list pages ask for (no media sources: they
@@ -215,6 +219,9 @@ func msConvert(srv store.MountServer, gw string, s mbSession, r msRaw) MSItem {
 		m.Genres = []string{}
 	}
 	m.markAdult()
+	if len(r.ProviderIDs) > 0 {
+		m.ProviderIDs = lowerKeys(r.ProviderIDs)
+	}
 	return m
 }
 
@@ -725,7 +732,7 @@ func MediaServerEpisodes(srv store.MountServer, gw, seriesID, seasonID string) (
 	err := mbCall(srv, func(s mbSession) error {
 		q := url.Values{}
 		q.Set("UserId", s.userID)
-		q.Set("Fields", msListFields+",MediaSources")
+		q.Set("Fields", msListFields+",MediaSources,ProviderIds")
 		if seasonID != "" {
 			q.Set("SeasonId", seasonID)
 		}

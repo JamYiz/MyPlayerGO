@@ -792,7 +792,16 @@ func (a *AppAPI) markElsewhere(to outsideDirs, srv store.MountServer, id string,
 		}
 		for _, e := range list {
 			if e.Type == "Episode" && e.Index > 0 {
-				eps = append(eps, vfs.OutsideItem{Type: "Episode", Show: o.Show, Season: e.ParentIndex, Episode: e.Index})
+				ep := vfs.OutsideItem{Type: "Episode", Show: o.Show, ShowID: o.ShowID, Season: e.ParentIndex, Episode: e.Index, SeasonID: e.SeasonID}
+				if bgOK && !bg.NoServers {
+					if id, ok := e.ProviderIDs["bangumi"]; ok {
+						ep.IDs = map[string]string{"bangumi": id}
+					}
+					if o.Type == "Season" && o.Season == ep.Season && (ep.SeasonID == "" || ep.SeasonID == o.SeasonID) {
+						ep.SeasonIDs = o.SeasonIDs
+					}
+				}
+				eps = append(eps, ep)
 			}
 		}
 	}
@@ -805,7 +814,14 @@ func (a *AppAPI) markElsewhere(to outsideDirs, srv store.MountServer, id string,
 		}
 		a.traktMark(to.trakt, out, on)
 	}
-	a.bgmMarkServer(to.bgm, o, eps, on)
+	if bgOK && !bg.NoServers {
+		if len(eps) > 0 {
+			fillBgmSeasons(srv, eps)
+		} else {
+			o = bgmWithSeason(srv, o)
+		}
+		a.bgmMarkServer(to.bgm, o, eps, on)
+	}
 }
 
 // traktSendKept sends what waits in the queue, oldest first.

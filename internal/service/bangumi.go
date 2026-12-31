@@ -64,14 +64,23 @@ type bgmAccount struct {
 // bgmRef is an episode of a subject, or a film (Ep 0). Loose: the number may
 // be one counted on from the seasons before.
 type bgmRef struct {
-	Subject int  `json:"subject"`
-	Ep      int  `json:"ep,omitempty"`
-	Loose   bool `json:"loose,omitempty"`
+	Subject   int  `json:"subject"`
+	Ep        int  `json:"ep,omitempty"`
+	EpisodeID int  `json:"episodeId,omitempty"`
+	Loose     bool `json:"loose,omitempty"`
 }
 
 func (r bgmRef) key() string { return fmt.Sprintf("%d/%d", r.Subject, r.Ep) }
 
 func (r bgmRef) find(eps []bangumi.Episode) int {
+	if r.EpisodeID > 0 {
+		for i, e := range eps {
+			if e.ID == r.EpisodeID && (e.Ep == float64(r.Ep) || e.Sort == float64(r.Ep)) {
+				return i
+			}
+		}
+		return -1 // Never substitute another episode with the same number.
+	}
 	if r.Loose {
 		return bangumi.Find(eps, r.Ep)
 	}
@@ -323,14 +332,7 @@ func (b *bgmService) ofServer(o vfs.OutsideItem) (bgmRef, bool) {
 		}
 		return b.ofTMDB(false, id(o.IDs, "tmdb"), 0, 0)
 	case "Episode":
-		if r, ok := b.ofTMDB(true, id(o.Show, "tmdb"), o.Season, o.Episode); ok {
-			return r, true
-		}
-		// A show's Bangumi ID is its first season's.
-		s := id(o.Show, "bangumi")
-		if s > 0 && o.Season == 1 && o.Episode > 0 {
-			return bgmRef{Subject: s, Ep: o.Episode}, true
-		}
+		return b.serverEpisode(o)
 	}
 	return bgmRef{}, false
 }
@@ -365,7 +367,7 @@ func (a *AppAPI) bgmWatched(req mpv.PlayRequest) {
 			if err != nil {
 				return
 			}
-			r, matched = b.ofServer(o)
+			r, matched = b.ofServer(bgmWithSeason(srv, o))
 		} else {
 			p := req.Path
 			if req.DisplayPath != "" {
@@ -485,7 +487,7 @@ func (a *AppAPI) bgmSendKept(dir string) error {
 			b.lost(dir, acc.Token)
 			return errBgmLost
 		}
-		if bangumi.Again(err) {
+		if err != errBgmUnmatched && bangumi.Again(err) {
 			return err
 		}
 		if err != nil {
@@ -510,6 +512,8 @@ func (b *bgmService) lost(dir, token string) {
 	b.change(dir, func(acc *bgmAccount) { acc.Lost = acc.Lost || acc.Token == token })
 }
 
+var errBgmUnmatched = errors.New("bangumi: no matching episode")
+
 // send makes one change. The subject has to be in the collection before its
 // episodes can be marked, and is finished with its last one.
 func (b *bgmService) send(ctx context.Context, acc bgmAccount, c bgmChange) error {
@@ -532,11 +536,20 @@ func (b *bgmService) send(ctx context.Context, acc bgmAccount, c bgmChange) erro
 		return err
 	}
 	var ids []int
+	matched := false
 	for _, r := range c.Refs {
-		if i := r.find(eps); i >= 0 && eps[i].Seen != c.On {
+		i := r.find(eps)
+		if i < 0 {
+			continue
+		}
+		matched = true
+		if eps[i].Seen != c.On {
 			ids = append(ids, eps[i].ID)
 			eps[i].Seen = c.On
 		}
+	}
+	if !matched {
+		return errBgmUnmatched
 	}
 	if len(ids) == 0 {
 		return nil
