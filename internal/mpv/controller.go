@@ -1275,7 +1275,7 @@ func (c *Controller) loadInto(req PlayRequest) error {
 		_, _ = cc.call(time.Second, "vf", "remove", "@mpgel")
 	}
 	_ = c.SetLoopAB(-1, -1)
-	c.vrBeforeLoad()
+	finishVrLoad := c.vrBeginLoad()
 	c.mu.Lock()
 	oldCh := c.chaptersTempFile
 	c.chaptersTempFile = req.ChaptersFile
@@ -1288,9 +1288,10 @@ func (c *Controller) loadInto(req PlayRequest) error {
 	c.snap.DoviELDisabled = false
 	c.snap.DoviEL = ""
 	c.hdr10Plus, c.vpKey = false, ""
-	c.vrReadyForSourceLocked()
+	wasVr, aspect := c.resetVrForNewFileLocked(), c.aspectMode
 	c.resetDiscMenu()
 	c.mu.Unlock()
+	finishVrLoad(wasVr, aspect)
 	if oldCh != "" && oldCh != req.ChaptersFile {
 		_ = os.Remove(oldCh)
 	}
@@ -2464,6 +2465,15 @@ func (c *Controller) SetAspect(mode string) error {
 		return nil
 	}
 	return c.applyAspect(keep, override, unscaled, panscan)
+}
+
+func (c *Controller) applyAspect(keep, override, unscaled string, panscan float64) error {
+	return errors.Join(
+		c.send("set_property", "keepaspect", keep),
+		c.send("set_property", "video-aspect-override", override),
+		c.send("set_property", "video-unscaled", unscaled),
+		c.send("set_property", "panscan", panscan),
+	)
 }
 
 func (c *Controller) SetAnalysisMode(mode string) error {

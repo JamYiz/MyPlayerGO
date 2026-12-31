@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon, type IconName } from '../icons/Icon';
 import type { TipRect } from '../ui/Tooltip';
 import type { CardKind, PopupMessage } from './popupLayer';
@@ -7,6 +7,7 @@ import type { ChromeSurface } from './PlayerChrome';
 import { primaryKbd } from '../../lib/shortcuts';
 import { t, useT } from '../../i18n';
 import type { VrMode } from '../../types/app';
+import { vrActionAllowed, vrEscapeAction, vrFreeLookShouldExitOnFullscreen, vrInteractive, vrWantsMouseSpec, vrWantsPointerDown, vrWantsWheel, type VrInputSnap } from './vrInput';
 import { EMPTY_VR_MODE, VR_WHEEL_FOV_STEP, VR_WHEEL_ROLL_STEP, nextVrPreset, useVrView, vrBadge, vrSummary } from './vrView';
 
 function plainRect(r: DOMRect): TipRect {
@@ -80,6 +81,27 @@ export function useVrChrome(ctl: PlayerController, ctlRef: React.MutableRefObjec
   const viewRef = useRef(view);
   viewRef.current = view;
 
+  // Leaving or entering fullscreen while in free-look exits free-look and releases Pointer Lock.
+  const fsSeen = useRef(fullscreen);
+  useEffect(() => {
+    const prev = fsSeen.current;
+    fsSeen.current = fullscreen;
+    if (vrFreeLookShouldExitOnFullscreen(prev, fullscreen, viewRef.current.freeLook)) {
+      viewRef.current.exitFreeLook();
+    }
+  }, [fullscreen]);
+
+  const inputSnap = (): VrInputSnap => {
+    const c = ctlRef.current;
+    return {
+      vrExtOn: c.prefs.vrExtOn,
+      vrEnabled: c.snap.vr?.enabled,
+      audio: c.snap.audio,
+      image: c.snap.image,
+      discMenuActive: c.snap.discMenuActive,
+    };
+  };
+
   const openCard = useCallback(() => {
     const el = document.querySelector<HTMLElement>('[data-card="vr"], [data-card="aspect"], [data-card="enhance"]');
     if (el) optsRef.current.setCard({ kind: 'vr', anchor: plainRect(el.getBoundingClientRect()) });
@@ -118,7 +140,8 @@ export function useVrChrome(ctl: PlayerController, ctlRef: React.MutableRefObjec
 
   const onAction = (act: string): boolean => {
     const c = ctlRef.current;
-    const canUse = c.prefs.vrExtOn !== false && !c.snap.audio && !c.snap.image && !c.snap.discMenuActive;
+    const snap = inputSnap();
+    const canUse = vrActionAllowed(snap);
     switch (act) {
       case 'vrPanel': {
         if (!canUse) return false;
@@ -144,12 +167,12 @@ export function useVrChrome(ctl: PlayerController, ctlRef: React.MutableRefObjec
         return true;
       }
       case 'vrReset':
-        if (!c.snap.vr?.enabled) return false;
+        if (!vrInteractive(snap)) return false;
         viewRef.current.reset();
         optsRef.current.flash(t('player.vr.viewReset'), 'globe');
         return true;
       case 'vrFreeLook':
-        if (!c.snap.vr?.enabled) return false;
+        if (!vrInteractive(snap)) return false;
         viewRef.current.toggleFreeLook(targetEl());
         return true;
       default:
@@ -157,10 +180,7 @@ export function useVrChrome(ctl: PlayerController, ctlRef: React.MutableRefObjec
     }
   };
 
-  const wantsMouse = (spec: string): boolean => {
-    const c = ctlRef.current;
-    return spec === 'MouseMiddle' && Boolean(c.snap.vr?.enabled) && !c.snap.audio && !c.snap.image;
-  };
+  const wantsMouse = (spec: string): boolean => vrWantsMouseSpec(spec, inputSnap());
 
   const onMouseDown = (e: MouseEvent, spec: string): boolean => {
     if (!wantsMouse(spec)) return false;
@@ -171,17 +191,16 @@ export function useVrChrome(ctl: PlayerController, ctlRef: React.MutableRefObjec
   };
 
   const onEscape = (): boolean => {
-    if (viewRef.current.freeLook) {
+    const decision = vrEscapeAction(viewRef.current.freeLook, viewRef.current.freeLookExitedAt(), performance.now());
+    if (decision === 'exit-freelook') {
       viewRef.current.exitFreeLook();
       return true;
     }
-    // Pointer Lock just exited on this Escape: keep fullscreen intact.
-    return performance.now() - viewRef.current.freeLookExitedAt() < 180;
+    return decision === 'swallow';
   };
 
   const onPointerDown = (e: React.PointerEvent, setDragging: (v: boolean) => void, suppressClickUntil: React.MutableRefObject<number>): boolean => {
-    const c = ctlRef.current;
-    if (!c.snap.vr?.enabled || c.snap.audio || c.snap.image || e.button !== 0) return false;
+    if (!vrWantsPointerDown(e.button, inputSnap())) return false;
     if (e.ctrlKey) {
       suppressClickUntil.current = performance.now() + 350;
       viewRef.current.toggleFreeLook(targetEl());
@@ -218,8 +237,7 @@ export function useVrChrome(ctl: PlayerController, ctlRef: React.MutableRefObjec
   };
 
   const onWheel = (e: React.WheelEvent, px: number): boolean => {
-    const c = ctlRef.current;
-    if (!c.snap.vr?.enabled || c.snap.audio || c.snap.image) return false;
+    if (!vrWantsWheel(inputSnap())) return false;
     if (e.altKey) {
       const deg = viewRef.current.rollBy(px < 0 ? -VR_WHEEL_ROLL_STEP : VR_WHEEL_ROLL_STEP);
       optsRef.current.flash(t('player.vr.rollToast', { deg: deg > 0 ? `+${deg}` : `${deg}` }), 'rotate-cw');

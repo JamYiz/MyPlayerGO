@@ -314,10 +314,17 @@ export function useVrView(ctl: PlayerController, active: boolean, onFreeLookChan
     }
   }, [enabled, limit180, vr.geometry, vr.fisheyeFov, schedule]);
 
-  // Clear pending flag on unmount.
+  // Clear pending flag and release Pointer Lock on unmount (e.g. closing fullscreen overlay).
   useEffect(
     () => () => {
       dirty.current = false;
+      if (freeLookRef.current && document.pointerLockElement) {
+        try {
+          document.exitPointerLock();
+        } catch {
+          /* ignore */
+        }
+      }
     },
     [],
   );
