@@ -4,7 +4,7 @@
     <img src="assets/brand/logo-light.png" width="72" height="72" alt="MyPlayerGO Logo" />
   </picture>
   <h1>MyPlayerGO 自用版</h1>
-  <p>在普通显示器上看 VR 全景视频，直接播放 STRM 文件，把已看记录发送到自己的服务。</p>
+  <p>在普通显示器上看 VR 全景视频，直接播放 STRM 文件，把已看记录发送到自己的服务，支持 16:9 背景图视图。</p>
   <p>
     <a href="https://github.com/JamYiz/MyPlayerGO/releases/latest"><img src="https://img.shields.io/badge/Windows_x64-Portable-2563eb" alt="最新便携版" /></a>
     <a href="https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml"><img src="https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml/badge.svg?branch=main" alt="构建和测试" /></a>
@@ -13,7 +13,7 @@
   <p><strong><a href="https://github.com/JamYiz/MyPlayerGO/releases/latest">下载 Windows x64 便携版</a></strong> · <a href="docs/webhook.md">Webhook 配置</a> · <a href="https://github.com/WhiteBr1ck/MyPlayerGO">上游项目</a> · <a href="README.en.md">English</a></p>
 </div>
 
-基于 [WhiteBr1ck/MyPlayerGO](https://github.com/WhiteBr1ck/MyPlayerGO)，按自己的使用习惯加了三个功能，打包成 Windows x64 便携版。其他平台的官方版本和使用文档见上游项目。
+基于 [WhiteBr1ck/MyPlayerGO](https://github.com/WhiteBr1ck/MyPlayerGO)，按自己的使用习惯加了四个功能，打包成 Windows x64 便携版。其他平台的官方版本和使用文档见上游项目。
 
 ## 自用改动
 
@@ -22,6 +22,7 @@
 | VR 全景播放 | 在「设置 → 扩展插件」开启「VR 全景播放」。支持 180°、360°、鱼眼和 EAC 等投影，可拖动视角、滚轮调整视野、切换双目布局。默认关闭。 |
 | STRM 播放 | 直接打开本地或网络共享里的 `.strm` 文件。支持相对路径、流媒体 URL、User-Agent 和 Referer。按原始条目记录进度。指针文件不提供离线下载。 |
 | 已看 Webhook | 在「设置 → 账号 → Webhook」选择来源。播放结束时进度达到 80% 即可发送通知。默认关闭。[配置与 Obsidian 示例](docs/webhook.md) |
+| 背景图视图 | 媒体服务器媒体库/收藏页右上角可一键切换「海报 / 背景图」16:9 横幅卡片（按库记住）；文件浏览页新增「背景图」视图，目录封面墙与剧集卡同步切为横幅显示。 |
 
 ## 快速开始
 
@@ -267,7 +268,7 @@
 
 ## 安装与更新
 
-> 以下为上游官方版本。需要 VR、STRM 和 Webhook 的用户请下载 [自用版](https://github.com/JamYiz/MyPlayerGO/releases/latest)。
+> 以下为上游官方版本。需要 VR、STRM、Webhook 和背景图视图的用户请下载 [自用版](https://github.com/JamYiz/MyPlayerGO/releases/latest)。
 
 ### Windows 安装
 

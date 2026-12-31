@@ -4,7 +4,7 @@
     <img src="assets/brand/logo-light.png" width="72" height="72" alt="MyPlayerGO Logo" />
   </picture>
   <h1>MyPlayerGO Personal Build</h1>
-  <p>Watch panoramic video on a flat screen, open STRM files and send watched events to your own services.</p>
+  <p>Watch panoramic video on a flat screen, open STRM files, send watched events to your own services, and browse with 16:9 backdrop cards.</p>
   <p>
     <a href="https://github.com/JamYiz/MyPlayerGO/releases/latest"><img src="https://img.shields.io/badge/Windows_x64-Portable-2563eb" alt="Latest portable build" /></a>
     <a href="https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml"><img src="https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml/badge.svg?branch=main" alt="Build and tests" /></a>
@@ -13,7 +13,7 @@
   <p><strong><a href="https://github.com/JamYiz/MyPlayerGO/releases/latest">Download for Windows x64</a></strong> · <a href="docs/webhook.md">Webhook guide (Chinese)</a> · <a href="https://github.com/WhiteBr1ck/MyPlayerGO">Upstream</a> · <a href="README.md">简体中文</a></p>
 </div>
 
-This is my personal build of [WhiteBr1ck/MyPlayerGO](https://github.com/WhiteBr1ck/MyPlayerGO), with three additions I use on Windows x64. See upstream for official builds on other platforms.
+This is my personal build of [WhiteBr1ck/MyPlayerGO](https://github.com/WhiteBr1ck/MyPlayerGO), with four additions I use on Windows x64. See upstream for official builds on other platforms.
 
 ## Changes in this build
 
@@ -22,6 +22,7 @@ This is my personal build of [WhiteBr1ck/MyPlayerGO](https://github.com/WhiteBr1
 | Panoramic VR | Enable VR in Settings → Extensions. Drag to look around, scroll to change the field of view and choose a stereo layout. Supports 180°, 360°, fisheye and EAC. Off by default. |
 | STRM playback | Open a local or shared `.strm` file. Supports relative paths, stream URLs, User-Agent and Referer. Playback history follows the original entry. Offline download is disabled for pointer files. |
 | Watched webhook | Choose sources in Settings → Account → Webhook. Playback ending at 80% or later sends a notification. Off by default. See the [Obsidian receiver](examples/obsidian_webhook.py). |
+| Backdrop view | Toggle between Poster and 16:9 Backdrop cards in media server libraries and favorites (remembered per library), or pick the Backdrops view in the file browser for files, folders and series. |
 
 ## Quick start
 
