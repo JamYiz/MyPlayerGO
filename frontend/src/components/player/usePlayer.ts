@@ -285,8 +285,8 @@ const EMPTY_WIN: PlayerWindowState = { fullscreen: false, maximized: false, onTo
 
 export const DEFAULT_PREFS: PlayerPrefs = { showNetSpeed: false, screenshotButton: false, seekForwardSec: 10, seekBackSec: 10, holdSpeed: 2.5, keyframeSeek: false, hdrSplash: true, language: 'zh-CN', hideChrome: '3', lyrics: true };
 
-/** Browser preview: ?hide=edge. */
-const PREVIEW_PREFS: PlayerPrefs = typeof window === 'undefined' ? DEFAULT_PREFS : { ...DEFAULT_PREFS, hideChrome: (new URLSearchParams(window.location.search).get('hide') as PlayerPrefs['hideChrome']) ?? '3' };
+/** Browser preview: ?hide=edge, ?click=1 (单击画面暂停). */
+const PREVIEW_PREFS: PlayerPrefs = typeof window === 'undefined' ? DEFAULT_PREFS : { ...DEFAULT_PREFS, hideChrome: (new URLSearchParams(window.location.search).get('hide') as PlayerPrefs['hideChrome']) ?? '3', clickPause: new URLSearchParams(window.location.search).has('click') };
 
 /** The playhead now, interpolated between mpv's updates while playing. */
 export function currentTime(ctl: Pick<PlayerController, 'clock'>): number {
