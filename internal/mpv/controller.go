@@ -381,14 +381,7 @@ type Controller struct {
 	sleepAt      int64
 	sleepEnd     bool
 	aspectMode   string
-	vr           VrMode
-	vrCam        VrCamera
-	vrCamDirty   bool
-	vrMu         sync.Mutex // serializes VR mode, reset and camera IPC; always before mu
-	vrCamRunning bool
-	vrEpoch      uint64
-	vrDetected   bool
-	vrCamFailed  bool
+	vr           vrState // VR panoramic projection state (vr.go)
 	// islandBlur is whether the island blur shader is loaded (full screen);
 	// blurMu keeps its updates in order (they come from page events).
 	islandBlur bool
@@ -610,8 +603,7 @@ func (c *Controller) stop() {
 	c.plug.forget()
 	// A handover the menu armed must not open the disc again once closed.
 	c.resetDiscMenu()
-	c.vrEpoch++
-	c.vrCamDirty = false
+	c.vrStopLocked()
 	c.mu.Unlock()
 
 	if chFile != "" {
@@ -1283,7 +1275,7 @@ func (c *Controller) loadInto(req PlayRequest) error {
 		_, _ = cc.call(time.Second, "vf", "remove", "@mpgel")
 	}
 	_ = c.SetLoopAB(-1, -1)
-	c.vrMu.Lock()
+	c.vrBeforeLoad()
 	c.mu.Lock()
 	oldCh := c.chaptersTempFile
 	c.chaptersTempFile = req.ChaptersFile
@@ -1296,16 +1288,9 @@ func (c *Controller) loadInto(req PlayRequest) error {
 	c.snap.DoviELDisabled = false
 	c.snap.DoviEL = ""
 	c.hdr10Plus, c.vpKey = false, ""
-	wasVr := c.resetVrForNewFileLocked()
-	aspect := c.aspectMode
+	c.vrReadyForSourceLocked()
 	c.resetDiscMenu()
 	c.mu.Unlock()
-	if wasVr {
-		if err := errors.Join(c.syncShaders(), c.SetAspect(aspect)); err != nil {
-			c.Notify(i18n.T("mpv.err.vr", err))
-		}
-	}
-	c.vrMu.Unlock()
 	if oldCh != "" && oldCh != req.ChaptersFile {
 		_ = os.Remove(oldCh)
 	}
@@ -1451,11 +1436,7 @@ func (c *Controller) snapshotLocked() LiveSnapshot {
 	if s.AspectMode == "" {
 		s.AspectMode = "fit"
 	}
-	s.Vr = c.vr
-	s.VrEpoch = c.vrEpoch
-	if s.Vr.Geometry == "" {
-		s.Vr = DefaultVrMode(VrDefaultFovDeg)
-	}
+	c.vrFillSnapshotLocked(&s)
 	s.UpdatedAt = time.Now().UnixMilli()
 	s.Tracks = append([]TrackInfo(nil), s.Tracks...)
 	s.Chapters = append([]ChapterItem(nil), s.Chapters...)
@@ -1787,7 +1768,7 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 			go c.applyTone()
 			go c.syncAnalysisParams()
 			go c.syncPluginShaders()
-			go c.maybeDetectVr(vp.W, vp.H, c.vrEpoch)
+			go c.maybeDetectVr(vp.W, vp.H, c.vr.epoch)
 			c.setHdrFormat(s)
 		}
 	case "hwdec-current":
@@ -2476,24 +2457,13 @@ func (c *Controller) SetAspect(mode string) error {
 	}
 	c.mu.Lock()
 	c.aspectMode = mode
-	vrOn := c.vr.Enabled
+	vrOn := c.vr.mode.Enabled
 	c.dirty = true
 	c.mu.Unlock()
 	if vrOn {
-		// While VR projection runs, keepaspect stays off so the shader's
-		// rectilinear frustum fills the window; mode is restored when VR turns off.
 		return nil
 	}
 	return c.applyAspect(keep, override, unscaled, panscan)
-}
-
-func (c *Controller) applyAspect(keep, override, unscaled string, panscan float64) error {
-	return errors.Join(
-		c.send("set_property", "keepaspect", keep),
-		c.send("set_property", "video-aspect-override", override),
-		c.send("set_property", "video-unscaled", unscaled),
-		c.send("set_property", "panscan", panscan),
-	)
 }
 
 func (c *Controller) SetAnalysisMode(mode string) error {

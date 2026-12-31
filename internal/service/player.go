@@ -1327,13 +1327,7 @@ type PlayerPrefsState struct {
 	MusicStyle string `json:"musicStyle"`
 	// PictureDisplay shows the screen's brightness beside a picture.
 	PictureDisplay bool `json:"pictureDisplay"`
-	// VR 全景播放: whether the built-in VR extension is enabled, and its
-	// player-side interaction preferences.
-	VrExtOn       bool    `json:"vrExtOn"`
-	VrInvertMouse bool    `json:"vrInvertMouse,omitempty"`
-	VrDefaultFov  float64 `json:"vrDefaultFov,omitempty"`
-	VrSensitivity float64 `json:"vrSensitivity,omitempty"`
-	VrLimit180    bool    `json:"vrLimit180"`
+	VrPrefsState
 }
 
 // holdSpeed is the setting HoldSpeed as the player uses it.
@@ -1365,15 +1359,7 @@ var PlayerPrefsEvent = mygo.NewEvent[PlayerPrefsState]("myplayergo:player-prefs"
 func (a *AppAPI) PlayerPrefs() PlayerPrefsState {
 	snap := a.store.Snapshot()
 	s := snap.Settings
-	fov := s.VrDefaultFov
-	if fov < mpv.VrMinFovDeg || fov > mpv.VrMaxFovDeg {
-		fov = mpv.VrDefaultFovDeg
-	}
-	sens := s.VrSensitivity
-	if sens < 0.3 || sens > 3.0 {
-		sens = 1.0
-	}
-	return PlayerPrefsState{ShowNetSpeed: s.ShowNetSpeed, ScreenshotButton: s.ScreenshotButton, SeekForwardSec: seekStep(s.SeekForwardSec), SeekBackSec: seekStep(s.SeekBackSec), KeyframeSeek: false, HoldSpeed: holdSpeed(s.HoldSpeed), HdrSplash: !s.HideHdrSplash, Language: i18n.Normalize(s.Language), BlurOff: s.BlurOff, Glass: s.PlayerGlass, HideChrome: hideChrome(s.FullscreenHideChrome), Theme: resolvedTheme(s.Theme), PlayerKeys: s.PlayerKeys, Lyrics: !s.LyricsOff, MusicStyle: musicStyle(s.MusicStyle), PictureDisplay: !s.PictureDisplayOff, VrExtOn: vrExtEnabled(snap), VrInvertMouse: s.VrInvertMouse, VrDefaultFov: fov, VrSensitivity: sens, VrLimit180: !s.VrLimit180Off}
+	return PlayerPrefsState{ShowNetSpeed: s.ShowNetSpeed, ScreenshotButton: s.ScreenshotButton, SeekForwardSec: seekStep(s.SeekForwardSec), SeekBackSec: seekStep(s.SeekBackSec), KeyframeSeek: false, HoldSpeed: holdSpeed(s.HoldSpeed), HdrSplash: !s.HideHdrSplash, Language: i18n.Normalize(s.Language), BlurOff: s.BlurOff, Glass: s.PlayerGlass, HideChrome: hideChrome(s.FullscreenHideChrome), Theme: resolvedTheme(s.Theme), PlayerKeys: s.PlayerKeys, Lyrics: !s.LyricsOff, MusicStyle: musicStyle(s.MusicStyle), PictureDisplay: !s.PictureDisplayOff, VrPrefsState: vrPrefsState(snap)}
 }
 
 func musicStyle(v string) string {

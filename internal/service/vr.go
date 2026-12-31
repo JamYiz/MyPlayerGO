@@ -5,6 +5,35 @@ import (
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/store"
 )
 
+// VrPrefsState carries player-side VR extension state and interaction preferences
+// embedded in PlayerPrefsState.
+type VrPrefsState struct {
+	VrExtOn       bool    `json:"vrExtOn"`
+	VrInvertMouse bool    `json:"vrInvertMouse,omitempty"`
+	VrDefaultFov  float64 `json:"vrDefaultFov,omitempty"`
+	VrSensitivity float64 `json:"vrSensitivity,omitempty"`
+	VrLimit180    bool    `json:"vrLimit180"`
+}
+
+func vrPrefsState(snap store.State) VrPrefsState {
+	s := snap.Settings
+	fov := s.VrDefaultFov
+	if fov < mpv.VrMinFovDeg || fov > mpv.VrMaxFovDeg {
+		fov = mpv.VrDefaultFovDeg
+	}
+	sens := s.VrSensitivity
+	if sens < 0.3 || sens > 3.0 {
+		sens = 1.0
+	}
+	return VrPrefsState{
+		VrExtOn:       vrExtEnabled(snap),
+		VrInvertMouse: s.VrInvertMouse,
+		VrDefaultFov:  fov,
+		VrSensitivity: sens,
+		VrLimit180:    !s.VrLimit180Off,
+	}
+}
+
 // vrExtEnabled reports whether the built-in VR extension switch is on.
 func vrExtEnabled(st store.State) bool {
 	return extOn(st.Extensions, store.VrExtensionID)
