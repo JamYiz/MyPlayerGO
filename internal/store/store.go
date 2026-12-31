@@ -127,10 +127,13 @@ type ExtensionItem struct {
 
 // EnhanceFeatures are 画面增强's switches. A part works only while the
 // extension itself is on too; Anime4K also needs its download in place
-// (Anime4KInstalled follows the disk).
+// (Anime4KInstalled follows the disk), and so does NScale (影视放大), which
+// comes with version 1.1 of the extension.
 type EnhanceFeatures struct {
 	Anime4K          bool `json:"anime4k"`
 	Anime4KInstalled bool `json:"anime4kInstalled"`
+	NScale           bool `json:"nscale"`
+	NScaleInstalled  bool `json:"nscaleInstalled"`
 	SdrToHdr         bool `json:"sdrToHdr"`
 	HdrToSdr         bool `json:"hdrToSdr"`
 	Interp           bool `json:"interp"` // 插帧
@@ -145,8 +148,8 @@ const EnhanceExtensionID = "ext-enhance"
 // whether it is installed follows the disk).
 func EnhanceExtension() ExtensionItem {
 	return ExtensionItem{
-		ID: EnhanceExtensionID, Name: "画面增强", Category: "quality", Version: "1.0", Author: "Anime4K / libplacebo / NVIDIA", Installed: false, Enabled: true, Tag: "超分 / HDR", Kind: "download",
-		Enhance: &EnhanceFeatures{Anime4K: true, SdrToHdr: true, HdrToSdr: true, Interp: true, RTX: true},
+		ID: EnhanceExtensionID, Name: "画面增强", Category: "quality", Version: "1.0", Author: "Anime4K / CB1 NScale / libplacebo / NVIDIA", Installed: false, Enabled: true, Tag: "超分 / HDR", Kind: "download",
+		Enhance: &EnhanceFeatures{Anime4K: true, NScale: true, SdrToHdr: true, HdrToSdr: true, Interp: true, RTX: true},
 	}
 }
 
