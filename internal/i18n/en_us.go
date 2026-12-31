@@ -135,6 +135,7 @@ var enUS = map[string]string{
 	"drive.err.signIn":              "Sign in to the drive",
 	"drive.err.noProgram":           "Install the Cloud Drives extension first",
 	"drive.err.off":                 "The Cloud Drives extension is switched off",
+	"drive.err.said":                "The drive says: %v",
 	"drive.err.open":                "Couldn't open the drive: %v",
 	"svc.err.needsLogin":            "Sign-in needed: edit the server and enter its user name and password",
 	"svc.err.accountInPlayer":       "Manage accounts in the main window",

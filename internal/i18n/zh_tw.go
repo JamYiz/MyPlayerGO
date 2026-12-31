@@ -135,6 +135,7 @@ var zhTW = map[string]string{
 	"drive.err.signIn":              "需要登入雲端硬碟",
 	"drive.err.noProgram":           "需要先安裝「雲端硬碟」擴充功能",
 	"drive.err.off":                 "「雲端硬碟」擴充功能已關閉",
+	"drive.err.said":                "雲端硬碟回傳：%v",
 	"drive.err.open":                "無法開啟雲端硬碟：%v",
 	"svc.err.needsLogin":            "需要登入：請編輯伺服器，填寫使用者名稱和密碼",
 	"svc.err.accountInPlayer":       "請在主視窗裡管理帳號",

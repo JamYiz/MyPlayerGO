@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1601,9 +1602,13 @@ func (c *Controller) explainRefusal(path string) {
 	if resp.StatusCode < 400 {
 		return
 	}
+	why := i18n.T("mpv.err.refused", resp.StatusCode)
+	if said, err := url.QueryUnescape(resp.Header.Get("X-MyPlayerGO-Reason")); err == nil && said != "" && strings.HasPrefix(l, "http://127.0.0.1") {
+		why = said // vfs.ReasonHeader: our own gateway knows more
+	}
 	c.mu.Lock()
 	if c.snap.Error != "" && c.currentReq.Path == path {
-		c.snap.Error = i18n.T("mpv.err.refused", resp.StatusCode)
+		c.snap.Error = why
 		c.dirty = true
 	}
 	c.mu.Unlock()
