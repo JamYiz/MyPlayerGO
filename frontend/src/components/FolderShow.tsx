@@ -42,9 +42,10 @@ export const ShowFolder: React.FC<{
   meta: MetaView | null;
   index: number;
   src: FolderSource;
+  wide?: boolean;
   onOpenShow: () => void;
   onOpen: () => void;
-}> = ({ entry, show, posterUrl, meta, index, src, onOpenShow, onOpen }) => {
+}> = ({ entry, show, posterUrl, meta, index, src, wide = false, onOpenShow, onOpen }) => {
   const t = useT();
   const { playItem, watchedIds, history, showToast } = useApp();
   const { isWatched, setWatched } = useWatchedMarks();
@@ -55,6 +56,7 @@ export const ShowFolder: React.FC<{
   const all = done >= n;
   const title = (!show.season && showsScrapedTitle() && meta?.kind === 'tv' && meta.title) || entry.name;
   const poster = posterUrl || meta?.posterUrl;
+  const backdrop = meta?.backdropUrl;
   const fail = (e: unknown) => showToast(errorMessage(e));
   const play = () =>
     void load(src, entry.path)
@@ -85,9 +87,20 @@ export const ShowFolder: React.FC<{
         aria-label={t('detail.series.ariaLabel', { title, count: n })}
         onClick={onOpenShow}
         onKeyDown={(e) => e.key === 'Enter' && onOpenShow()}
-        className="media-frame relative aspect-[2/3] w-full overflow-hidden"
+        className={`media-frame relative ${wide ? 'aspect-video' : 'aspect-[2/3]'} w-full overflow-hidden`}
       >
-        {poster ? (
+        {wide ? (
+          backdrop ? (
+            <img src={backdrop} alt="" draggable={false} loading="lazy" className="media-art h-full w-full object-cover" />
+          ) : poster ? (
+            <div className="media-art relative h-full w-full overflow-hidden" style={{ background: '#111' }}>
+              <img src={poster} alt="" draggable={false} loading="lazy" className="absolute inset-0 h-full w-full scale-125 object-cover opacity-70" style={{ filter: 'blur(22px) saturate(1.2)' }} />
+              <img src={poster} alt="" draggable={false} loading="lazy" className="relative h-full w-full object-contain drop-shadow-[0_6px_18px_rgba(0,0,0,0.65)]" />
+            </div>
+          ) : (
+            <PosterArt media={{ ...show.sample, title, episodeLabel: undefined }} aspect="wide" className="media-art" />
+          )
+        ) : poster ? (
           <img src={poster} alt="" draggable={false} loading="lazy" className="media-art h-full w-full object-cover" />
         ) : (
           <PosterArt media={{ ...show.sample, title, episodeLabel: undefined }} aspect="poster" className="media-art" />
@@ -97,7 +110,7 @@ export const ShowFolder: React.FC<{
           {all ? <Glyph name="check" size={11} strokeWidth={3} /> : n - done}
         </span>
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <PlayOrb onPlay={play} />
+          <PlayOrb size={wide ? 48 : undefined} onPlay={play} />
         </div>
       </div>
       <div className="mt-2.5 px-0.5">

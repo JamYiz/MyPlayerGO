@@ -333,6 +333,7 @@ export const enUS = {
     },
     view: {
       poster: 'Posters',
+      backdrop: 'Backdrops',
       icon: 'Icons',
       list: 'List',
     },
@@ -1018,6 +1019,7 @@ export const enUS = {
     },
     allGenres: 'All Genres',
     genre: 'Genre',
+    toggleBackdrop: 'Switch Poster / Backdrop',
     libLoadError: 'Unable to load this library',
     libEmpty: 'This library is empty',
     libNoMatch: 'No matching titles',
