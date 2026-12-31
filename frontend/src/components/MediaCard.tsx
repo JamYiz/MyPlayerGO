@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { isStrmPath } from '../lib/strm';
 import { useApp } from '../context/AppStore';
 import { t, useT } from '../i18n';
 import { HoverClip } from './HoverClip';
@@ -115,11 +116,11 @@ const TriedArt: React.FC<{ item: MediaItem; tries: string[]; bare?: boolean }> =
 const FrameArt: React.FC<{ item: MediaItem; bare?: boolean }> = ({ item, bare }) => {
   const { gatewayBase, settings, isDesktop } = useApp();
   const [state, setState] = React.useState<'loading' | 'ok' | 'none'>('loading');
-  const allowed = isDesktop && gatewayBase && item.isRealFile && (settings.frameThumbs === 'on' || (settings.frameThumbs !== 'off' && isLocalPath(item.path, item.serverId)));
+  const allowed = isDesktop && gatewayBase && item.isRealFile && !isStrmPath(item.path) && (settings.frameThumbs === 'on' || (settings.frameThumbs !== 'off' && isLocalPath(item.path, item.serverId)));
   const src = allowed ? `${gatewayBase}/thumb/frame?server=${encodeURIComponent(item.serverId)}&path=${encodeURIComponent(item.path)}` : '';
   return (
     <div className="media-art relative h-full w-full">
-      {state !== 'ok' && <PosterArt media={item} aspect="wide" bare={bare} />}
+      {(!src || state !== 'ok') && <PosterArt media={item} aspect="wide" bare={bare} />}
       {src && state !== 'none' && (
         <img
           src={src}

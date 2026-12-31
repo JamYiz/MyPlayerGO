@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { t } from '../i18n';
 import { getDesktopPlatform, isMyGoDesktop, onDesktopEvent } from './bridge';
-import { formatBytes } from './servers';
+import { formatBytes, isMediaServerProtocol } from './servers';
+import { isStrmPath } from './strm';
 import { INITIAL_MEDIA } from '../data/mockData';
 import type { MediaItem, MediaKind, MountServer, MSItem, MSSource } from '../types/app';
 
@@ -242,7 +243,7 @@ function onThisPC(p: string, serverId?: string): boolean {
 export function canDownload(k: DownloadKey | null | undefined, servers: MountServer[]): boolean {
   if (!k || !k.serverId || k.serverId === 'local' || onThisPC(k.path || '', k.serverId)) return false;
   const srv = servers.find((s) => s.id === k.serverId);
-  return Boolean(srv && DOWNLOAD_PROTOCOLS.has(srv.protocol));
+  return Boolean(srv && DOWNLOAD_PROTOCOLS.has(srv.protocol) && (isMediaServerProtocol(srv.protocol) || !isStrmPath(k.path)));
 }
 
 export function requestFromItem(item: MediaItem): DownloadRequest {

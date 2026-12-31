@@ -793,13 +793,23 @@ func checkSpace(dir string, left int64) error {
 	return nil
 }
 
+// downloadFolderFiles filters the listing used for both the estimate and transfer.
+// A .strm is only a pointer, not an offline copy of the movie.
+func downloadFolderFiles(ctx context.Context, srv store.MountServer, addr string) ([]vfs.RemoteFile, error) {
+	files, err := vfs.WalkRemote(ctx, srv, addr)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(files, func(f vfs.RemoteFile) bool { return vfs.IsStrmFile(f.Rel) }), nil
+}
+
 // list finds the files of a download: a folder's every file, or a file
 // with the external subtitles next to it.
 func (d *downloads) list(ctx context.Context, id string, srv store.MountServer, e dlEntry) error {
 	var sources []dlFile
 	switch {
 	case e.Folder:
-		files, err := vfs.WalkRemote(ctx, srv, e.Addr)
+		files, err := downloadFolderFiles(ctx, srv, e.Addr)
 		if err != nil {
 			if vfs.IsNotFound(err) {
 				return permanent(dlUserErr("dl.err.remoteMissing"))
@@ -1493,7 +1503,7 @@ func humanBytes(n int64) string {
 // validate checks that a request names a downloadable source.
 func (d *downloads) validate(req DownloadRequest) (store.MountServer, error) {
 	srv, ok := d.deps.server(req.ServerID)
-	if !ok || strings.TrimSpace(req.Path) == "" && req.RemoteID == "" {
+	if !ok || (strings.TrimSpace(req.Path) == "" && req.RemoteID == "") || (!req.Folder && !isMediaServer(srv) && vfs.IsStrmFile(req.Path)) {
 		return srv, errors.New(i18n.T("dl.err.unsupported"))
 	}
 	switch srv.Protocol {
@@ -1553,10 +1563,13 @@ func (d *downloads) estimate(reqs []DownloadRequest) (DownloadEstimate, error) {
 		case req.Folder:
 			addr, _ := vfs.FolderAddress(srv, req.Path)
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-			files, err := vfs.WalkRemote(ctx, srv, addr)
+			files, err := downloadFolderFiles(ctx, srv, addr)
 			cancel()
 			if err != nil {
 				return est, err
+			}
+			if len(files) == 0 {
+				return est, dlUserErr("dl.err.emptyFolder")
 			}
 			size = 0
 			for _, f := range files {
