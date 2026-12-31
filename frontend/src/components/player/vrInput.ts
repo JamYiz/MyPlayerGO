@@ -8,14 +8,16 @@ export const VR_ESCAPE_GRACE_MS = 180;
 export interface VrInputSnap {
   vrExtOn?: boolean;
   vrEnabled?: boolean;
+  /** Recognised as VR, or shown as VR before. */
+  vrDetected?: boolean;
   audio?: boolean;
   image?: boolean;
   discMenuActive?: boolean;
 }
 
-/** Whether VR mode-level shortcuts (panel, cycle, toggle) may run on this file. */
+/** Whether the VR keys (panel, cycle, toggle) work on this file: a VR film's only, any other keeps its Tab. */
 export function vrActionAllowed(s: VrInputSnap): boolean {
-  return s.vrExtOn !== false && !s.audio && !s.image && !s.discMenuActive;
+  return Boolean(s.vrExtOn) && Boolean(s.vrEnabled || s.vrDetected) && !s.audio && !s.image && !s.discMenuActive;
 }
 
 /** Whether live VR camera interactions (drag, wheel, middle-click, reset, free-look) are active. */
@@ -53,4 +55,39 @@ export function vrEscapeAction(freeLook: boolean, exitedAt: number, now: number)
 /** Exiting or entering fullscreen must leave VR free-look and release Pointer Lock. */
 export function vrFreeLookShouldExitOnFullscreen(prevFullscreen: boolean, nextFullscreen: boolean, freeLook: boolean): boolean {
   return prevFullscreen !== nextFullscreen && freeLook;
+}
+
+/**
+ * The words of the keyword field, split at commas and line breaks. A pattern
+ * (re:…) keeps the commas inside its brackets: re:ab{2,3}, re:[,x].
+ */
+export function splitKeywords(raw: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let close = ''; // the bracket a pattern is inside of
+  const end = () => {
+    if (cur.trim()) out.push(cur.trim());
+    cur = close = '';
+  };
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    const pattern = /^\s*re:/i.test(cur);
+    if (pattern && ch === '\\' && i + 1 < raw.length) {
+      cur += ch + raw[++i];
+      continue;
+    }
+    if (ch === '\n' || (!close && (ch === ',' || ch === '，'))) {
+      end();
+      continue;
+    }
+    if (close && ch === close) close = '';
+    else if (pattern && !close) {
+      const pair = { '{': '}', '[': ']' }[ch];
+      // Still being typed: a bracket that never closes takes no other word.
+      if (pair && raw.indexOf(pair, i) > 0) close = pair;
+    }
+    cur += ch;
+  }
+  end();
+  return out;
 }
