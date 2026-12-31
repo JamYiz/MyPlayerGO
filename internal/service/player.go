@@ -1329,6 +1329,7 @@ type PlayerPrefsState struct {
 	PictureDisplay bool `json:"pictureDisplay"`
 	// FileNames: files go by their whole name (显示刮削后的片名 is off).
 	FileNames bool `json:"fileNames"`
+	VrPrefsState
 }
 
 // holdSpeed is the setting HoldSpeed as the player uses it.
@@ -1358,8 +1359,9 @@ var PlayerPrefsEvent = mygo.NewEvent[PlayerPrefsState]("myplayergo:player-prefs"
 
 // PlayerPrefs returns the player pages' settings.
 func (a *AppAPI) PlayerPrefs() PlayerPrefsState {
-	s := a.store.Snapshot().Settings
-	return PlayerPrefsState{ShowNetSpeed: s.ShowNetSpeed, ScreenshotButton: s.ScreenshotButton, SeekForwardSec: seekStep(s.SeekForwardSec), SeekBackSec: seekStep(s.SeekBackSec), KeyframeSeek: false, HoldSpeed: holdSpeed(s.HoldSpeed), HdrSplash: !s.HideHdrSplash, Language: i18n.Normalize(s.Language), BlurOff: s.BlurOff, Glass: s.PlayerGlass, HideChrome: hideChrome(s.FullscreenHideChrome), Theme: resolvedTheme(s.Theme), PlayerKeys: s.PlayerKeys, Lyrics: !s.LyricsOff, MusicStyle: musicStyle(s.MusicStyle), PictureDisplay: !s.PictureDisplayOff, FileNames: !s.ShowScrapedTitle}
+	snap := a.store.Snapshot()
+	s := snap.Settings
+	return PlayerPrefsState{ShowNetSpeed: s.ShowNetSpeed, ScreenshotButton: s.ScreenshotButton, SeekForwardSec: seekStep(s.SeekForwardSec), SeekBackSec: seekStep(s.SeekBackSec), KeyframeSeek: false, HoldSpeed: holdSpeed(s.HoldSpeed), HdrSplash: !s.HideHdrSplash, Language: i18n.Normalize(s.Language), BlurOff: s.BlurOff, Glass: s.PlayerGlass, HideChrome: hideChrome(s.FullscreenHideChrome), Theme: resolvedTheme(s.Theme), PlayerKeys: s.PlayerKeys, Lyrics: !s.LyricsOff, MusicStyle: musicStyle(s.MusicStyle), PictureDisplay: !s.PictureDisplayOff, FileNames: !s.ShowScrapedTitle, VrPrefsState: vrPrefsState(snap)}
 }
 
 func musicStyle(v string) string {

@@ -1,4 +1,5 @@
 import { chapterMarks, followsDrag } from '../../components/player/scrubMath';
+import { VR_ESCAPE_GRACE_MS, vrActionAllowed, vrEscapeAction, vrFreeLookShouldExitOnFullscreen, vrInteractive, vrWantsMouseSpec, vrWantsPointerDown, vrWantsWheel } from '../../components/player/vrInput';
 import type { PluginInfo } from '../../types/app';
 import { accentInUse, LOOK_VARS, lookVars, pluginText, themeInUse } from '../pluginLook';
 import type { CalendarEpisode, CalendarItem, CalendarSource, HistoryEntry, MediaItem, MetaView } from '../../types/app';
@@ -157,6 +158,16 @@ export function run(): number {
   eq('only what it gives', [vars['--bg-window'], vars['--bg-raised'], vars['--bg-canvas'], vars['--bg-sunken'], vars['--field-bg-focus']], ['#e3eae1', '#fcfefb', undefined, undefined, '#fcfefb']);
   eq('nothing for the other appearance', [lookVars(moss.dark, 'dark'), lookVars(undefined, 'light')], [{}, {}]);
   eq('only known variables', Object.keys(vars).every((k) => (LOOK_VARS as readonly string[]).includes(k)), true);
+
+  // VR chrome input guards: plain 2D video passthrough, Escape grace, and fullscreen exit during free-look
+  const flatVideo = { vrExtOn: true, vrEnabled: false, audio: false, image: false, discMenuActive: false };
+  const vrOffExt = { vrExtOn: false, vrEnabled: false, audio: false, image: false, discMenuActive: false };
+  const vrActive = { vrExtOn: true, vrEnabled: true, audio: false, image: false, discMenuActive: false };
+  eq('vr off leaves plain video mouse/wheel untouched', [vrInteractive(flatVideo), vrWantsMouseSpec('MouseMiddle', flatVideo), vrWantsPointerDown(0, flatVideo), vrWantsWheel(flatVideo)], [false, false, false, false]);
+  eq('vr ext disabled blocks VR actions', [vrActionAllowed(vrOffExt), vrActionAllowed(flatVideo), vrActionAllowed({ ...vrActive, audio: true }), vrActionAllowed({ ...vrActive, discMenuActive: true })], [false, true, false, false]);
+  eq('vr active captures middle click, left drag, and wheel only', [vrWantsMouseSpec('MouseMiddle', vrActive), vrWantsMouseSpec('MouseBack', vrActive), vrWantsPointerDown(0, vrActive), vrWantsPointerDown(2, vrActive), vrWantsWheel(vrActive)], [true, false, true, false, true]);
+  eq('vr free-look Escape exits first, swallows grace window, then passes through', [vrEscapeAction(true, 0, 1000), vrEscapeAction(false, 1000, 1000 + VR_ESCAPE_GRACE_MS - 1), vrEscapeAction(false, 1000, 1000 + VR_ESCAPE_GRACE_MS), vrEscapeAction(false, 0, 100)], ['exit-freelook', 'swallow', 'passthrough', 'passthrough']);
+  eq('exiting fullscreen during free-look forces free-look exit', [vrFreeLookShouldExitOnFullscreen(true, false, true), vrFreeLookShouldExitOnFullscreen(true, true, true), vrFreeLookShouldExitOnFullscreen(true, false, false), vrFreeLookShouldExitOnFullscreen(false, true, true)], [true, false, false, true]);
 
   console.log(`${passes} passed, ${failures} failed`);
   return failures;

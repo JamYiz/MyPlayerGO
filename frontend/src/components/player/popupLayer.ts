@@ -54,7 +54,7 @@ export function useStatsOpen(): boolean {
   return on;
 }
 
-export type CardKind = 'speed' | 'subtitle' | 'audio' | 'picture' | 'aspect' | 'chapters' | 'info' | 'enhance' | 'channels' | 'danmaku' | 'playlist';
+export type CardKind = 'speed' | 'subtitle' | 'audio' | 'picture' | 'aspect' | 'chapters' | 'info' | 'enhance' | 'channels' | 'danmaku' | 'playlist' | 'vr';
 
 /** The spinner over the picture while it loads or waits for data. */
 export interface BusyState {
@@ -108,7 +108,11 @@ export type PopupMessage =
    * which then closes the panel itself. */
   | { type: 'stats-rect'; panel: TipRect | null; close: TipRect | null }
   /** A key pressed while the popup layer had the keyboard: the player page handles it. */
-  | { type: 'key'; key: string; code: string; shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean };
+  | { type: 'key'; key: string; code: string; shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean }
+  /** Requests the player page to enter VR free-look mode. */
+  | { type: 'vr-freelook' }
+  /** Requests the player page to open the VR projection card. */
+  | { type: 'open-vr' };
 
 const CHANNEL = 'myplayergo-popup';
 
