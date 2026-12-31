@@ -266,6 +266,8 @@ export interface PlayMediaRequest {
   hasBlurayMenu: boolean;
   standalone: boolean;
   reportItemId?: string;
+  moviePartId?: string;
+  fromStart?: boolean;
   logoUrl?: string;
   blurayMenu?: boolean;
   forceDirect?: boolean;
