@@ -3,33 +3,37 @@
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-dark.png" />
     <img src="assets/brand/logo-light.png" width="72" height="72" alt="MyPlayerGO Logo" />
   </picture>
-  <h1>MyPlayerGO</h1>
-  <p><strong>An out-of-the-box desktop player and poster-wall media library, built with MyGO and mpv.</strong></p>
-  <p>Local / SMB / WebDAV / NFS / SFTP / FTP / Jellyfin / Emby / Plex / fnOS Video<br />Dual-Layer Dolby Vision, Blu-ray Menus, HDR Tone Mapping, Live HDR Analysis, Multi-Source Scraping, Offline Downloads, IPTV, Cloud Sync, AI API</p>
-
+  <h1>MyPlayerGO · JamYiz Edition</h1>
+  <p>Watch panoramic video on a flat screen, open STRM files and send watched events to your own services.</p>
   <p>
-    <a href="https://github.com/WhiteBr1ck/MyPlayerGO/releases"><img src="https://img.shields.io/github/v/release/WhiteBr1ck/MyPlayerGO?label=Release&color=2563eb" height="20" alt="Release" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/github/license/WhiteBr1ck/MyPlayerGO?label=License&color=16a34a" height="20" alt="GPL-3.0 License" /></a>
-    <img src="https://img.shields.io/badge/Core-mpv%20%2B%20libplacebo-0f172a" height="20" alt="mpv + libplacebo" />
-    <a href="https://github.com/WhiteBr1ck/MyPlayerGO/issues/28"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20iOS-475569" height="20" alt="Windows | macOS | Linux | iOS" /></a>
-    <a href="https://t.me/myplayergo"><img src="https://img.shields.io/badge/Telegram-%40myplayergo-26A5E4?logo=telegram&logoColor=white" height="20" alt="Telegram Group" /></a>
-    <a href="https://awesomemygo.dev/apps/myplayergo"><img src="https://awesomemygo.dev/badge.svg" height="20" alt="Listed on Awesome MyGo" /></a>
-    <a href="https://afdian.com/a/whitebr1ck"><img src="https://img.shields.io/badge/Afdian-Sponsor-946ce6" height="20" alt="Sponsor on Afdian" /></a>
+    <a href="https://github.com/JamYiz/MyPlayerGO/releases/latest"><img src="https://img.shields.io/github/v/release/JamYiz/MyPlayerGO?label=Windows%20x64" alt="Latest portable build" /></a>
+    <a href="https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml"><img src="https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml/badge.svg?branch=main" alt="Build and tests" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-16a34a" alt="GPL-3.0" /></a>
   </p>
-
-  <p><strong><a href="https://myplayergo.whitebr1ck.com/en/">Website</a></strong> | <strong><a href="https://myplayergo.whitebr1ck.com/en/docs/install">Documentation</a></strong> | <strong><a href="https://myplayergo.whitebr1ck.com/en/#download">Download</a></strong></p>
-  <p><a href="README.md">简体中文</a> | <strong>English</strong></p>
-  <p>
-    <a href="#features">Features</a> |
-    <a href="#screenshots">Screenshots</a> |
-    <a href="#visuals-and-interaction">Visuals</a> |
-    <a href="#extensions">Extensions</a> |
-    <a href="#ai-integration-off-by-default">AI API</a> |
-    <a href="#installation-and-updates">Install</a> |
-    <a href="#documentation">Documentation</a> |
-    <a href="#changelog">Changelog</a>
-  </p>
+  <p><strong><a href="https://github.com/JamYiz/MyPlayerGO/releases/latest">Download for Windows x64</a></strong> · <a href="docs/webhook.md">Webhook guide (Chinese)</a> · <a href="https://github.com/WhiteBr1ck/MyPlayerGO">Upstream</a> · <a href="README.md">简体中文</a></p>
 </div>
+
+This independently maintained fork of [WhiteBr1ck/MyPlayerGO](https://github.com/WhiteBr1ck/MyPlayerGO) combines three features on main and ships portable builds for Windows x64. See upstream for official builds on other platforms.
+
+## Fork features
+
+| Feature | Getting started |
+| --- | --- |
+| Panoramic VR | Enable VR in Settings → Extensions. Drag to look around, scroll to change the field of view and choose a stereo layout. Supports 180°, 360°, fisheye and EAC. Off by default. |
+| STRM playback | Open a local or shared `.strm` file. Supports relative paths, stream URLs, User-Agent and Referer. Playback history follows the original entry. Offline download is disabled for pointer files. |
+| Watched webhook | Choose sources in Settings → Account → Webhook. Playback ending at 80% or later sends a notification. Off by default. See the [Obsidian receiver](examples/obsidian_webhook.py). |
+
+## Quick start
+
+1. Go to [Releases](https://github.com/JamYiz/MyPlayerGO/releases/latest) and download the file ending in `windows-x64-portable.zip`. The Source code links contain source archives.
+2. Exit any running copy of MyPlayerGO. Extract the whole ZIP into a writable folder and open `MyPlayerGO.exe`. Settings and history default to the adjacent `data` directory.
+3. To update, back up `data`, quit the app and extract the new archive over the existing files. Portable builds notify you of updates. Use `SHA256SUMS.txt` from the same release to verify the ZIP.
+
+## Builds and releases
+
+Every push to `main` runs [CI](https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml) and builds the Windows portable artifact. After updating `VERSION`, maintainers can choose Actions → CI → Run workflow on `main` and select `publish` to release it after checks pass. Separate feature branches are used for upstream PRs.
+
+The following sections retain the upstream feature overview, platform comparison and installation instructions. Use the download link above for this edition.
 
 <p align="center">
   <img src="docs/images/hero-main.png" alt="MyPlayerGO main library view" width="100%" />
@@ -58,7 +62,6 @@
 - **Custom shortcuts**: Every player action can get its own key, wheel direction, or middle or side mouse button. Holding a seek key plays fast forwards or backwards.
 - **Resume & Watched Marks**: Every title resumes where you left off. Finished films and episodes carry a watched mark on posters and lists, can be marked by hand, and stay in step with Jellyfin, Emby, Plex, and fnOS Video.
 - **Trakt & Bangumi Sync**: Sign in and finished films and episodes are recorded on Trakt, anime on Bangumi; what you watched elsewhere is marked as watched. Titles on media servers can be left out.
-- **[Watched webhook](docs/webhook.md)** — On desktop, send a viewing record when playback ends at 80% or later. Opt in by folder or server.
 - **Calendar**: This week's anime by day, with times, episodes, and Bangumi scores. Choose the regions to show. Open a show to play it; with several sources you can switch, and watched episodes count for all of them. Without a source, it leads to Bangumi or TMDB.
 - **Intro & Credits Skip**: Reads media server markers and chapter names to detect intros, recaps, credits, and previews, with one-click skip, auto-skip, and auto-play next episode.
 - **Offline Downloads**: Download files, matching external subtitles, whole seasons, or entire folders (including Blu-ray discs) from SMB, WebDAV, NFS, SFTP, FTP, Jellyfin, Emby, and Plex, with resume, speed limits, and concurrency control. Downloaded titles play from disk while keeping original library progress, with optional pause-while-playing and delete-after-watching.
@@ -263,6 +266,8 @@ The library, network shares, media servers, scraping, subtitles, danmaku, downlo
 ---
 
 ## Installation and Updates
+
+> These instructions cover upstream builds. Download the [JamYiz portable edition](https://github.com/JamYiz/MyPlayerGO/releases/latest) for the features above.
 
 ### Windows
 

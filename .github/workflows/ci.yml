@@ -8,6 +8,14 @@ on:
     branches: [main, macos-mpv]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the Windows portable build using VERSION
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -57,3 +65,41 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then GOOS=darwin GOARCH=arm64 go build -o /dev/null ./cmd/myplayergo
           else GOOS=windows GOARCH=amd64 go build -o /dev/null ./cmd/myplayergo; fi
+
+      - name: Package Windows x64 portable
+        if: runner.os == 'Windows' && github.repository == 'JamYiz/MyPlayerGO' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: pwsh
+        run: ./scripts/package-enhanced.ps1
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows' && github.repository == 'JamYiz/MyPlayerGO' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: windows-x64-portable
+          path: dist/release/
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    needs: check
+    if: github.repository == 'JamYiz/MyPlayerGO' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64-portable
+          path: dist/release
+      - name: Publish the verified portable build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(tr -d '\r\n' < VERSION)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-jamyiz\.[0-9]+$ ]]
+          (cd dist/release && sha256sum -c SHA256SUMS.txt)
+          gh release create "v$version" --target "$GITHUB_SHA" --title "MyPlayerGO $version" --generate-notes \
+            "dist/release/MyPlayerGO-$version-windows-x64-portable.zip" dist/release/SHA256SUMS.txt

@@ -2,7 +2,7 @@
 // packages the app knows, the catalogue it reads them from and the note an
 // installed one keeps in its folder.
 //
-// The catalogue is one fixed GitHub release of the app's own repository,
+// The catalogue is one fixed GitHub release of the upstream repository,
 // tagged "extensions" and marked pre-release (so releases/latest keeps
 // pointing at the app): its assets are each package's zip and
 // extensions.json (Manifest). build/tools/extpack builds both
@@ -179,7 +179,7 @@ func FeedURL() string {
 	return releaseURL + ManifestName
 }
 
-const releaseURL = "https://github.com/" + buildinfo.Repo + "/releases/download/" + Tag + "/"
+const releaseURL = "https://github.com/" + buildinfo.Upstream + "/releases/download/" + Tag + "/"
 
 // mirrors are public GitHub download mirrors, asked as
 // https://<mirror>/<the GitHub address>. Only for files whose SHA-256 is

@@ -3,33 +3,37 @@
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-dark.png" />
     <img src="assets/brand/logo-light.png" width="72" height="72" alt="MyPlayerGO Logo" />
   </picture>
-  <h1>MyPlayerGO</h1>
-  <p><strong>开箱即用的桌面播放器与海报墙媒体库，基于 MyGO 和 mpv 搭建。</strong></p>
-  <p>本地 / SMB / WebDAV / NFS / SFTP / FTP / Jellyfin / Emby / Plex / 飞牛影视<br />双层杜比、蓝光菜单、HDR 映射、实时亮度分析、多源刮削、离线下载、IPTV 直播、云同步、AI 接口</p>
-
+  <h1>MyPlayerGO · JamYiz 增强版</h1>
+  <p>在普通显示器上看 VR 全景视频，直接播放 STRM 文件，把已看记录发送到自己的服务。</p>
   <p>
-    <a href="https://github.com/WhiteBr1ck/MyPlayerGO/releases"><img src="https://img.shields.io/github/v/release/WhiteBr1ck/MyPlayerGO?label=Release&color=2563eb" height="20" alt="Release" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/github/license/WhiteBr1ck/MyPlayerGO?label=License&color=16a34a" height="20" alt="GPL-3.0 License" /></a>
-    <img src="https://img.shields.io/badge/Core-mpv%20%2B%20libplacebo-0f172a" height="20" alt="mpv + libplacebo" />
-    <a href="https://github.com/WhiteBr1ck/MyPlayerGO/issues/28"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20iOS-475569" height="20" alt="Windows | macOS | Linux | iOS" /></a>
-    <a href="https://t.me/myplayergo"><img src="https://img.shields.io/badge/Telegram-%40myplayergo-26A5E4?logo=telegram&logoColor=white" height="20" alt="Telegram 交流群" /></a>
-    <a href="https://awesomemygo.dev/apps/myplayergo"><img src="https://awesomemygo.dev/badge.svg" height="20" alt="Listed on Awesome MyGo" /></a>
-    <a href="https://afdian.com/a/whitebr1ck"><img src="https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%B5%9E%E5%8A%A9%E6%94%AF%E6%8C%81-946ce6" height="20" alt="爱发电赞助支持" /></a>
+    <a href="https://github.com/JamYiz/MyPlayerGO/releases/latest"><img src="https://img.shields.io/github/v/release/JamYiz/MyPlayerGO?label=Windows%20x64" alt="最新便携版" /></a>
+    <a href="https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml"><img src="https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml/badge.svg?branch=main" alt="构建和测试" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-16a34a" alt="GPL-3.0" /></a>
   </p>
-
-  <p><strong><a href="https://myplayergo.whitebr1ck.com">官网</a></strong> | <strong><a href="https://myplayergo.whitebr1ck.com/docs/install">使用文档</a></strong> | <strong><a href="https://myplayergo.whitebr1ck.com/#download">下载</a></strong></p>
-  <p><strong>简体中文</strong> | <a href="README.en.md">English</a></p>
-  <p>
-    <a href="#主要功能">主要功能</a> |
-    <a href="#界面预览">界面预览</a> |
-    <a href="#视觉与交互">视觉与交互</a> |
-    <a href="#扩展插件持续更新中">扩展插件</a> |
-    <a href="#ai-接入默认关闭">AI 接入</a> |
-    <a href="#安装与更新">安装与更新</a> |
-    <a href="#使用文档">使用文档</a> |
-    <a href="#更新日志">更新日志</a>
-  </p>
+  <p><strong><a href="https://github.com/JamYiz/MyPlayerGO/releases/latest">下载 Windows x64 便携版</a></strong> · <a href="docs/webhook.md">Webhook 配置</a> · <a href="https://github.com/WhiteBr1ck/MyPlayerGO">上游项目</a> · <a href="README.en.md">English</a></p>
 </div>
+
+这是基于 [WhiteBr1ck/MyPlayerGO](https://github.com/WhiteBr1ck/MyPlayerGO) 的个人维护分支。主分支集成以下三个功能，独立发布 Windows x64 便携包。其他平台的官方版本和使用文档见上游项目。
+
+## 增强功能
+
+| 功能 | 如何使用 |
+| --- | --- |
+| VR 全景播放 | 在「设置 → 扩展插件」开启「VR 全景播放」。支持 180°、360°、鱼眼和 EAC 等投影，可拖动视角、滚轮调整视野、切换双目布局。默认关闭。 |
+| STRM 播放 | 直接打开本地或网络共享里的 `.strm` 文件。支持相对路径、流媒体 URL、User-Agent 和 Referer。按原始条目记录进度。指针文件不提供离线下载。 |
+| 已看 Webhook | 在「设置 → 账号 → Webhook」选择来源。播放结束时进度达到 80% 即可发送通知。默认关闭。[配置与 Obsidian 示例](docs/webhook.md) |
+
+## 快速开始
+
+1. 在 [Releases](https://github.com/JamYiz/MyPlayerGO/releases/latest) 下载文件名以 `windows-x64-portable.zip` 结尾的压缩包。GitHub 自动生成的 Source code 是源码。
+2. 退出其他 MyPlayerGO 实例，完整解压到可写文件夹，运行 `MyPlayerGO.exe`。便携版默认在同目录的 `data` 中保存设置和播放记录。
+3. 更新时先备份 `data`，退出播放器后解压新版覆盖程序文件。便携版只提示更新。可用同一 Release 的 `SHA256SUMS.txt` 核对压缩包。
+
+## 构建与发布
+
+每次推送到 `main`，[CI](https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml) 会检查代码并生成 Windows 便携包。维护者更新 `VERSION` 后，可在 Actions → CI → Run workflow 选择 `main` 并勾选 `publish`，待检查通过后发布新版本。功能分支单独用于向上游提交 PR。
+
+以下保留上游的功能介绍、平台对照和安装说明。增强版请使用本页顶部的下载链接。
 
 <p align="center">
   <img src="docs/images/hero-main.png" alt="MyPlayerGO 主界面" width="100%" />
@@ -58,7 +62,6 @@
 - **自定义快捷键**：播放器的每个操作都能改按键，支持滚轮、鼠标中键和侧键；长按快进、快退键可倍速快放和倒放。
 - **断点续播与已看标记**：自动记住每部影片看到的位置，下次接着播放；看完的影片和剧集在海报与列表上显示已看标记，也可手动标记，并与 Jellyfin、Emby、Plex、飞牛影视的播放进度同步。
 - **Trakt 与 Bangumi 同步**：登录后，看完的影片和剧集自动记到 Trakt，番剧记到 Bangumi，在别处看过的也会标为已看；可选择不包含媒体服务器上的影片。
-- **[已看 Webhook](docs/webhook.md)**：桌面端可按来源选择，播放结束且进度达到 80% 时发送观影记录，支持本地自动化。默认关闭。
 - **日历**：按星期查看本周番剧的播出时间、集数与 Bangumi 评分，点开即是详情页；可选择显示的地区；同一部番有多个片源时可切换，看过的集数通用，没有片源可跳转 Bangumi 或 TMDB。
 - **片头片尾跳过**：依据媒体服务器标记与章节信息自动识别剧集片头、前情提要、片尾与下集预告，支持一键跳过、自动跳过或播完自动下一集。
 - **离线下载**：支持从 SMB、WebDAV、NFS、SFTP、FTP 与 Jellyfin、Emby、Plex 下载原文件、同名外挂字幕及整个文件夹（含蓝光原盘），支持断点续传、限速与并发控制；播已下载影片时自动使用本地文件并保留原条目进度，可选播时暂停下载及看完自动删除。
@@ -263,6 +266,8 @@
 ---
 
 ## 安装与更新
+
+> 以下为上游官方版本。需要 VR、STRM 和 Webhook 的用户请下载 [JamYiz 便携版](https://github.com/JamYiz/MyPlayerGO/releases/latest)。
 
 ### Windows 安装
 
