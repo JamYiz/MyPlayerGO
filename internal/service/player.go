@@ -1340,6 +1340,7 @@ type PlayerPrefsState struct {
 	FileNames bool `json:"fileNames"`
 	// ClickPause: a click on the picture pauses.
 	ClickPause bool `json:"clickPause"`
+	VrPrefsState
 }
 
 // holdSpeed is the setting HoldSpeed as the player uses it.
@@ -1369,8 +1370,9 @@ var PlayerPrefsEvent = mygo.NewEvent[PlayerPrefsState]("myplayergo:player-prefs"
 
 // PlayerPrefs returns the player pages' settings.
 func (a *AppAPI) PlayerPrefs() PlayerPrefsState {
-	s := a.store.Snapshot().Settings
-	return PlayerPrefsState{ShowNetSpeed: s.ShowNetSpeed, ScreenshotButton: s.ScreenshotButton, SeekForwardSec: seekStep(s.SeekForwardSec), SeekBackSec: seekStep(s.SeekBackSec), KeyframeSeek: false, HoldSpeed: holdSpeed(s.HoldSpeed), HdrSplash: !s.HideHdrSplash, Language: i18n.Normalize(s.Language), BlurOff: s.BlurOff, Glass: s.PlayerGlass, HideChrome: hideChrome(s.FullscreenHideChrome), Theme: resolvedTheme(s.Theme), PlayerKeys: s.PlayerKeys, Lyrics: !s.LyricsOff, MusicStyle: musicStyle(s.MusicStyle), PictureDisplay: !s.PictureDisplayOff, FileNames: !s.ShowScrapedTitle, ClickPause: s.ClickPause}
+	snap := a.store.Snapshot()
+	s := snap.Settings
+	return PlayerPrefsState{ShowNetSpeed: s.ShowNetSpeed, ScreenshotButton: s.ScreenshotButton, SeekForwardSec: seekStep(s.SeekForwardSec), SeekBackSec: seekStep(s.SeekBackSec), KeyframeSeek: false, HoldSpeed: holdSpeed(s.HoldSpeed), HdrSplash: !s.HideHdrSplash, Language: i18n.Normalize(s.Language), BlurOff: s.BlurOff, Glass: s.PlayerGlass, HideChrome: hideChrome(s.FullscreenHideChrome), Theme: resolvedTheme(s.Theme), PlayerKeys: s.PlayerKeys, Lyrics: !s.LyricsOff, MusicStyle: musicStyle(s.MusicStyle), PictureDisplay: !s.PictureDisplayOff, FileNames: !s.ShowScrapedTitle, ClickPause: s.ClickPause, VrPrefsState: vrPrefsState(snap)}
 }
 
 func musicStyle(v string) string {
@@ -1408,6 +1410,7 @@ func (a *AppAPI) MpvSeekKeyframe(dir int) error {
 func (a *AppAPI) emitPlayerPrefs() {
 	go a.mpv.KeepDolby(a.store.Snapshot().Settings.KeepDolbyVision)
 	p := a.PlayerPrefs()
+	a.mpv.SetVrPrefs(p.VrDefaultFov, p.VrLimit180)
 	for _, w := range a.playerWindows() {
 		_ = PlayerPrefsEvent.Emit(w, p)
 	}

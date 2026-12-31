@@ -593,6 +593,18 @@ type SoftwareSettings struct {
 	DownloadLimitMBps        int    `json:"downloadLimitMBps,omitempty"`
 	DownloadKeepWhilePlaying bool   `json:"downloadKeepWhilePlaying,omitempty"`
 	DownloadDeleteWatched    bool   `json:"downloadDeleteWatched,omitempty"`
+	// VR 全景播放 (internal/mpv/vr.go): VrAutoDetectOff disables automatic VR
+	// format detection; VrAuto2to1 treats untagged high-res (>=3840) 2:1 files
+	// as VR180 SBS; VrDefaultFov is the starting horizontal FOV in degrees
+	// (0 = 100); VrInvertMouse flips drag/free-look direction; VrKeywords are
+	// custom keywords or "re:<regex>" rules for auto-detection.
+	VrAutoDetectOff bool     `json:"vrAutoDetectOff,omitempty"`
+	VrAuto2to1      bool     `json:"vrAuto2to1,omitempty"`
+	VrDefaultFov    float64  `json:"vrDefaultFov,omitempty"`
+	VrInvertMouse   bool     `json:"vrInvertMouse,omitempty"`
+	VrSensitivity   float64  `json:"vrSensitivity,omitempty"`
+	VrLimit180Off   bool     `json:"vrLimit180Off,omitempty"`
+	VrKeywords      []string `json:"vrKeywords,omitempty"`
 }
 
 // KeepPlayerOwn keeps what only the player changes, and the user's own
@@ -704,6 +716,9 @@ type State struct {
 	// entry is on, with its shaders off. Never changed in place: a snapshot
 	// shares the map (SetPlugin).
 	Plugins map[string]PluginState `json:"plugins,omitempty"`
+	// VrMemory remembers user-chosen VR projection modes keyed by stable
+	// media ID or token-stripped path (vr.go).
+	VrMemory map[string]VrSavedMode `json:"vrMemory,omitempty"`
 }
 
 // PluginState is one plugin's switches.
@@ -826,6 +841,7 @@ func DefaultState() State {
 			SubSyncExtension(),
 			SpeechExtension(),
 			SubTransExtension(),
+			VrExtension(),
 		},
 		Profiles: []LocalProfile{
 			{
@@ -933,7 +949,8 @@ func DefaultState() State {
 //	19: 字幕自动对轴 joins them.
 //	20: 实时生成字幕 joins them.
 //	21: XeSS 插帧 joins them.
-const currentSchema = 21
+//	22: VR 全景播放 joins them (built-in switch, off by default).
+const currentSchema = 22
 
 // XessInterpExtension is XeSS 插帧's entry.
 func XessInterpExtension() ExtensionItem {
@@ -1197,6 +1214,9 @@ func migrateState(st *State) {
 	}
 	if st.SchemaVersion < 21 && !slices.ContainsFunc(st.Extensions, func(e ExtensionItem) bool { return e.ID == "ext-xess-interp" }) {
 		st.Extensions = append(st.Extensions, XessInterpExtension())
+	}
+	if st.SchemaVersion < 22 {
+		ensureVrExtension(st)
 	}
 	st.SchemaVersion = currentSchema
 }

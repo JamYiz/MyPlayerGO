@@ -177,6 +177,9 @@ type LiveSnapshot struct {
 	// AspectMode is how the picture fills the window: fit, fill (crop),
 	// stretch, original, or a forced ratio such as "16:9".
 	AspectMode string `json:"aspectMode"`
+	// Vr is the VR panoramic projection state (vr.go).
+	Vr      VrMode `json:"vr"`
+	VrEpoch uint64 `json:"vrEpoch,omitempty"`
 	// Reverse is backward playback (mpv's play-direction).
 	Reverse bool `json:"reverse"`
 	// SrcPeak is the film's brightest light in nits (MaxCLL, else the
@@ -382,6 +385,7 @@ type Controller struct {
 	sleepAt      int64
 	sleepEnd     bool
 	aspectMode   string
+	vr           vrState // VR panoramic projection state (vr.go)
 	// islandBlur is whether the island blur shader is loaded (full screen);
 	// blurMu keeps its updates in order (they come from page events).
 	islandBlur bool
@@ -467,6 +471,9 @@ type Controller struct {
 	// OnFileEnded runs when a file stops playing while mpv keeps running
 	// (another file replaced it, or it reached its end).
 	OnFileEnded func(lastTime, duration float64, req PlayRequest, reason string)
+	// OnVrDetect resolves the initial VR mode once a file's dimensions arrive;
+	// on is false while VR 全景播放 is off (it is asked again once it is on).
+	OnVrDetect func(req PlayRequest, w, h int) (mode *VrMode, on bool)
 	// OnEOF runs when playback reaches the end of a file (mpv then holds the
 	// last frame, paused); it is not called while the file loops.
 	OnEOF func()
@@ -571,7 +578,7 @@ func (c *Controller) CurrentRequest() PlayRequest {
 // SetRequestForTest makes req the playing file, with no mpv behind it.
 func (c *Controller) SetRequestForTest(req PlayRequest) {
 	c.mu.Lock()
-	c.currentReq = req
+	c.currentReq, c.source = req, req
 	c.mu.Unlock()
 }
 
@@ -609,6 +616,7 @@ func (c *Controller) stop() {
 	c.plug.forget()
 	// A handover the menu armed must not open the disc again once closed.
 	c.resetDiscMenu()
+	c.vrStopLocked()
 	c.mu.Unlock()
 
 	if chFile != "" {
@@ -1009,6 +1017,9 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 	c.sound, c.soundOff = soundWatch{}, false
 	c.spdif = spdifWatch{}
 	c.aspectMode = "fit"
+	c.setVrPrefsLocked(st.Settings.VrDefaultFov, !st.Settings.VrLimit180Off)
+	c.resetVrForNewFileLocked()
+	c.vr.loading, c.vr.entry, c.vr.started = false, 0, 0
 	c.islandBlur = false
 	c.subStyle = st.DefaultSubtitleStyle
 	c.subFont = st.Settings.FallbackFont
@@ -1283,6 +1294,7 @@ func (c *Controller) loadInto(req PlayRequest) error {
 		_, _ = cc.call(time.Second, "vf", "remove", "@mpgel")
 	}
 	_ = c.SetLoopAB(-1, -1)
+	finishVrLoad := c.vrBeginLoad()
 	c.mu.Lock()
 	oldCh := c.chaptersTempFile
 	c.chaptersTempFile = req.ChaptersFile
@@ -1295,8 +1307,11 @@ func (c *Controller) loadInto(req PlayRequest) error {
 	c.snap.DoviELDisabled = false
 	c.snap.DoviEL = ""
 	c.hdr10Plus, c.vpKey = false, ""
+	wasVr, aspect := c.resetVrForNewFileLocked(), c.aspectMode
+	c.vr.loading = true
 	c.resetDiscMenu()
 	c.mu.Unlock()
+	finishVrLoad(wasVr, aspect)
 	if oldCh != "" && oldCh != req.ChaptersFile {
 		_ = os.Remove(oldCh)
 	}
@@ -1314,9 +1329,11 @@ func (c *Controller) loadInto(req PlayRequest) error {
 	c.mu.Lock()
 	restarts := c.restarts
 	c.mu.Unlock()
-	if _, err := cc.call(3*time.Second, "loadfile", target, "replace", -1, strings.Join(opts, ",")); err != nil {
+	loaded, err := cc.call(3*time.Second, "loadfile", target, "replace", -1, strings.Join(opts, ","))
+	if err != nil {
 		return err
 	}
+	c.vrFileLoaded(loaded)
 	// Only now: a file held at its end by --keep-open (a song above all) is
 	// paused again at once when it is told to go on before the next one loads.
 	_, _ = cc.call(time.Second, "set_property", "pause", false)
@@ -1443,6 +1460,7 @@ func (c *Controller) snapshotLocked() LiveSnapshot {
 	if s.AspectMode == "" {
 		s.AspectMode = "fit"
 	}
+	c.vrFillSnapshotLocked(&s)
 	s.UpdatedAt = time.Now().UnixMilli()
 	s.Tracks = append([]TrackInfo(nil), s.Tracks...)
 	s.Chapters = append([]ChapterItem(nil), s.Chapters...)
@@ -1546,6 +1564,7 @@ func (c *Controller) onEvent(m ipcLine) {
 		c.snap.Error = ""
 		c.snap.EOF = false
 		c.dirty = true
+		c.vrFileStartedLocked(m.EntryID)
 		c.mu.Unlock()
 	case "playback-restart":
 		// The first frame is ready (file-loaded comes before it, and on a
@@ -1557,6 +1576,7 @@ func (c *Controller) onEvent(m ipcLine) {
 		menu := c.currentReq.BlurayMenu
 		kf := c.kfPending
 		c.kfPending = false
+		c.vrSizedLocked(c.snap.VideoWidth, c.snap.VideoHeight)
 		c.mu.Unlock()
 		if kf {
 			go c.noteKeyframeLanding()
@@ -1786,6 +1806,7 @@ func (c *Controller) onProperty(name string, raw json.RawMessage) {
 			go c.applyScaling()
 			go c.syncAnalysisParams()
 			go c.syncPluginShaders()
+			c.vrSizedLocked(vp.W, vp.H)
 			c.setHdrFormat(s)
 		}
 	case "hwdec-current":
@@ -2481,12 +2502,22 @@ func (c *Controller) SetAspect(mode string) error {
 	}
 	c.mu.Lock()
 	c.aspectMode = mode
+	vrOn := c.vr.mode.Enabled
 	c.dirty = true
 	c.mu.Unlock()
-	_ = c.send("set_property", "keepaspect", keep)
-	_ = c.send("set_property", "video-aspect-override", override)
-	_ = c.send("set_property", "video-unscaled", unscaled)
-	return c.send("set_property", "panscan", panscan)
+	if vrOn {
+		return nil
+	}
+	return c.applyAspect(keep, override, unscaled, panscan)
+}
+
+func (c *Controller) applyAspect(keep, override, unscaled string, panscan float64) error {
+	return errors.Join(
+		c.send("set_property", "keepaspect", keep),
+		c.send("set_property", "video-aspect-override", override),
+		c.send("set_property", "video-unscaled", unscaled),
+		c.send("set_property", "panscan", panscan),
+	)
 }
 
 func (c *Controller) SetAnalysisMode(mode string) error {

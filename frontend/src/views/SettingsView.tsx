@@ -16,7 +16,8 @@ import { AccentPicker } from '../components/AccentPicker';
 import { InstallFileRow, PluginGroup } from '../components/PluginSettings';
 import { ThemePicker } from '../components/ThemePicker';
 import { SkipSettings } from '../components/player/SkipSettings';
-import { extSize, useExtensions } from '../components/player/playerExt';
+import { extSize, useExtensions, VR_ID } from '../components/player/playerExt';
+import { VrSettingsSheet } from '../components/VrSettingsSheet';
 import { MirrorSheet } from '../components/MirrorSheet';
 import { SmoothHeight } from '../components/ui/SmoothHeight';
 import { friendlyScrapeError, SourceSheet, sourceTitle } from '../components/SourceSheet';
@@ -1063,7 +1064,7 @@ const DownloadButton: React.FC<{ prog?: ExtensionProgress; onClick: () => void; 
 };
 
 /** The icon of an extension: its own, else its category's. */
-const EXT_ICON: Record<string, IconName> = { [BDJ_ID]: 'disc', [ENHANCE_ID]: 'wand', 'ext-hdr-falsecolor': 'gauge', [SUBTRANS_ID]: 'languages', [NV_INTERP_ID]: 'film', [XESS_ID]: 'film', 'ext-cloud-drives': 'cloud', 'ext-subtitle-sync': 'clock', 'ext-speech-subtitles': 'audio-lines' };
+const EXT_ICON: Record<string, IconName> = { [BDJ_ID]: 'disc', [ENHANCE_ID]: 'wand', 'ext-hdr-falsecolor': 'gauge', [SUBTRANS_ID]: 'languages', [NV_INTERP_ID]: 'film', [XESS_ID]: 'film', 'ext-cloud-drives': 'cloud', 'ext-subtitle-sync': 'clock', 'ext-speech-subtitles': 'audio-lines', [VR_ID]: 'globe' };
 const extIcon = (e: ExtensionItem): IconName => EXT_ICON[e.id] ?? CATEGORY_ICON[e.category] ?? 'sparkles';
 
 /** The round icon of an extension (rows and dialogs). */
@@ -1560,9 +1561,9 @@ const ExtensionList: React.FC<{ list: ExtensionItem[] }> = ({ list }) => {
   const removed = extensions.find((e) => e.id === asked.current);
 
   const offer = (id: string) => cat?.items.find((i) => i.id === id);
-  const hasSheet = (e: ExtensionItem) => e.id === BDJ_ID || e.id === ENHANCE_ID || e.id === SUBTRANS_ID || e.id === NV_INTERP_ID;
+  const hasSheet = (e: ExtensionItem) => e.id === BDJ_ID || e.id === ENHANCE_ID || e.id === SUBTRANS_ID || e.id === NV_INTERP_ID || e.id === VR_ID;
   // Every extension can be switched off without removing it.
-  const hasSwitch = (e: ExtensionItem) => e.kind === 'download';
+  const hasSwitch = (e: ExtensionItem) => e.kind === 'download' || e.id === VR_ID;
   const available = list.filter((e) => e.kind === 'download' && !e.installed);
   const installed = list.filter((e) => !(e.kind === 'download' && !e.installed));
   // A column shows when a row of the group needs it.
@@ -1704,6 +1705,7 @@ const ExtensionList: React.FC<{ list: ExtensionItem[] }> = ({ list }) => {
       <SubTransSheet open={dialog === SUBTRANS_ID} onClose={() => setDialog(null)} onUninstall={() => askUninstall(SUBTRANS_ID)} ext={extensions.find((e) => e.id === SUBTRANS_ID)} />
       <EnhanceSheet open={dialog === ENHANCE_ID} onClose={() => setDialog(null)} onUninstall={() => askUninstall(ENHANCE_ID)} ext={extensions.find((e) => e.id === ENHANCE_ID)} noRtx={noRtx} />
       <NvidiaInterpSheet open={dialog === NV_INTERP_ID} onClose={() => setDialog(null)} onUninstall={() => askUninstall(NV_INTERP_ID)} ext={extensions.find((e) => e.id === NV_INTERP_ID)} status={nvidia} />
+      <VrSettingsSheet open={dialog === VR_ID} onClose={() => setDialog(null)} ext={extensions.find((e) => e.id === VR_ID)} />
     </>
   );
 };

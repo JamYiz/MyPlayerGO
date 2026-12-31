@@ -61,6 +61,7 @@ var settingScopes = map[string]Scope{
 	"subTransLang": ScopeAccount, "subTransBoth": ScopeAccount,
 	"subFindOff": ScopeAccount, "danmakuOff": ScopeAccount, "danmaku": ScopeAccount, "playerKeys": ScopeAccount, "audioLeveling": ScopeAccount,
 	"blurayMenuEnabled": ScopeAccount, "discMenuKeep": ScopeAccount,
+	"vrAutoDetectOff": ScopeAccount, "vrAuto2to1": ScopeAccount, "vrDefaultFov": ScopeAccount, "vrInvertMouse": ScopeAccount, "vrSensitivity": ScopeAccount, "vrLimit180Off": ScopeAccount, "vrKeywords": ScopeAccount,
 	// Scraping and search preferences (their caches are this PC's).
 	"scrapeEnabled": ScopeAccount, "scrapeAuto": ScopeAccount, "scrapeNfoOnline": ScopeAccount, "scrapeProviders": ScopeAccount, "scrapeLanguage": ScopeAccount, "scrapeRegion": ScopeAccount,
 	"showScrapedTitle": ScopeAccount, "scraperSource": ScopeAccount, "writeNfo": ScopeAccount,
@@ -92,8 +93,8 @@ var settingScopes = map[string]Scope{
 // "activeProfileId" live in accounts.json; "schemaVersion" in both files.
 var stateScopes = map[string]Scope{
 	"servers": ScopeAccount, "shortcuts": ScopeAccount, "favoriteIds": ScopeAccount, "songs": ScopeAccount, "history": ScopeAccount, "pins": ScopeAccount, "msFavorites": ScopeAccount, "sidebarOrder": ScopeAccount, "watched": ScopeAccount,
-	"defaultSubtitleStyle": ScopeAccount,
-	"fontFolders":          ScopeMachine, "extensions": ScopeMachine, "plugins": ScopeMachine,
+	"defaultSubtitleStyle": ScopeAccount, "vrMemory": ScopeAccount,
+	"fontFolders": ScopeMachine, "extensions": ScopeMachine, "plugins": ScopeMachine,
 }
 
 // hdrMachine are the HDR fields of this PC's display; the rest is the
