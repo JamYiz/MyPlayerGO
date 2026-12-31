@@ -6,11 +6,11 @@
   <h1>MyPlayerGO 自用版</h1>
   <p>在普通显示器上看 VR 全景视频，直接播放 STRM 文件，把已看记录发送到自己的服务，支持 16:9 背景图视图。</p>
   <p>
-    <a href="https://github.com/JamYiz/MyPlayerGO/releases/latest"><img src="https://img.shields.io/badge/Windows_x64-Portable-2563eb" alt="最新便携版" /></a>
-    <a href="https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml"><img src="https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml/badge.svg?branch=main" alt="构建和测试" /></a>
+    <a href="https://github.com/mahoohiyajo/MyPlayerGO/releases/latest"><img src="https://img.shields.io/badge/Windows_x64-Portable-2563eb" alt="最新便携版" /></a>
+    <a href="https://github.com/mahoohiyajo/MyPlayerGO/actions/workflows/ci.yml"><img src="https://github.com/mahoohiyajo/MyPlayerGO/actions/workflows/ci.yml/badge.svg?branch=main" alt="构建和测试" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-16a34a" alt="GPL-3.0" /></a>
   </p>
-  <p><strong><a href="https://github.com/JamYiz/MyPlayerGO/releases/latest">下载 Windows x64 便携版</a></strong> · <a href="docs/webhook.md">Webhook 配置</a> · <a href="https://github.com/WhiteBr1ck/MyPlayerGO">上游项目</a> · <a href="README.en.md">English</a></p>
+  <p><strong><a href="https://github.com/mahoohiyajo/MyPlayerGO/releases/latest">下载 Windows x64 便携版</a></strong> · <a href="docs/webhook.md">Webhook 配置</a> · <a href="https://github.com/WhiteBr1ck/MyPlayerGO">上游项目</a> · <a href="README.en.md">English</a></p>
 </div>
 
 基于 [WhiteBr1ck/MyPlayerGO](https://github.com/WhiteBr1ck/MyPlayerGO)，按自己的使用习惯扩展功能，打包成 Windows x64 便携版。其他平台的官方版本和使用文档见上游项目。
@@ -29,13 +29,13 @@ Bangumi、Trakt 和 Webhook 共用自动已看判定。只拖到片尾不会自�
 
 ## 快速开始
 
-1. 在 [Releases](https://github.com/JamYiz/MyPlayerGO/releases/latest) 下载文件名以 `windows-x64-portable.zip` 结尾的压缩包。GitHub 自动生成的 Source code 是源码。
+1. 在 [Releases](https://github.com/mahoohiyajo/MyPlayerGO/releases/latest) 下载文件名以 `windows-x64-portable.zip` 结尾的压缩包。GitHub 自动生成的 Source code 是源码。
 2. 退出其他 MyPlayerGO 实例，完整解压到可写文件夹，运行 `MyPlayerGO.exe`。便携版默认在同目录的 `data` 中保存设置和播放记录。
 3. 更新时先备份 `data`，退出播放器后解压新版覆盖程序文件。便携版只提示更新。可用同一 Release 的 `SHA256SUMS.txt` 核对压缩包。
 
 ## 构建与发布
 
-每次推送到 `main`，[CI](https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml) 会检查代码并生成 Windows 便携包。维护者更新 `VERSION` 后，可在 Actions → CI → Run workflow 选择 `main` 并勾选 `publish`，待检查通过后发布新版本。功能分支单独用于向上游提交 PR。
+每次推送到 `main`，[CI](https://github.com/mahoohiyajo/MyPlayerGO/actions/workflows/ci.yml) 会检查代码并生成 Windows 便携包。维护者更新 `VERSION` 后，可在 Actions → CI → Run workflow 选择 `main` 并勾选 `publish`，待检查通过后发布新版本。功能分支单独用于向上游提交 PR。
 
 以下保留上游的功能介绍、平台对照和安装说明。自用版请使用本页顶部的下载链接。
 
@@ -50,7 +50,7 @@ Bangumi、Trakt 和 Webhook 共用自动已看判定。只拖到片尾不会自�
 - **播放能力**
   - **视频格式**：支持 MKV、MP4、M4V、MOV、TS、M2TS、AVI、WebM、FLV、WMV 等主流封装格式。
   - **蓝光原盘**：本地、所有网络共享（SMB、WebDAV、NFS、SFTP、FTP）及媒体服务器（Jellyfin、Emby、Plex）上的 BDMV 目录与 ISO 镜像均支持直接播放正片或打开完整交互菜单（HDMV 与 BD-J，需安装蓝光菜单扩展），完整处理多段无缝分支「肉酱盘」，选片后自动切回直放保留增强层。
-  - **HDR 与杜比视界**：支持 HDR10、HDR10+、HLG 与 Dolby Vision（Profile 4 / 5 / 7 / 8，双层 Profile 7 的 FEL / MEL）；Windows 与 macOS 屏幕均可原生输出 HDR，Linux 需要 KDE Plasma 6 或 GNOME 48 以上的 Wayland 桌面并开启 HDR。
+  - **HDR 与杜比视界**：支持 HDR10、HDR10+、HLG 与 Dolby Vision（Profile 4 / 5 / 7 / 8，双层 Profile 7 的 FEL / MEL）；Windows 与 macOS 屏幕均可原生输出 HDR，Linux 需要 KDE Plasma 6 或 GNOME 48 以上的 Wayland 桌面并开启 HDR；Windows 可开启原生杜比视界，由系统的杜比视界引擎逐帧映射。
   - **音频格式**：支持 FLAC、ALAC、WAV、AIFF、APE、WavPack、DSD（DSF / DFF）等无损与 Hi-Res 音频，以及 MP3、AAC、Opus、Ogg、WMA。
 - **网络协议**：支持本地文件夹、SMB、WebDAV、NFS（内置 NFSv3 客户端，Windows 家庭版免配置）、SFTP（支持密钥登录）、FTP / FTPS，以及 Jellyfin、Emby、Plex 与飞牛影视媒体服务器（支持多版本切换与记录进度）。
 - **网盘**：安装网盘扩展后，可直接登录夸克、115、百度、阿里云盘、天翼、123 与 UC 网盘，像网络共享一样浏览、刮削和播放；「更多网盘」还支持 OneDrive、移动云盘、迅雷等。登录信息只保存在本机，不参与云同步。
@@ -236,9 +236,10 @@ Bangumi、Trakt 和 Webhook 共用自动已看判定。只拖到片尾不会自�
 | --- | --- | --- | --- | --- |
 | 安装包 | 安装版、便携版 | dmg（Apple 芯片、Intel） | deb、AppImage | 未签名 IPA，需自行签名 |
 | 系统要求 | 64 位 Windows 10 及以上 | macOS 14 及以上 | glibc 2.35 及以上，x86-64 | iOS 26 及以上，iPhone 与 iPad |
-| 更新 | 安装版自动更新，便携版只提示 | 自动更新 | AppImage 自动更新，deb 只提示 | 手动下载安装新版 |
+| 更新 | 安装版自动更新，便携版只提示 | 自动更新 | AppImage 自动更新，deb 只提示 | 只提示，手动安装 |
 | HDR 输出 | 支持 | 支持 | 需 KDE Plasma 6 或 GNOME 48 以上的 Wayland 桌面 | 支持 |
 | 杜比视界 | Profile 4 / 5 / 7 / 8，FEL 双层合成 | 同 Windows | 同 Windows | Profile 5 / 7 / 8，FEL 按 8.1 播放 |
+| 原生杜比视界 | 需系统的杜比视界扩展，默认关闭 | – | – | – |
 | 可调色调映射 | 支持 | 支持 | 支持 | 由系统处理 |
 | Anime4K | 支持 | 支持 | 支持 | – |
 | HDR 分析 | 支持 | 支持 | 支持 | – |
@@ -271,7 +272,7 @@ Bangumi、Trakt 和 Webhook 共用自动已看判定。只拖到片尾不会自�
 
 ## 安装与更新
 
-> 以下为上游官方版本。需要 VR、STRM、Webhook 和背景图视图的用户请下载 [自用版](https://github.com/JamYiz/MyPlayerGO/releases/latest)。
+> 以下为上游官方版本。需要 VR、STRM、Webhook 和背景图视图的用户请下载 [自用版](https://github.com/mahoohiyajo/MyPlayerGO/releases/latest)。
 
 ### Windows 安装
 
@@ -322,32 +323,37 @@ Bangumi、Trakt 和 Webhook 共用自动已看判定。只拖到片尾不会自�
 
 ## 更新日志
 
-### v0.2.4
+### v0.2.5
 
 **新功能**
-- **上一集 / 下一集** 控制栏新增按钮；上一章、下一章移到章节卡片里
-- **长按倍速** 按住 → 快放，按住 ← 倒放，松开恢复，速度可调
-- **资料存到影片旁** 刮削结果写成 NFO 和海报，Emby、Jellyfin、Kodi 也能读取，默认关闭
-- **进度条预览** Jellyfin、Emby、Plex 已有预览图时直接使用，不再额外读取影片
-- **插帧** 倍率可选「自动」，按屏幕刷新率补帧（Windows）
-- **WASAPI 独占** 绕过 Windows 混音直接输出，默认关闭（Windows）
-- **字幕** 文字可调不透明度
-- **日历** 可选择显示哪些地区的番剧，大图可左右切换
-- **正在播放** 侧栏显示影片所在位置，点击直达
-- **iOS** 新增网盘、飞牛影视、日历、Trakt / Bangumi、自定义刮削源和模糊成人海报
+- **原生杜比视界** 由系统的杜比视界引擎逐帧映射，支持 FEL 双层，显示器全程保持杜比视界模式，默认关闭（Windows）
+- **剧集** 卡片菜单可整部重新刮削
+- **首页** 看完一集，大图接着显示下一集（电脑版）
+- **WebDAV 和网盘** 可定时检查新影片，最短 5 分钟（电脑版）
+- **iOS** 日历可按地区筛选、按时间平铺；可检查更新；字幕文字可调不透明度
+- **iOS** 没有海报的影片用自己的画面当封面；点文件夹标题可回到任意上级
+
+**播放性能**
+
+电脑版播放 4K 大幅减轻显卡负担，核显也更流畅。核显、4K 屏实测，显卡 3D 占用与 v0.2.4 相比：
+- **4K 60 帧 HDR10** 全屏 34% → 6%，窗口 39% → 7%
+- **4K 60 帧 SDR** 全屏 18% → 4%，窗口 32% → 5%
+- **4K 24 帧杜比视界** 全屏 15% → 3%，窗口 16% → 12%
+
+做了三项优化：
+- **画面效果** 没有用到的效果不再占用显卡
+- **HDR** 用不到的亮度测量不再进行（HDR 显示器）
+- **缩放** 4K 高帧率影片改用轻量算法，24、30 帧影片画质不变
 
 **改进与修复**
-- **Emby** 修复 4.9.5 不记录播放进度
-- **源码直通** 修复设备不支持 DTS 时，切换音轨后没有声音
-- **声音** 声卡被其他程序占用后，会自动恢复
-- **蓝光菜单** 修复部分光盘选择正片后直接跳到结尾
-- **字幕** 修复媒体服务器上超过 64 MB 的字幕不显示，常见于内嵌字体的动漫字幕
-- **剧集** 分集列表停在正在播放的一集；修复文件名里年份后面的集号丢失
-- **播放器** 窗口较窄时不再有按钮看不见
-- **光鸭云盘** 改为扫码登录
-- **iOS** 修复选择文件夹时被当成影片播放
-
-与电脑云同步的 iPhone 请一起更新，旧版 iOS 会清除电脑上新增的设置。
+- **修正匹配** 修复打开时仍显示上一部影片的名字
+- **账户** 修复切换账户时片库混在一起；同一服务器的两个登录不再互相覆盖
+- **下载** 修复本地副本顶替了所选的另一个版本
+- **标题** 关闭刮削标题后，显示完整文件名
+- **光鸭云盘** 修复部分屏幕缩放下不显示二维码
+- **云同步** 带登录信息的地址不再同步
+- **iOS** 修复从后台回来重新加载、网速显示偏高、弹窗后残留按钮
+- **iOS** 修复下载误报完成、蓝光原盘下载不完整、Jellyfin 剧集没有图
 
 ---
 

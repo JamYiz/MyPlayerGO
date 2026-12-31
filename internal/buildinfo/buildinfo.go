@@ -12,7 +12,7 @@ import "strings"
 var Version = "dev"
 
 // Repo is the project's GitHub repository (owner/name).
-const Repo = "JamYiz/MyPlayerGO"
+const Repo = "mahoohiyajo/MyPlayerGO"
 
 // Upstream publishes the shared extension catalogue and runtime packages.
 const Upstream = "WhiteBr1ck/MyPlayerGO"

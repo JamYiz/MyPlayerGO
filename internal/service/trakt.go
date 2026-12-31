@@ -666,13 +666,19 @@ func (a *AppAPI) traktMarkFiles(items []store.WatchedItem, on bool) {
 	a.traktMark(dir, out, on)
 }
 
+// outsideDirs are an account's Trakt and Bangumi folders.
+type outsideDirs struct{ trakt, bgm string }
+
+func (a *AppAPI) outsideDirs() outsideDirs {
+	dir := a.store.AccountDir()
+	return outsideDirs{trakt: filepath.Join(dir, "trakt"), bgm: filepath.Join(dir, "bangumi")}
+}
+
 // markElsewhere tells Trakt and Bangumi of a media server's film, episode,
-// season or show marked as watched or not.
-func (a *AppAPI) markElsewhere(srv store.MountServer, id string, on bool) {
-	trDir := a.traktDir()
-	tr, trOK := readTrakt(trDir)
-	bgDir := a.bgmDir()
-	bg, bgOK := readBgm(bgDir)
+// season or show marked as watched or not, in the account it was marked in.
+func (a *AppAPI) markElsewhere(to outsideDirs, srv store.MountServer, id string, on bool) {
+	tr, trOK := readTrakt(to.trakt)
+	bg, bgOK := readBgm(to.bgm)
 	if (!trOK || tr.NoServers) && (!bgOK || bg.NoServers) {
 		return
 	}
@@ -710,17 +716,17 @@ func (a *AppAPI) markElsewhere(srv store.MountServer, id string, on bool) {
 			}
 		}
 	}
-	if trOK && !tr.NoServers && trDir == a.traktDir() {
+	if trOK && !tr.NoServers && to.trakt == a.traktDir() {
 		var out []trakt.Item
 		for _, x := range append([]vfs.OutsideItem{o}, eps...) {
 			if i, ok := traktOfServer(x); ok {
 				out = append(out, i)
 			}
 		}
-		a.traktMark(trDir, out, on)
+		a.traktMark(to.trakt, out, on)
 	}
 	if bgOK && !bg.NoServers {
-		a.bgmMarkServerIn(bgDir, bg.User, srv, o, eps, on)
+		a.bgmMarkServerIn(to.bgm, bg.User, srv, o, eps, on)
 	}
 }
 

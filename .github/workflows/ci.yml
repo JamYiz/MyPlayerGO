@@ -67,12 +67,12 @@ jobs:
           else GOOS=windows GOARCH=amd64 go build -o /dev/null ./cmd/myplayergo; fi
 
       - name: Package Windows x64 portable
-        if: runner.os == 'Windows' && github.repository == 'JamYiz/MyPlayerGO' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: runner.os == 'Windows' && github.repository == 'mahoohiyajo/MyPlayerGO' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         shell: pwsh
         run: ./scripts/package-enhanced.ps1
 
       - uses: actions/upload-artifact@v4
-        if: runner.os == 'Windows' && github.repository == 'JamYiz/MyPlayerGO' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: runner.os == 'Windows' && github.repository == 'mahoohiyajo/MyPlayerGO' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           name: windows-x64-portable
           path: dist/release/
@@ -81,7 +81,7 @@ jobs:
 
   release:
     needs: check
-    if: github.repository == 'JamYiz/MyPlayerGO' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish
+    if: github.repository == 'mahoohiyajo/MyPlayerGO' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -1,11 +1,10 @@
 package mpv
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
-	"regexp"
-	"strings"
 	"sync"
 	"time"
 
@@ -261,226 +260,6 @@ func vrShaderOpts(m VrMode, cam VrCamera) map[string]string {
 	}
 }
 
-/* ---------- Format detection (DeoVR / HereSphere / SKYBOX conventions) ---------- */
-
-func vrToken(alts string) *regexp.Regexp {
-	return regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:` + alts + `)(?:$|[^a-z0-9])`)
-}
-
-var (
-	reVrEac         = vrToken(`eac360|360eac|eac`)
-	reVrFisheyeLens = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(mkx200|mkx22|vrca220|fisheye190|fisheye200|vr200|rf52|f180|180f)(?:$|[^a-z0-9])`)
-	reVrFisheyeGen  = vrToken(`dual[._ -]?fisheye|fisheye`)
-	reVrCyl         = vrToken(`cylindrical|cylinder`)
-	reVr180         = vrToken(`vr180|180x180|180sbs|180_3dh|180_lr|lr_180|half[._ -]?equirect|180`)
-	reVr360         = vrToken(`vr360|360x180|360_3dv|360_3dh|360_tb|tb_360|equirectangular|equirect|360`)
-
-	reVrRL     = vrToken(`rl|rlf|right[._ -]?left`)
-	reVrBT     = vrToken(`bt|btf|bottom[._ -]?top`)
-	reVrSBS    = vrToken(`sbs|hsbs|lr|lrf|3dh|3dsbs|3d-sbs|3d_sbs|side[._ -]?by[._ -]?side|half[._ -]?sbs|half[._ -]?side[._ -]?by[._ -]?side|left[._ -]?right|half[._ -]?lr`)
-	reVrTB     = vrToken(`tb|htb|tbf|ou|hou|3dv|over[._ -]?under|top[._ -]?bottom|half[._ -]?ou|half[._ -]?over[._ -]?under|half[._ -]?tb`)
-	reVrMono   = vrToken(`2d|mono`)
-	reVrBare3D = vrToken(`3d`)
-
-	// Explicit VR markers in titles or folder paths (e.g. [VR], 【VR】, /VR/).
-	reVrTag = regexp.MustCompile(`(?i)(?:【vr】|\[vr\]|\(vr\)|(?:^|[^a-z0-9])vr(?:$|[^a-z0-9]))`)
-)
-
-func nearRatio(val, target, tol float64) bool {
-	return math.Abs(val-target) < tol
-}
-
-func fisheyeFovForToken(tok string) float64 {
-	switch strings.ToLower(tok) {
-	case "vrca220", "mkx22":
-		return 220
-	case "mkx200", "vr200", "fisheye200":
-		return 200
-	case "fisheye190", "rf52":
-		return 190
-	default:
-		return 180
-	}
-}
-
-func matchCustomVrKeyword(text string, keywords []string) bool {
-	if len(keywords) == 0 || text == "" {
-		return false
-	}
-	lower := strings.ToLower(text)
-	for _, raw := range keywords {
-		kw := strings.TrimSpace(raw)
-		if kw == "" {
-			continue
-		}
-		if strings.HasPrefix(strings.ToLower(kw), "re:") {
-			pat := strings.TrimSpace(kw[3:])
-			if pat == "" {
-				continue
-			}
-			if re, err := regexp.Compile("(?i)" + pat); err == nil && re.MatchString(text) {
-				return true
-			}
-			continue
-		}
-		if strings.Contains(lower, strings.ToLower(kw)) {
-			return true
-		}
-	}
-	return false
-}
-
-// DetectVrFormat inspects title, path and frame dimensions and returns a VR
-// mode when the file is confidently a VR video (Enabled=false for plain 2D).
-// Unlike dedicated VR-only players, untagged 2:1 files default to plain 2D so
-// 2.00:1 Univisium cinema/series aren't wrapped onto a sphere unless auto2to1
-// is explicitly enabled by the user.
-func DetectVrFormat(w, h int, title, displayPath, rawPath string, customKeywords []string, auto2to1 bool, defaultFov float64) VrMode {
-	base := DefaultVrMode(defaultFov)
-	aspect := 0.0
-	if w > 0 && h > 0 {
-		aspect = float64(w) / float64(h)
-	}
-	// Combine title and display/raw path so Emby/STRM items whose stream URL
-	// omits the filename still match on title or library path.
-	text := strings.TrimSpace(title + " " + displayPath + " " + rawPath)
-
-	var geom string
-	fisheyeFov := VrDefaultFisheyeFovDeg
-	isFisheyeLens := false
-	switch {
-	case reVrEac.MatchString(text):
-		geom = "eac"
-	case reVrFisheyeLens.MatchString(text):
-		geom = "fisheye"
-		isFisheyeLens = true
-		if m := reVrFisheyeLens.FindStringSubmatch(text); len(m) > 1 {
-			fisheyeFov = fisheyeFovForToken(m[1])
-		}
-	case reVrFisheyeGen.MatchString(text):
-		geom = "fisheye"
-	case reVrCyl.MatchString(text):
-		geom = "cylindrical"
-	case reVr180.MatchString(text):
-		geom = "180"
-	case reVr360.MatchString(text):
-		geom = "360"
-	}
-
-	var stereo string
-	swapped := false
-	switch {
-	case reVrRL.MatchString(text):
-		stereo, swapped = "sbs", true
-	case reVrBT.MatchString(text):
-		stereo, swapped = "tb", true
-	case reVrSBS.MatchString(text):
-		stereo = "sbs"
-	case reVrTB.MatchString(text):
-		stereo = "tb"
-	case reVrMono.MatchString(text):
-		stereo = "mono"
-	case reVrBare3D.MatchString(text):
-		stereo = "sbs"
-	}
-
-	makeMode := func(g, s string, sw bool, src string) VrMode {
-		eye := "left"
-		if s != "mono" && sw {
-			eye = "right"
-		}
-		m := base
-		m.Enabled = g != "flat"
-		m.Geometry = g
-		m.Stereo = s
-		m.Eye = eye
-		m.FisheyeFov = fisheyeFov
-		m.Detected = m.Enabled
-		m.Source = src
-		return m.Normalized(defaultFov)
-	}
-
-	// 1. Both geometry and stereo tags found in filename/title.
-	if geom != "" && stereo != "" {
-		return makeMode(geom, stereo, swapped, "filename")
-	}
-
-	// 2. Geometry tag only: fisheye lenses default to SBS; 180° defaults to SBS
-	// when the frame is ~2:1 (two square eyes), otherwise mono; 360° defaults to mono.
-	if geom != "" {
-		implied := "mono"
-		switch {
-		case isFisheyeLens:
-			implied = "sbs"
-		case geom == "180" && nearRatio(aspect, 2.0, 0.05):
-			implied = "sbs"
-		case geom == "fisheye" && nearRatio(aspect, 2.0, 0.05):
-			implied = "sbs"
-		case geom == "360" && nearRatio(aspect, 4.0, 0.08):
-			implied = "sbs"
-		case geom == "360" && (nearRatio(aspect, 1.0, 0.05) || nearRatio(aspect, 0.5, 0.03)):
-			implied = "tb"
-		}
-		return makeMode(geom, implied, false, "filename")
-	}
-
-	// 3. Stereo tag only: let the aspect ratio separate VR from flat 3D cinema.
-	if stereo != "" && stereo != "mono" {
-		if stereo == "sbs" {
-			if nearRatio(aspect, 2.0, 0.04) {
-				return makeMode("180", "sbs", swapped, "filename")
-			}
-			if nearRatio(aspect, 4.0, 0.08) {
-				return makeMode("360", "sbs", swapped, "filename")
-			}
-		} else if stereo == "tb" {
-			if nearRatio(aspect, 1.0, 0.04) || nearRatio(aspect, 0.5, 0.03) {
-				return makeMode("360", "tb", swapped, "filename")
-			}
-		}
-	}
-	if stereo == "mono" && nearRatio(aspect, 2.0, 0.03) {
-		return makeMode("360", "mono", false, "filename")
-	}
-
-	// 4. Generic VR tag ([VR], 【VR】, /VR/) or user custom keywords.
-	if reVrTag.MatchString(text) || matchCustomVrKeyword(text, customKeywords) {
-		switch {
-		case nearRatio(aspect, 4.0, 0.08):
-			return makeMode("360", "sbs", swapped, "filename")
-		case nearRatio(aspect, 0.5, 0.03):
-			return makeMode("360", "tb", swapped, "filename")
-		case nearRatio(aspect, 1.0, 0.04) && stereo == "tb":
-			return makeMode("360", "tb", swapped, "filename")
-		case nearRatio(aspect, 1.0, 0.04):
-			return makeMode("180", "mono", false, "filename")
-		default:
-			if stereo == "tb" {
-				return makeMode("360", "tb", swapped, "filename")
-			}
-			if stereo == "mono" {
-				return makeMode("360", "mono", false, "filename")
-			}
-			return makeMode("180", "sbs", swapped, "filename")
-		}
-	}
-
-	// 5. Unambiguous VR aspect ratios even with plain filenames.
-	if nearRatio(aspect, 4.0, 0.08) {
-		return makeMode("360", "sbs", false, "shape")
-	}
-	if nearRatio(aspect, 0.5, 0.02) {
-		return makeMode("360", "tb", false, "shape")
-	}
-
-	// 6. Optional high-res 2:1 auto-detect (off by default to protect 2:1 films).
-	if auto2to1 && w >= 3840 && nearRatio(aspect, 2.0, 0.05) {
-		return makeMode("180", "sbs", false, "shape")
-	}
-
-	return base
-}
-
 /* ---------- Controller state & methods ---------- */
 
 // vrState holds all per-controller VR projection state; mu serializes VR mode,
@@ -494,6 +273,19 @@ type vrState struct {
 	camFailed  bool
 	epoch      uint64
 	detected   bool
+
+	// The settings, kept here: the store may be busy saving, and a mouse
+	// move must not wait for it.
+	fov     float64 // 0: VrDefaultFovDeg
+	turnAll bool    // 180° films turn all the way round
+
+	// The size of a film says something only once it is this film's: while
+	// the next one loads, what arrives is still the last one's. loading:
+	// loadfile hasn't answered; entry: the playlist entry it answered with
+	// (0 for mpv's first file); started: the entry of the last start-file.
+	loading        bool
+	entry, started int64
+	w, h           int // since the last start-file, 0 none yet
 }
 
 // VrEnabled reports whether VR projection is currently active.
@@ -518,19 +310,30 @@ func (c *Controller) VrCamera() VrCamera {
 }
 
 func (c *Controller) vrDefaultFovLocked() float64 {
-	if c.store != nil {
-		if f := c.store.Snapshot().Settings.VrDefaultFov; f >= VrMinFovDeg && f <= VrMaxFovDeg {
-			return f
-		}
+	if f := c.vr.fov; f >= VrMinFovDeg && f <= VrMaxFovDeg {
+		return f
 	}
 	return VrDefaultFovDeg
 }
 
-func (c *Controller) vrLimit180Locked() bool {
-	if c.store != nil {
-		return !c.store.Snapshot().Settings.VrLimit180Off
-	}
-	return true
+func (c *Controller) vrLimit180Locked() bool { return !c.vr.turnAll }
+
+func (c *Controller) setVrPrefsLocked(fov float64, limit180 bool) {
+	c.vr.fov, c.vr.turnAll = fov, !limit180
+}
+
+// SetVrPrefs follows the settings.
+func (c *Controller) SetVrPrefs(fov float64, limit180 bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.setVrPrefsLocked(fov, limit180)
+}
+
+// VrFile is the file the VR state belongs to: the one being loaded, too.
+func (c *Controller) VrFile() PlayRequest {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.source
 }
 
 func (c *Controller) vrStopLocked() {
@@ -601,6 +404,9 @@ func (c *Controller) setVrMode(mode VrMode, detectedAt *uint64) error {
 	wasOn := c.vr.mode.Enabled
 	prevGeom, prevStereo := c.vr.mode.Geometry, c.vr.mode.Stereo
 	norm := mode.Normalized(defaultFov)
+	// Once VR, a film stays one for its button and keys, also while it
+	// shows flat.
+	norm.Detected = norm.Detected || norm.Enabled || c.vr.mode.Detected
 	// Keep the user's current viewing angles when adjusting FOV/roll/eye/sampling;
 	// recenter when entering VR or changing the underlying projection layout.
 	if !wasOn || !norm.Enabled || norm.Geometry != prevGeom || norm.Stereo != prevStereo {
@@ -644,6 +450,7 @@ func (c *Controller) setVrMode(mode VrMode, detectedAt *uint64) error {
 			// A partial activation must not leave a stretched 2D picture.
 			c.mu.Lock()
 			c.vr.mode = DefaultVrMode(defaultFov)
+			c.vr.mode.Detected = norm.Detected
 			c.recenterVrLocked(defaultFov)
 			c.dirty = true
 			c.mu.Unlock()
@@ -756,29 +563,80 @@ func (c *Controller) ResetVrCamera() error {
 	return err
 }
 
-// The event handler captures the epoch before spawning this goroutine.
-// source is installed before loadfile; currentReq may still be the last file.
-func (c *Controller) maybeDetectVr(w, h int, epoch uint64) error {
+// vrFileStartedLocked: from here on, sizes are those of the playlist entry id.
+func (c *Controller) vrFileStartedLocked(id int64) {
+	c.vr.started, c.vr.w, c.vr.h = id, 0, 0
+}
+
+// vrFileLoaded takes loadfile's answer. The file may have started already.
+func (c *Controller) vrFileLoaded(answer json.RawMessage) {
+	var a struct {
+		ID int64 `json:"playlist_entry_id"`
+	}
+	_ = json.Unmarshal(answer, &a)
 	c.mu.Lock()
-	req, cb := c.source, c.OnVrDetect
-	if epoch != c.vr.epoch || c.vr.detected || cb == nil || w <= 0 || h <= 0 ||
+	c.vr.loading, c.vr.entry = false, a.ID
+	epoch := c.vr.epoch
+	c.mu.Unlock()
+	go c.detectVr(epoch)
+}
+
+// vrSizedLocked notes the playing file's size and looks at it, once.
+func (c *Controller) vrSizedLocked(w, h int) {
+	if w <= 0 || h <= 0 || c.vr.w > 0 {
+		return
+	}
+	c.vr.w, c.vr.h = w, h
+	go c.detectVr(c.vr.epoch)
+}
+
+// detectVr asks OnVrDetect about the file, once its size is known. epoch is
+// the caller's: a file, a choice or a reset since then has settled it.
+func (c *Controller) detectVr(epoch uint64) error {
+	c.mu.Lock()
+	req, cb, w, h := c.source, c.OnVrDetect, c.vr.w, c.vr.h
+	if epoch != c.vr.epoch || c.vr.detected || cb == nil || w <= 0 || c.vr.loading || c.vr.started < c.vr.entry ||
 		req.Path == "" || req.BlurayMenu || c.snap.DiscMenuActive || vfs.IsAudioFile(req.Path) || vfs.IsImageFile(req.Path) {
 		c.mu.Unlock()
 		return nil
 	}
 	c.vr.detected = true
 	c.mu.Unlock()
-	if mode := cb(req, w, h); mode != nil {
+	mode, on := cb(req, w, h)
+	if mode != nil && on {
 		return c.setVrMode(*mode, &epoch)
+	}
+	if !on {
+		c.mu.Lock()
+		if epoch == c.vr.epoch {
+			c.vr.detected = false
+		}
+		c.mu.Unlock()
 	}
 	return nil
 }
 
-// ClearVrDetection allows OnVrDetect to run again for the current file.
-func (c *Controller) ClearVrDetection() error {
+// DetectVr looks at the open film unless that was done, or the user chose.
+func (c *Controller) DetectVr() error {
 	c.mu.Lock()
-	c.vr.detected = false
-	w, h, epoch := c.snap.VideoWidth, c.snap.VideoHeight, c.vr.epoch
+	epoch := c.vr.epoch
 	c.mu.Unlock()
-	return c.maybeDetectVr(w, h, epoch)
+	return c.detectVr(epoch)
+}
+
+// ForgetVr makes the open film a plain one nothing is known of.
+func (c *Controller) ForgetVr() error {
+	c.mu.Lock()
+	known := c.vr.mode.Enabled || c.vr.mode.Detected || c.vr.detected
+	mode := DefaultVrMode(c.vrDefaultFovLocked())
+	c.mu.Unlock()
+	if !known {
+		return nil
+	}
+	err := c.setVrMode(mode, nil)
+	c.mu.Lock()
+	c.vr.detected, c.vr.mode.Detected = false, false
+	c.dirty = true
+	c.mu.Unlock()
+	return err
 }

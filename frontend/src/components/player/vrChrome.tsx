@@ -96,6 +96,7 @@ export function useVrChrome(ctl: PlayerController, ctlRef: React.MutableRefObjec
     return {
       vrExtOn: c.prefs.vrExtOn,
       vrEnabled: c.snap.vr?.enabled,
+      vrDetected: c.snap.vr?.detected,
       audio: c.snap.audio,
       image: c.snap.image,
       discMenuActive: c.snap.discMenuActive,
@@ -280,7 +281,7 @@ export const VrButton: React.FC<{
     <button
       type="button"
       data-card="vr"
-      data-tip={`${tr('player.cards.vr')} · ${vrSummary(vr.state, tr)}`}
+      data-tip={`${tr('player.cards.vr')} ${vrSummary(vr.state, tr)}`}
       data-tip-kbd={[primaryKbd(keys, 'vrCycle'), primaryKbd(keys, 'vrPanel')].filter(Boolean).join('  ')}
       aria-expanded={cardOpen}
       onClick={(e) => onToggle('vr', e.currentTarget)}

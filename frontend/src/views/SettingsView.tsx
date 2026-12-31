@@ -291,7 +291,8 @@ const SearchSettings: React.FC = () => {
       />
       <SearchExcludeList />
       <SettingRow icon="globe" label={tr('settings.search.onlineLabel')} description={tr('settings.search.onlineDesc')} control={<Switch checked={!settings.searchOnlineOff} onChange={(on) => updateSettings({ searchOnlineOff: !on })} ariaLabel={tr('settings.search.onlineLabel')} />} />
-      <SettingRow icon="history" label={tr('settings.search.historyLabel')} description={tr('settings.search.historyDesc')} last control={<Switch checked={!settings.searchHistoryOff} onChange={(on) => updateSettings({ searchHistoryOff: !on })} ariaLabel={tr('settings.search.historyLabel')} />} />
+      <SettingRow icon="history" label={tr('settings.search.historyLabel')} description={tr('settings.search.historyDesc')} control={<Switch checked={!settings.searchHistoryOff} onChange={(on) => updateSettings({ searchHistoryOff: !on })} ariaLabel={tr('settings.search.historyLabel')} />} />
+      <SettingRow icon="film" label={tr('settings.search.playedLabel')} last control={<Switch checked={!settings.searchPlayedOff} onChange={(on) => updateSettings({ searchPlayedOff: !on })} ariaLabel={tr('settings.search.playedLabel')} />} />
     </SettingGroup>
   );
 };
@@ -1471,6 +1472,44 @@ const ExtRow: React.FC<{ ext: ExtensionItem; last: boolean; sub: React.ReactNode
   );
 };
 
+/** 杜比视界: the films need an extension of Windows, which the row offers while
+ * it is missing. Back from the Store, it looks again. */
+const DolbyRow: React.FC = () => {
+  const tr = useT();
+  const { isDesktop, settings, updateSettings, showToast } = useApp();
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    if (!isDesktop) return;
+    let alive = true;
+    const look = () => void desktopBridge.dolbyExtension().then((ok) => alive && setMissing(!ok)).catch(() => {});
+    look();
+    window.addEventListener('focus', look);
+    return () => {
+      alive = false;
+      window.removeEventListener('focus', look);
+    };
+  }, [isDesktop]);
+  return (
+    <SettingRow
+      icon="monitor"
+      label={tr('settings.playback.keepDolbyLabel')}
+      description={tr(missing ? 'settings.playback.keepDolbyNoExt' : 'settings.playback.keepDolbyDesc')}
+      control={
+        <div className="flex items-center gap-3">
+          {missing && (
+            <span className="anim-fade">
+              <Button size="sm" icon="external-link" onClick={() => void desktopBridge.getDolbyExtension().catch((e) => showToast(errorMessage(e)))}>
+                {tr('settings.playback.keepDolbyGet')}
+              </Button>
+            </span>
+          )}
+          <Switch checked={Boolean(settings.keepDolbyVision)} onChange={(keepDolbyVision) => updateSettings({ keepDolbyVision })} ariaLabel={tr('settings.playback.keepDolbyLabel')} />
+        </div>
+      }
+    />
+  );
+};
+
 /** The extension list: 未安装 (download) and 已安装 (switches, settings, updates). */
 const ExtensionList: React.FC<{ list: ExtensionItem[] }> = ({ list }) => {
   const tr = useT();
@@ -2382,6 +2421,9 @@ export const SettingsView: React.FC = () => {
                   control={<Switch checked={!settings.hideHdrSplash} onChange={(on) => updateSettings({ hideHdrSplash: !on })} ariaLabel={tr('settings.playback.hdrSplashLabel')} />}
                 />
               )}
+              {!notWindows() && (
+                <DolbyRow />
+              )}
               <SettingRow
                 icon="ticket"
                 label={tr('ticket.settingLabel')}
@@ -2393,6 +2435,26 @@ export const SettingsView: React.FC = () => {
                 label={tr('settings.playback.multiInstanceLabel')}
                 description={tr('settings.playback.multiInstanceDesc')}
                 control={<Switch checked={Boolean(settings.multiInstance)} onChange={(multiInstance) => updateSettings({ multiInstance })} ariaLabel={tr('settings.playback.multiInstanceLabel')} />}
+              />
+              {!isLinux() && (
+                <SettingRow
+                  icon="monitor"
+                  label={tr('settings.playback.centeredLabel')}
+                  description={tr('settings.playback.centeredDesc')}
+                  control={<Switch checked={Boolean(settings.playerCentered)} onChange={(playerCentered) => updateSettings({ playerCentered })} ariaLabel={tr('settings.playback.centeredLabel')} />}
+                />
+              )}
+              <SettingRow
+                icon="maximize"
+                label={tr('settings.playback.filmSizeLabel')}
+                description={tr('settings.playback.filmSizeDesc')}
+                control={<Switch checked={Boolean(settings.playerFilmSize)} onChange={(playerFilmSize) => updateSettings({ playerFilmSize })} ariaLabel={tr('settings.playback.filmSizeLabel')} />}
+              />
+              <SettingRow
+                icon="pause"
+                label={tr('settings.playback.clickPauseLabel')}
+                description={tr('settings.playback.clickPauseDesc')}
+                control={<Switch checked={Boolean(settings.clickPause)} onChange={(clickPause) => updateSettings({ clickPause })} ariaLabel={tr('settings.playback.clickPauseLabel')} />}
               />
               <SettingRow
                 icon="square"

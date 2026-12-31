@@ -337,7 +337,7 @@ func TestBangumiManualBatchCrossSeasonAndTraktNoExtraSeasonFetch(t *testing.T) {
 
 		// First: Trakt-only user (Bangumi signed out) must NOT fetch any Emby season objects!
 		signedIn(t, a, traktFake)
-		a.markElsewhere(srv, "series-fg", true)
+		a.markElsewhere(a.outsideDirs(), srv, "series-fg", true)
 		if s12FetchCount.Load() != 0 || s13FetchCount.Load() != 0 {
 			t.Fatalf("Trakt-only markElsewhere fetched Emby seasons: s12=%d s13=%d", s12FetchCount.Load(), s13FetchCount.Load())
 		}
@@ -345,7 +345,7 @@ func TestBangumiManualBatchCrossSeasonAndTraktNoExtraSeasonFetch(t *testing.T) {
 
 		// Now sign in to Bangumi and mark the whole Series watched.
 		setupMockBangumi(t, a, m)
-		a.markElsewhere(srv, "series-fg", true)
+		a.markElsewhere(a.outsideDirs(), srv, "series-fg", true)
 		if s12FetchCount.Load() != 1 {
 			t.Fatalf("season-12 should be fetched once for 4 episodes, got %d", s12FetchCount.Load())
 		}
@@ -375,7 +375,7 @@ func TestBangumiManualBatchCrossSeasonAndTraktNoExtraSeasonFetch(t *testing.T) {
 		}
 
 		// Unmarking whole series: Done subject 123735 stays untouched on Bangumi; Doing subjects 126512 & 126513 unmark watched eps.
-		a.markElsewhere(srv, "series-fg", false)
+		a.markElsewhere(a.outsideDirs(), srv, "series-fg", false)
 		writes = m.popWrites()
 		for _, w := range writes {
 			if w.Subject == 123735 {

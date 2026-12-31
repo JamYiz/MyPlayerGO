@@ -280,8 +280,6 @@ export const VrCard: React.FC<{
                 </div>
               </div>
             </div>
-            {/* Quick-control gesture hint */}
-            <div className="px-0.5 text-[11px] leading-snug text-white/40">{tr('player.vr.controlsHint')}</div>
           </>
         )}
 

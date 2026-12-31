@@ -70,6 +70,9 @@ type MountServer struct {
 	// NeedsLogin: the server came from the account's sync, which never
 	// carries credentials; the user still has to enter them on this PC.
 	NeedsLogin bool `json:"needsLogin,omitempty"`
+	// SyncKey tells the logins of one address apart in the account's sync,
+	// "" for the first of them.
+	SyncKey string `json:"syncKey,omitempty"`
 }
 
 // ServerLine is one address of a server.
@@ -417,6 +420,9 @@ type SoftwareSettings struct {
 	ScreenshotButton bool `json:"screenshotButton"`
 	// HideHdrSplash turns off the HDR format mark shown as an HDR film starts.
 	HideHdrSplash bool `json:"hideHdrSplash"`
+	// KeepDolbyVision leaves a display in the desktop's Dolby Vision mode while
+	// HDR plays (Windows; internal/mpv/dolby.go).
+	KeepDolbyVision bool `json:"keepDolbyVision,omitempty"`
 	// FullscreenHideChrome is when the player's bars hide in full screen:
 	// "1", "2", "3" or "5" (seconds after the pointer stops), "never", or
 	// "edge" (shown only while the pointer is near the top or bottom edge).
@@ -438,9 +444,18 @@ type SoftwareSettings struct {
 	SearchExclude    []string `json:"searchExclude"`
 	SearchOnlineOff  bool     `json:"searchOnlineOff"`
 	SearchHistoryOff bool     `json:"searchHistoryOff"`
+	// SearchPlayedOff leaves 最近播放 out of the empty search panel.
+	SearchPlayedOff bool `json:"searchPlayedOff,omitempty"`
 	// MultiInstance: playing another file from the library while one plays
 	// opens another player (its own process) instead of replacing it.
 	MultiInstance bool `json:"multiInstance"`
+	// PlayerCentered opens the player window in the middle of the screen, not
+	// where it was. PlayerFilmSize gives it the film's own size (100 %, or the
+	// nearest that fits the screen).
+	PlayerCentered bool `json:"playerCentered,omitempty"`
+	PlayerFilmSize bool `json:"playerFilmSize,omitempty"`
+	// ClickPause: a click on the picture pauses, and plays again.
+	ClickPause bool `json:"clickPause,omitempty"`
 	// ScreenshotMode: "clipboard", "saveas" (ask where) or "folder"
 	// (straight into ScreenshotFolder). ScreenshotCopy also copies the
 	// picture in the two saving modes.

@@ -6,11 +6,11 @@
   <h1>MyPlayerGO Personal Build</h1>
   <p>Watch panoramic video on a flat screen, open STRM files, send watched events to your own services, and browse with 16:9 backdrop cards.</p>
   <p>
-    <a href="https://github.com/JamYiz/MyPlayerGO/releases/latest"><img src="https://img.shields.io/badge/Windows_x64-Portable-2563eb" alt="Latest portable build" /></a>
-    <a href="https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml"><img src="https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml/badge.svg?branch=main" alt="Build and tests" /></a>
+    <a href="https://github.com/mahoohiyajo/MyPlayerGO/releases/latest"><img src="https://img.shields.io/badge/Windows_x64-Portable-2563eb" alt="Latest portable build" /></a>
+    <a href="https://github.com/mahoohiyajo/MyPlayerGO/actions/workflows/ci.yml"><img src="https://github.com/mahoohiyajo/MyPlayerGO/actions/workflows/ci.yml/badge.svg?branch=main" alt="Build and tests" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-16a34a" alt="GPL-3.0" /></a>
   </p>
-  <p><strong><a href="https://github.com/JamYiz/MyPlayerGO/releases/latest">Download for Windows x64</a></strong> · <a href="docs/webhook.md">Webhook guide (Chinese)</a> · <a href="https://github.com/WhiteBr1ck/MyPlayerGO">Upstream</a> · <a href="README.md">简体中文</a></p>
+  <p><strong><a href="https://github.com/mahoohiyajo/MyPlayerGO/releases/latest">Download for Windows x64</a></strong> · <a href="docs/webhook.md">Webhook guide (Chinese)</a> · <a href="https://github.com/WhiteBr1ck/MyPlayerGO">Upstream</a> · <a href="README.md">简体中文</a></p>
 </div>
 
 This is my personal build of [WhiteBr1ck/MyPlayerGO](https://github.com/WhiteBr1ck/MyPlayerGO), with additions I use on Windows x64. See upstream for official builds on other platforms.
@@ -29,13 +29,13 @@ Bangumi, Trakt and webhooks share the same automatic watch check. Seeking straig
 
 ## Quick start
 
-1. Go to [Releases](https://github.com/JamYiz/MyPlayerGO/releases/latest) and download the file ending in `windows-x64-portable.zip`. The Source code links contain source archives.
+1. Go to [Releases](https://github.com/mahoohiyajo/MyPlayerGO/releases/latest) and download the file ending in `windows-x64-portable.zip`. The Source code links contain source archives.
 2. Exit any running copy of MyPlayerGO. Extract the whole ZIP into a writable folder and open `MyPlayerGO.exe`. Settings and history default to the adjacent `data` directory.
 3. To update, back up `data`, quit the app and extract the new archive over the existing files. Portable builds notify you of updates. Use `SHA256SUMS.txt` from the same release to verify the ZIP.
 
 ## Builds and releases
 
-Every push to `main` runs [CI](https://github.com/JamYiz/MyPlayerGO/actions/workflows/ci.yml) and builds the Windows portable artifact. After updating `VERSION`, maintainers can choose Actions → CI → Run workflow on `main` and select `publish` to release it after checks pass. Separate feature branches are used for upstream PRs.
+Every push to `main` runs [CI](https://github.com/mahoohiyajo/MyPlayerGO/actions/workflows/ci.yml) and builds the Windows portable artifact. After updating `VERSION`, maintainers can choose Actions → CI → Run workflow on `main` and select `publish` to release it after checks pass. Separate feature branches are used for upstream PRs.
 
 The following sections retain the upstream feature overview, platform comparison and installation instructions. Use the download link above for this edition.
 
@@ -50,7 +50,7 @@ The following sections retain the upstream feature overview, platform comparison
 - **Playback**
   - **Video Formats**: MKV, MP4, M4V, MOV, TS, M2TS, AVI, WebM, FLV, WMV, and other common containers.
   - **Blu-ray Discs**: BDMV folders and ISO images across local disks, every network share (SMB, WebDAV, NFS, SFTP, FTP), and media servers (Jellyfin, Emby, Plex) support both direct main-feature playback and full interactive HDMV / BD-J menus (with the Blu-ray Menu extension), including multi-segment seamless branching discs and automatic direct-play handoff to keep Dolby Vision enhancement layers.
-  - **HDR & Dolby Vision**: HDR10, HDR10+, HLG, and Dolby Vision (Profiles 4, 5, 7, and 8, including dual-layer Profile 7 FEL / MEL), with native HDR output on Windows and macOS XDR displays, and on Linux under Wayland with HDR turned on (KDE Plasma 6, GNOME 48 or later).
+  - **HDR & Dolby Vision**: HDR10, HDR10+, HLG, and Dolby Vision (Profiles 4, 5, 7, and 8, including dual-layer Profile 7 FEL / MEL), with native HDR output on Windows and macOS XDR displays, and on Linux under Wayland with HDR turned on (KDE Plasma 6, GNOME 48 or later). On Windows, native Dolby Vision can be turned on: the Dolby Vision engine of the system maps every frame.
   - **Audio Formats**: Lossless and Hi-Res audio (FLAC, ALAC, WAV, AIFF, APE, WavPack, DSD DSF/DFF) plus MP3, AAC, Opus, Ogg, and WMA.
 - **Network Protocols**: Local folders, SMB, WebDAV, NFS (built-in NFSv3 client—works on Windows Home with no OS setup), SFTP (password or private key), FTP / FTPS, and Jellyfin, Emby, Plex, and fnOS (Feiniu) Video media servers (with multi-version selection and progress sync).
 - **Cloud Drives**: With the Cloud Drives extension, sign in to Quark, 115, Baidu, Aliyun Drive, Tianyi, 123, and UC, then browse, scrape, and play like a network share; More Drives adds OneDrive, China Mobile Cloud, Thunder, and others. Sign-ins stay on this computer and are never synced.
@@ -236,9 +236,10 @@ The library, network shares, media servers, scraping, subtitles, danmaku, downlo
 | --- | --- | --- | --- | --- |
 | Packages | Installer, portable | dmg (Apple silicon, Intel) | deb, AppImage | Unsigned IPA, to sign yourself |
 | Requires | 64-bit Windows 10 or later | macOS 14 or later | glibc 2.35 or later, x86-64 | iOS 26 or later, iPhone and iPad |
-| Updates | Installer: automatic; portable: announced | Automatic | AppImage: automatic; deb: announced | Download and install new versions yourself |
+| Updates | Installer: automatic; portable: announced | Automatic | AppImage: automatic; deb: announced | Announced, installed by hand |
 | HDR output | Yes | Yes | On Wayland with KDE Plasma 6 or GNOME 48 and later | Yes |
 | Dolby Vision | Profiles 4 / 5 / 7 / 8, dual-layer FEL | As on Windows | As on Windows | Profiles 5 / 7 / 8, FEL played as 8.1 |
+| Native Dolby Vision | With the Dolby Vision extension of Windows, off by default | – | – | – |
 | Adjustable tone mapping | Yes | Yes | Yes | Done by the system |
 | Anime4K | Yes | Yes | Yes | – |
 | HDR analysis | Yes | Yes | Yes | – |
@@ -271,7 +272,7 @@ The library, network shares, media servers, scraping, subtitles, danmaku, downlo
 
 ## Installation and Updates
 
-> These instructions cover upstream builds. Download the [personal build](https://github.com/JamYiz/MyPlayerGO/releases/latest) for the features above.
+> These instructions cover upstream builds. Download the [personal build](https://github.com/mahoohiyajo/MyPlayerGO/releases/latest) for the features above.
 
 ### Windows
 
@@ -326,32 +327,37 @@ The full guides are in the **[documentation](https://myplayergo.whitebr1ck.com/e
 
 ## Changelog
 
-### v0.2.4
+### v0.2.5
 
 **Features**
-- **Previous / next episode** New buttons in the control bar; the chapter buttons are now in the chapter card
-- **Hold to speed up** Hold → to play fast and ← to play backwards; let go to return. The speed can be set
-- **Save details next to films** What was scraped is written as NFO files and posters that Emby, Jellyfin and Kodi read too; off by default
-- **Timeline previews** Jellyfin, Emby and Plex previews are used where the server has them, without reading the film again
-- **Frame interpolation** An Auto rate that follows the display (Windows)
-- **WASAPI exclusive** Bypasses the Windows mixer; off by default (Windows)
-- **Subtitles** The opacity of the text can be set
-- **Calendar** Choose the regions to show, and switch the big picture with arrows
-- **Now playing** The sidebar shows where the film lies; click to go there
-- **iOS** Cloud drives, fnOS Video, the calendar, Trakt / Bangumi, your own scraping sources and blurred adult posters
+- **Native Dolby Vision** Mapped frame by frame by the Dolby Vision engine of Windows, FEL included; the display stays in Dolby Vision mode. Off by default (Windows)
+- **Shows** A whole show can be scraped again from its card's menu
+- **Home** After an episode, the big picture goes on with the next one (computers)
+- **WebDAV and cloud drives** Can be checked for new films at a set time, every 5 minutes at the most often (computers)
+- **iOS** The calendar can be filtered by region and laid out by time; a check for updates; the opacity of subtitles can be set
+- **iOS** Films without a poster show a picture of their own; a folder's title leads back to any folder above it
+
+**Playback Performance**
+
+On computers, 4K films take far less of the graphics card and play smoother on integrated graphics. 3D load on integrated graphics with a 4K display, compared with v0.2.4:
+- **4K 60 fps HDR10** Full screen 34% → 6%, in a window 39% → 7%
+- **4K 60 fps SDR** Full screen 18% → 4%, in a window 32% → 5%
+- **4K 24 fps Dolby Vision** Full screen 15% → 3%, in a window 16% → 12%
+
+Three changes behind it:
+- **Picture effects** Those not in use no longer take the graphics card's time
+- **HDR** The brightness is no longer measured where the result isn't needed (HDR displays)
+- **Scaling** 4K at high frame rates uses a lighter method; 24 and 30 fps films look as before
 
 **Improvements & Fixes**
-- **Emby** Fixed 4.9.5 not keeping the playback progress
-- **Audio passthrough** Fixed no sound after switching tracks on devices that don't take DTS
-- **Sound** Comes back by itself after another program held the sound device
-- **Blu-ray menus** Fixed some discs jumping to the end once the film is chosen
-- **Subtitles** Fixed subtitles over 64 MB on media servers not showing, mostly anime with fonts inside
-- **Shows** The row of episodes stands at the one playing; fixed file names losing the episode after the year
-- **Player** No more buttons out of sight in a narrow window
-- **Guangya drive** Signs in with a QR code
-- **iOS** Fixed a chosen folder being opened as a film
-
-Update the iPhone too if it syncs with a computer: older iOS versions clear the computer's new settings.
+- **Fix match** No longer opens with the name of the film before
+- **Accounts** Fixed libraries mixing when switching accounts; two logins of one server no longer overwrite each other
+- **Downloads** Fixed a local copy playing in place of another version that was chosen
+- **Titles** The whole file name shows when scraped titles are off
+- **Guangya drive** Fixed the QR code not showing at some display scales
+- **Account sync** Addresses that contain a login are no longer synced
+- **iOS** Fixed reloading after coming back from the background, network speeds shown too high, and buttons left behind pop-ups
+- **iOS** Fixed downloads reported as done when they weren't, incomplete Blu-ray folder downloads, and missing pictures of Jellyfin episodes
 
 ---
 

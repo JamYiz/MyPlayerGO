@@ -37,8 +37,11 @@ function Copy-PinnedFiles($name, $url, $digest, $files) {
     } finally { $archive.Dispose() }
 }
 
-Copy-PinnedFiles mpv $pin.url $pin.sha256 @{
+Copy-PinnedFiles "mpv-$($pin.version)" $pin.url $pin.sha256 @{
     'mpv.exe' = 'runtime/mpv/mpv.exe'
+    'dolby/mpg-dolby.dll' = 'runtime/mpv/dolby/mpg-dolby.dll'
+    'dolby/dovi.dll' = 'runtime/mpv/dolby/dovi.dll'
+    'dolby/LICENSES.txt' = 'runtime/mpv/dolby/LICENSES.txt'
     'mpv.com' = 'runtime/mpv/mpv.com'
     'mpv/fonts.conf' = 'runtime/mpv/mpv/fonts.conf'
 }

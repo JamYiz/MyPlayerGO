@@ -136,6 +136,7 @@ var zhCN = map[string]string{
 	"drive.err.signIn":              "需要登录网盘",
 	"drive.err.noProgram":           "需要先安装「网盘」扩展",
 	"drive.err.off":                 "「网盘」扩展已关闭",
+	"drive.err.said":                "网盘返回：%v",
 	"drive.err.open":                "没能打开网盘：%v",
 	"svc.err.needsLogin":            "需要登录：编辑服务器，填写用户名和密码",
 	"svc.err.accountInPlayer":       "请在主窗口里管理账户",

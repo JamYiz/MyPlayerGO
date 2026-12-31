@@ -7,6 +7,7 @@ import { isAudioPath } from './MusicStage';
 import { fmtTime } from './Scrubber';
 import { normalizeLocale, setLocale, t } from '../../i18n';
 import { applyBlurOff } from '../../lib/blurPref';
+import { setShowScrapedTitle } from '../../lib/meta';
 import type {
   AnalysisMode,
   AnalysisOverlays,
@@ -295,8 +296,8 @@ const EMPTY_WIN: PlayerWindowState = { fullscreen: false, maximized: false, onTo
 
 export const DEFAULT_PREFS: PlayerPrefs = { showNetSpeed: false, screenshotButton: false, seekForwardSec: 10, seekBackSec: 10, holdSpeed: 2.5, keyframeSeek: false, hdrSplash: true, language: 'zh-CN', hideChrome: '3', lyrics: true, vrExtOn: false, vrDefaultFov: 100, vrSensitivity: 1, vrLimit180: true };
 
-/** Browser preview: ?hide=edge. */
-const PREVIEW_PREFS: PlayerPrefs = typeof window === 'undefined' ? DEFAULT_PREFS : { ...DEFAULT_PREFS, vrExtOn: true, hideChrome: (new URLSearchParams(window.location.search).get('hide') as PlayerPrefs['hideChrome']) ?? '3' };
+/** Browser preview: ?hide=edge, ?click=1 (单击画面暂停). */
+const PREVIEW_PREFS: PlayerPrefs = typeof window === 'undefined' ? DEFAULT_PREFS : { ...DEFAULT_PREFS, vrExtOn: true, hideChrome: (new URLSearchParams(window.location.search).get('hide') as PlayerPrefs['hideChrome']) ?? '3', clickPause: new URLSearchParams(window.location.search).has('click') };
 
 /** The playhead now, interpolated between mpv's updates while playing. */
 export function currentTime(ctl: Pick<PlayerController, 'clock'>): number {
@@ -359,6 +360,7 @@ export function useMpvPlayer(): PlayerController {
       setPrefs({ ...DEFAULT_PREFS, ...p });
       if (p.language) setLocale(normalizeLocale(p.language));
       applyBlurOff(Boolean(p.blurOff));
+      setShowScrapedTitle(!p.fileNames);
     };
     void desktopBridge.playerPrefs().then(takePrefs).catch(() => {});
     const off1 = onDesktopEvent<MpvLiveSnapshot>('myplayergo:mpv-state', apply);
@@ -760,7 +762,7 @@ export function useSimPlayer(d: SimDeps): PlayerController {
     setMusicStyle: () => {},
     prefs: { ...PREVIEW_PREFS, vrInvertMouse: simVrInvert, vrSensitivity: simVrSens },
     setAspect,
-    setVrMode: (mode) => setSimVr(mode),
+    setVrMode: (mode) => setSimVr((v) => ({ ...mode, detected: mode.enabled || v.detected })),
     setVrCamera: (cam) => {
       if (cam.fov > 0) setSimVr((v) => ({ ...v, fov: cam.fov }));
     },

@@ -800,7 +800,6 @@ func (c *Controller) ApplyHdrMap(hdr store.HdrToneMappingSettings) error {
 	c.splitCompare = hdr.SplitCompare
 	c.toneSent = ""
 	c.mu.Unlock()
-	_ = c.send("set_property", "hdr-compute-peak", hdr.ComputePeak)
 	gamut := hdr.GamutMode
 	if gamut == "" {
 		gamut = "perceptual"
@@ -846,6 +845,7 @@ func (c *Controller) applyTone() {
 	tpeak := c.targetPeak
 	src := c.snap.SrcPeak
 	prevClip := c.vfClip
+	mapped := c.dolbyMaps()
 	c.mu.Unlock()
 	if tpeak <= 0 {
 		tpeak = 203
@@ -857,7 +857,7 @@ func (c *Controller) applyTone() {
 		if targetHDR && !presetOn {
 			curve = "clip"
 		}
-	} else if src <= 0 || float64(h.ClipPeak) < src {
+	} else if !mapped && (src <= 0 || float64(h.ClipPeak) < src) {
 		clip = h.ClipPeak
 	}
 	// The display's peak: a preset's on an HDR display, the setting's
@@ -877,11 +877,14 @@ func (c *Controller) applyTone() {
 		dyn = 1
 	}
 	on := hdrFilm && (gain > 1 || dyn > 0)
+	// Measuring the film's peak reads every pixel: only for a curve that
+	// asks for it. Cut at the display's peak, the picture is the same.
+	measure := h.ComputePeak && !mapped && !(targetHDR && curve == "clip")
 	pq := 0.0
 	if targetHDR {
 		pq = 1
 	}
-	key := fmt.Sprintf("%s|%.2f|%.2f|%d|%v|%.2f|%v|%.0f|%v|%v", curve, knee, contrast, clip, on, gain, dyn, tpeak, presetOn, peakOpt)
+	key := fmt.Sprintf("%s|%.2f|%.2f|%d|%v|%.2f|%v|%.0f|%v|%v|%v", curve, knee, contrast, clip, on, gain, dyn, tpeak, presetOn, peakOpt, measure)
 	c.mu.Lock()
 	if key == c.toneSent {
 		c.mu.Unlock()
@@ -892,6 +895,7 @@ func (c *Controller) applyTone() {
 	c.mu.Unlock()
 
 	_ = c.send("set_property", "tone-mapping", curve)
+	_ = c.send("set_property", "hdr-compute-peak", measure)
 	_ = c.send("set_property", "target-peak", peakOpt)
 	_ = c.send("set_property", "tone-mapping-knee-offset", knee)
 	_ = c.send("set_property", "hdr-contrast-recovery", contrast)

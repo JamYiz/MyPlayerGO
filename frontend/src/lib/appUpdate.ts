@@ -44,7 +44,7 @@ export interface DataDirProgress {
   error?: string;
 }
 
-export const REPO_URL = 'https://github.com/JamYiz/MyPlayerGO';
+export const REPO_URL = 'https://github.com/mahoohiyajo/MyPlayerGO';
 
 async function call<T>(method: string, ...args: unknown[]): Promise<T> {
   if (!window.mygo?.call) throw new Error(`Desktop bridge unavailable for ${method}`);

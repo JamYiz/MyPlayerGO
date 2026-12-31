@@ -90,10 +90,10 @@ export function vrSummary(vr: VrMode | undefined, tr: TranslateFn = t): string {
             : vr.geometry === 'eac'
               ? 'EAC'
               : 'VR';
-  if (vr.stereo === 'mono') return `${geom} · 2D`;
-  const stereo = vr.stereo === 'tb' ? '3D TB' : '3D SBS';
+  if (vr.stereo === 'mono') return geom;
+  const stereo = vr.stereo === 'tb' ? 'TB' : 'SBS';
   const eye = vr.eye === 'right' ? tr('player.vr.eyeRight') : vr.eye === 'both' ? tr('player.vr.eyeBoth') : tr('player.vr.eyeLeft');
-  return `${geom} · ${stereo} · ${eye}`;
+  return `${geom} ${stereo} ${eye}`;
 }
 
 export function nextVrPreset(cur: VrMode | undefined, defaultFov = DEFAULT_VR_FOV): VrMode {

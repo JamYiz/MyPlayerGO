@@ -3,6 +3,7 @@ package store
 import (
 	"maps"
 	"slices"
+	"time"
 )
 
 // VrExtensionID is VR 全景播放's extension id.
@@ -31,7 +32,12 @@ type VrSavedMode struct {
 	Stereo     string  `json:"stereo,omitempty"`
 	Eye        string  `json:"eye,omitempty"`
 	FisheyeFov float64 `json:"fisheyeFov,omitempty"`
+	// At is when it was chosen (Unix ms): the oldest make room.
+	At int64 `json:"at,omitempty"`
 }
+
+// vrMemoryMax is how many files' VR modes are remembered.
+const vrMemoryMax = 500
 
 // SetVrMemory replaces one file's remembered VR mode (nil forgets it).
 func (s *State) SetVrMemory(key string, m *VrSavedMode) {
@@ -45,7 +51,18 @@ func (s *State) SetVrMemory(key string, m *VrSavedMode) {
 	if m == nil {
 		delete(next, key)
 	} else {
-		next[key] = *m
+		v := *m
+		v.At = time.Now().UnixMilli()
+		next[key] = v
+		for len(next) > vrMemoryMax {
+			oldest := ""
+			for k, x := range next {
+				if k != key && (oldest == "" || x.At < next[oldest].At) {
+					oldest = k
+				}
+			}
+			delete(next, oldest)
+		}
 	}
 	s.VrMemory = next
 }
