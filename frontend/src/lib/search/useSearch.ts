@@ -8,7 +8,7 @@ import { isMediaServerProtocol } from '../servers';
 import { showsScrapedTitle } from '../meta';
 import { idSource } from '../workKey';
 import { mediaFromHistory } from '../../views/HomeView';
-import { libraryTypeIcon } from '../../components/LocalLibraryEditor';
+import { libraryTypeIcon } from '../libraryIcons';
 import type { LocalLibrary, MediaItem, MetaCandidate, MountServer, MSItem } from '../../types/app';
 import { cjkVersion, loadCjk, onCjk } from './cjk';
 import { search } from './store';

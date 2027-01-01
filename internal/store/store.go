@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/i18n"
 )
@@ -770,6 +771,7 @@ var MigrateServer func(*MountServer)
 
 type Manager struct {
 	mu           sync.RWMutex
+	rev          atomic.Uint64
 	PortableRoot string
 	DataDir      string
 	StatePath    string
@@ -1393,6 +1395,7 @@ func (m *Manager) settleOnboarding(firstRun bool) {
 		return
 	}
 	m.state.Settings.Onboarding = "done"
+	m.rev.Add(1)
 	if firstRun {
 		m.state.Settings.Onboarding = "pending"
 	}
@@ -1552,10 +1555,21 @@ func (m *Manager) saveLocked() error {
 	return os.Rename(tmp, m.StatePath)
 }
 
+// Revision returns a monotonic counter bumped on every state mutation or
+// account reload/switch, enabling O(1) cache validation without scanning state.
+func (m *Manager) Revision() uint64 { return m.rev.Load() }
+
 func (m *Manager) Snapshot() State {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.state
+}
+
+// SnapshotWithRev atomically returns the current state and its revision counter.
+func (m *Manager) SnapshotWithRev() (State, uint64) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.state, m.rev.Load()
 }
 
 func (m *Manager) Update(fn func(s *State)) error {
@@ -1566,6 +1580,7 @@ func (m *Manager) Update(fn func(s *State)) error {
 		m.reconcileLocked(before)
 	}
 	after := m.state
+	m.rev.Add(1)
 	err := m.saveLocked()
 	hook := m.OnUpdate
 	m.mu.Unlock()
@@ -1581,6 +1596,7 @@ func (m *Manager) Reload() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.load()
+	m.rev.Add(1)
 }
 
 func (m *Manager) UpsertHistory(entry HistoryEntry) []HistoryEntry {
@@ -1603,6 +1619,7 @@ func (m *Manager) UpsertHistory(entry HistoryEntry) []HistoryEntry {
 	}
 	m.state.KeepWatched(append([]HistoryEntry{entry}, m.state.History...))
 	m.state.History = out
+	m.rev.Add(1)
 	_ = m.saveLocked()
 	return out
 }

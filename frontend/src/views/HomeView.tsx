@@ -1,5 +1,5 @@
 import { useWindowFocused } from '../lib/ticker';
-import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useApp } from '../context/AppStore';
 import { onForget, takePlace, toPlace, useChanged, type Place } from '../lib/pages';
 import { desktopBridge, modKbd } from '../lib/bridge';
@@ -7,8 +7,10 @@ import { Glyph, Icon, type IconName } from '../components/icons/Icon';
 import { PosterCard, WideCard } from '../components/MediaCard';
 import { MediaDetail } from '../components/MediaDetail';
 import { BackdropPosterFallback, PosterArt } from '../components/PosterArt';
-import { libraryTypeIcon } from '../components/LocalLibraryEditor';
-import { LibraryShowCard, LocalLibraryShowPage } from './LocalLibraryView';
+import { libraryTypeIcon } from '../lib/libraryIcons';
+
+const LibraryShowCard = React.lazy(() => import('../components/LocalLibraryShowCard'));
+const LocalLibraryShowPage = React.lazy(() => import('../components/LocalLibraryShowPage'));
 import { Button, IconButton } from '../components/ui/Primitives';
 import { useContextMenu } from '../components/ui/ContextMenu';
 import { PosterFlow, SectionHead, Shelf } from '../components/Shelf';
@@ -522,6 +524,10 @@ function useLocalHome(limit = 24): LocalLibraryHomePayload {
   const { libraries, libraryTick, isDesktop, media, favoriteIds, watchedIds, history, settings } = useApp();
   const [payload, setPayload] = useState<LocalLibraryHomePayload>({ libraries: [], hero: [] });
   const homeLibs = useMemo(() => libraries.filter((l) => l.showOnHome), [libraries]);
+  const homeTickSig = useMemo(() => homeLibs.map((l) => `${l.id}:${libraryTick[l.id] ?? 0}`).join('|'), [homeLibs, libraryTick]);
+  // Non-local media list changes only affect mock preview mode; ignore in desktop mode
+  // so startup getCachedLibrary/scanAllSources never trigger redundant localLibraryHome RPCs.
+  const mockMedia = isDesktop ? null : media;
 
   useEffect(() => {
     if (!homeLibs.length) {
@@ -529,8 +535,9 @@ function useLocalHome(limit = 24): LocalLibraryHomePayload {
       return;
     }
     if (!isDesktop) {
+      const previewMedia = mockMedia ?? [];
       const libs: LocalLibraryHomeEntry[] = homeLibs.map((lib) => {
-        const matched = media.filter((m) => {
+        const matched = previewMedia.filter((m) => {
           if (lib.type === 'movie') return m.kind === 'movie';
           if (lib.type === 'tv') return m.kind === 'series';
           if (lib.type === 'anime') return m.kind === 'anime';
@@ -576,7 +583,7 @@ function useLocalHome(limit = 24): LocalLibraryHomePayload {
     return () => {
       alive = false;
     };
-  }, [homeLibs, libraryTick, isDesktop, media, favoriteIds, watchedIds, history, settings.showScrapedTitle, limit]);
+  }, [homeLibs, homeTickSig, isDesktop, mockMedia, favoriteIds, watchedIds, history, settings.showScrapedTitle, limit]);
 
   return payload;
 }
@@ -601,7 +608,9 @@ const LocalLibRow: React.FC<{ entry: LocalLibraryHomeEntry; onOpenShow: (s: Open
   if (!entry.items.length) return null;
   const renderCard = (c: LocalLibraryCard, i: number) =>
     c.kind === 'show' ? (
-      <LibraryShowCard libraryId={entry.library.id} card={c} index={Math.min(i, 10)} wide={wide} onOpen={() => onOpenShow({ libraryId: entry.library.id, card: c })} />
+      <Suspense fallback={<div className={`skeleton ${wide ? 'aspect-video' : 'aspect-[2/3]'} rounded-[var(--radius-card)]`} />}>
+        <LibraryShowCard libraryId={entry.library.id} card={c} index={Math.min(i, 10)} wide={wide} onOpen={() => onOpenShow({ libraryId: entry.library.id, card: c })} />
+      </Suspense>
     ) : c.item ? (
       <PosterCard
         item={{
@@ -690,7 +699,15 @@ function useHomePage() {
   const page = detail ? (
     <MediaDetail item={detail} onBack={() => setDetail(null)} />
   ) : localShow ? (
-    <LocalLibraryShowPage key={`${localShow.libraryId}:${localShow.card.key}`} libraryId={localShow.libraryId} card={localShow.card} onBack={() => setLocalShow(null)} />
+    <Suspense
+      fallback={
+        <div className="flex min-h-[320px] items-center justify-center" style={{ color: 'var(--ink-3)' }}>
+          <span className="spinner anim-fade" style={{ width: 22, height: 22 }} />
+        </div>
+      }
+    >
+      <LocalLibraryShowPage key={`${localShow.libraryId}:${localShow.card.key}`} libraryId={localShow.libraryId} card={localShow.card} onBack={() => setLocalShow(null)} />
+    </Suspense>
   ) : show ? (
     <FolderShowPage key={show.show.key} src={show.show.src} path={show.show.path} name={show.show.name} posterUrl={show.posterUrl} onBack={() => setShow(null)} />
   ) : null;

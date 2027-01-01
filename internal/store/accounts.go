@@ -642,6 +642,7 @@ func (m *Manager) SwitchAccount(id string) error {
 	if !m.loadAccountsLocked() {
 		return ErrLegacyLayout
 	}
+	m.rev.Add(1)
 	return nil
 }
 
@@ -660,6 +661,7 @@ func (m *Manager) RemoveAccount(id string) error {
 		return ErrNoSuchAccount
 	}
 	m.state.Profiles = slices.Delete(slices.Clone(m.state.Profiles), i, i+1)
+	m.rev.Add(1)
 	// The list first: a crash leaves an unused folder, never an account
 	// without its data.
 	if err := m.saveLocked(); err != nil {

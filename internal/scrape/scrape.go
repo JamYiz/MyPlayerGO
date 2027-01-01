@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/i18n"
@@ -115,8 +116,9 @@ type Scraper struct {
 	flight    map[string]*flightCall
 	limits    map[string]*limiter
 	dirs      map[string]dirCache
-	partial   map[string]Meta // unmatched files with artwork of their own (see Partial)
-	locals    map[string]bool // keys ReadLocal is on
+	partial    map[string]Meta // unmatched files with artwork of their own (see Partial)
+	partialRev atomic.Uint64
+	locals     map[string]bool // keys ReadLocal is on
 	discarded map[string]bool // keys whose files of ours don't count (Discard)
 	localSem  chan struct{}
 	q         queueState

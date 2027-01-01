@@ -35,7 +35,7 @@ import { DownloadRing } from './DownloadControls';
 import { getDesktopPlatform, isLinux } from '../lib/bridge';
 import { downloadsSummary, useDownloadSelect } from '../lib/downloads';
 import type { LocalLibrary, MainNavId, MountServer, SidebarEntry } from '../types/app';
-import { libraryTypeIcon } from './LocalLibraryEditor';
+import { libraryTypeIcon } from '../lib/libraryIcons';
 import logoDark from '../assets/brand/logo-dark.png';
 import logoLight from '../assets/brand/logo-light.png';
 import { isCloudAccount } from '../lib/syncLocation';
