@@ -985,6 +985,8 @@ export const enUS = {
     streamAudio: 'Audio',
     streamSub: 'Subtitle',
     versionsCount: '{count} versions',
+    movieParts: 'Movie parts',
+    partsUnavailable: 'Could not load all parts. Reopen the movie to try again.',
     versionN: 'Version {n}',
     chooseVersion: 'Choose version',
     subtitlesCount: 'Subtitles {count}',

@@ -206,6 +206,7 @@ interface AppContextValue {
   /** serverResume: the item's progress came from a media server and wins over local history. */
   playItem: (item: MediaItem, opts?: { standalone?: boolean; forceSimulator?: boolean; fromStart?: boolean;
       serverResume?: boolean;
+      moviePartId?: string;
       blurayMenu?: boolean;
       forceDirect?: boolean;
     }) => void;
@@ -1479,7 +1480,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   startSimulatorRef.current = startSimulator;
   const extraMedia = useRef<Map<string, MediaItem>>(new Map());
 
-  const playItem = (item: MediaItem, opts?: { standalone?: boolean; forceSimulator?: boolean; fromStart?: boolean; serverResume?: boolean; blurayMenu?: boolean; forceDirect?: boolean }) => {
+  const playItem = (item: MediaItem, opts?: { standalone?: boolean; forceSimulator?: boolean; fromStart?: boolean; serverResume?: boolean; moviePartId?: string; blurayMenu?: boolean; forceDirect?: boolean }) => {
     extraMedia.current.set(item.id, item);
     if (isDesktop && !opts?.forceSimulator && item.isRealFile) {
       const prior = history.find((h) => h.path === item.path || h.mediaId === item.id);
@@ -1501,6 +1502,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           hasBlurayMenu: item.hasBlurayMenu,
           standalone: opts?.standalone ?? false,
           reportItemId: item.remoteId,
+          moviePartId: opts?.moviePartId,
+          fromStart: opts?.fromStart,
+          episode: (item.remoteId && item.kind === 'series') || undefined,
           // A library entry played without its match laid over it (the
           // history's rows) still shows the scraped logo.
           logoUrl: item.logoUrl || metaOf(item)?.logoUrl || undefined,

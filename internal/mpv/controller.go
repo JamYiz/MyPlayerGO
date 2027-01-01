@@ -232,6 +232,15 @@ type PlayRequest struct {
 	// ReportItemID, when set, is the Jellyfin/Emby item the app reports
 	// playback progress to; carried here so OnExit has it.
 	ReportItemID string `json:"reportItemId,omitempty"`
+	// Episode: known to be one, which has no further parts.
+	Episode bool `json:"episode,omitempty"`
+	// A direct selection must not be redirected to another disc on resume.
+	MoviePartID string `json:"moviePartId,omitempty"`
+	FromStart   bool   `json:"fromStart,omitempty"`
+	// Only the final part can scrobble, against the parent movie.
+	MovieID      string   `json:"-"`
+	MoreParts    bool     `json:"-"`
+	PendingParts []string `json:"-"`
 	// LogoURL is the title's logo (a media server's), shown by the player.
 	LogoURL string `json:"logoUrl,omitempty"`
 	// DisplayPath is the stable address recorded in history (smb://…, a

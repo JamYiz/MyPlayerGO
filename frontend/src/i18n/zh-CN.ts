@@ -984,6 +984,8 @@ export const zhCN = {
     streamAudio: '音轨',
     streamSub: '字幕',
     versionsCount: '{count} 个版本',
+    movieParts: '电影分段',
+    partsUnavailable: '未能加载完整分段，请重新打开详情页重试。',
     versionN: '版本 {n}',
     chooseVersion: '选择版本',
     subtitlesCount: '字幕 {count}',

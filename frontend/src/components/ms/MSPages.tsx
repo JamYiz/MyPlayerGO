@@ -374,7 +374,7 @@ const ActionButtons: React.FC<{ item: MSItem; playLabel?: string; progress?: num
         </button>
       )}
       {sources[ver]?.disc && <IconButton icon="disc" label={tr('detail.openBlurayMenu')} size="lg" className="detail-glass" onClick={() => play({ blurayMenu: true })} />}
-      {progress > 0 && <IconButton icon="rewind" label={tr('detail.fromStart')} size="lg" className="detail-glass" onClick={() => play({ fromStart: true })} />}
+      {(progress > 0 || (item.resumePart ?? 1) > 1) && <IconButton icon="rewind" label={tr('detail.fromStart')} size="lg" className="detail-glass" onClick={() => play({ fromStart: true })} />}
       <IconButton icon="circle-check" label={item.played ? tr('ms.markUnplayed') : tr('ms.markPlayed')} size="lg" className="detail-glass" on={item.played} onClick={() => actions.setPlayed(item, !item.played)} />
       <IconButton icon="heart" label={item.favorite ? tr('detail.unfavorite') : tr('detail.favorite')} size="lg" className="detail-glass" on={item.favorite} onClick={() => actions.setFavorite(item, !item.favorite)} />
       {(item.type === 'Movie' || item.type === 'Episode') && <MSTicketButton item={item} />}
@@ -913,6 +913,36 @@ const LaterFacts: React.FC<{ item: MSItem; d: ItemDetail | null; hasLeft: boolea
 
 /* ---------- A film or an episode ---------- */
 
+const MovieParts: React.FC<{ item: MSItem; playing: string }> = ({ item, playing }) => {
+  const tr = useT();
+  const actions = useMSActions();
+  if (item.partsUnavailable) return <p role="status" className="t-base text-white/75">{tr('ms.partsUnavailable')}</p>;
+  if (!item.parts?.length) return null;
+  return (
+    <section>
+      <SectionHead title={tr('ms.movieParts')} meta={String(item.parts.length)} />
+      <div className="flex flex-wrap gap-2.5">
+        {item.parts.map((part, i) => {
+          const live = !!playing && playing === part.media?.id;
+          const pos = part.played ? 0 : part.positionSec ?? 0;
+          const active = live || (!playing && i + 1 === item.resumePart);
+          return (
+            <button key={part.id} type="button" aria-current={active || undefined}
+              className={`version-pill ${active ? 'ring-1 ring-white/60' : ''}`}
+              onClick={() => void actions.play(part, { moviePartId: part.id })}>
+              <Icon name={live ? 'play' : part.played ? 'circle-check' : 'disc'} size={16} still />
+              CD{i + 1}
+              {(pos > 0 || !!part.runtimeSec) && <span className="t-sm text-white/65 tabular-nums">
+                {pos > 0 && fmtClock(pos)}{pos > 0 && !!part.runtimeSec && ' / '}{!!part.runtimeSec && fmtClock(part.runtimeSec)}
+              </span>}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+};
+
 export const MSItemPage: React.FC<{ serverId: string; id: string; seed?: MSItem }> = ({ serverId, id, seed }) => {
   const tr = useT();
   useImmersive();
@@ -934,8 +964,9 @@ export const MSItemPage: React.FC<{ serverId: string; id: string; seed?: MSItem 
   // The season's row stands at the episode that plays, else at this one.
   const live = siblings.findIndex((e) => Boolean(playing) && e.media?.id === playing);
   const at = live >= 0 ? live : siblings.findIndex((e) => e.id === item.id);
-  const dur = item.runtimeSec ?? 0;
-  const pos = item.played ? 0 : item.positionSec ?? 0;
+  const resume = item.parts?.[(item.resumePart ?? 1) - 1] ?? item;
+  const dur = resume.runtimeSec ?? 0;
+  const pos = resume.played ? 0 : resume.positionSec ?? 0;
   const progress = dur > 0 && pos > 30 && pos < dur - 20 ? pos / dur : 0;
   const isEp = item.type === 'Episode';
   const openSeries = () => item.seriesId && nav.push({ kind: 'series', serverId, id: item.seriesId, seasonId: item.seasonId || undefined });
@@ -959,9 +990,11 @@ export const MSItemPage: React.FC<{ serverId: string; id: string; seed?: MSItem 
         {isEp && <div className="t-xl mb-2 font-semibold text-white">{item.name}</div>}
         <MetaLine item={item} d={d} />
         <FeatureBadges features={features} className="mt-3.5 text-white" />
-        <ActionButtons item={item} progress={progress} resumeAt={pos} sources={d?.sources} ver={ver} onVer={setVer} />
+        <ActionButtons item={item} progress={progress} resumeAt={pos} sources={d?.sources} ver={ver} onVer={setVer}
+          playLabel={item.resumePart ? `${pos > 0 ? tr('detail.resumeAt', { time: fmtClock(pos) }) : tr('common.play')} CD${item.resumePart}` : undefined} />
       </DetailHero>
       <div className="relative z-[1] space-y-11" style={{ padding: `0 ${PAD}px 80px` }}>
+        {(item.parts?.length || item.partsUnavailable) ? <MovieParts item={item} playing={playing ?? ''} /> : null}
         <DetailColumns
           item={item}
           d={d}

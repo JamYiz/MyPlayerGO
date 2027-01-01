@@ -21,6 +21,13 @@ import (
 
 // MSItem is one item of a media server, as the pages show it.
 type MSItem struct {
+	// A stacked movie has one primary item and separately playable videos.
+	PartCount        int      `json:"-"`
+	PartOf           string   `json:"-"`
+	Parts            []MSItem `json:"parts,omitempty"`
+	ResumePart       int      `json:"resumePart,omitempty"` // one-based
+	PartsUnavailable bool     `json:"partsUnavailable,omitempty"`
+
 	ID             string   `json:"id"`
 	ServerID       string   `json:"serverId"`
 	Type           string   `json:"type"` // Movie Series Season Episode BoxSet CollectionFolder Folder Video
@@ -136,6 +143,9 @@ type MSPage struct {
 
 type msRaw struct {
 	mbItem
+	PartCount       int      `json:"PartCount"`
+	ParentID        string   `json:"ParentId"`
+	ExtraType       string   `json:"ExtraType"`
 	Overview        string   `json:"Overview"`
 	Genres          []string `json:"Genres"`
 	CommunityRating float64  `json:"CommunityRating"`
@@ -171,6 +181,13 @@ func msConvert(srv store.MountServer, gw string, s mbSession, r msRaw) MSItem {
 		ChildCount: it.ChildCount, SeriesID: r.SeriesID, SeriesName: it.SeriesName, SeasonID: r.SeasonID,
 		SeasonName: r.SeasonName, Index: it.IndexNumber, ParentIndex: it.ParentIndex, Status: r.Status,
 		Missing: r.LocationType == "Virtual",
+	}
+	if srv.Protocol == "Emby" {
+		if it.Type == "Movie" {
+			m.PartCount = r.PartCount
+		} else if r.ExtraType == "AdditionalPart" {
+			m.PartOf = r.ParentID
+		}
 	}
 	if it.Type == "Series" {
 		m.EpisodeCount = r.RecursiveCount
@@ -697,6 +714,49 @@ func MediaServerItem(srv store.MountServer, gw, id string) (MSItem, error) {
 		return nil
 	})
 	return out, err
+}
+
+// EmbyMovieParts preserves the server's playback order. MediaSources are
+// alternate versions of a single part, never a list of consecutive parts.
+func EmbyMovieParts(srv store.MountServer, gw string, item MSItem) ([]MSItem, error) {
+	if srv.Protocol != "Emby" || (item.PartCount < 2 && item.PartOf == "") {
+		return nil, nil
+	}
+	root := item
+	if item.PartOf != "" {
+		var err error
+		root, err = MediaServerItem(srv, gw, item.PartOf)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if root.Type != "Movie" || root.Media == nil || root.ID == "" {
+		return nil, fmt.Errorf("emby: invalid movie parent")
+	}
+	var extra []MSItem
+	err := mbCall(srv, func(s mbSession) error {
+		q := url.Values{"UserId": {s.userID}, "Fields": {"Path,MediaSources,RunTimeTicks,UserData"}}
+		endpoint := fmt.Sprintf("%s/Videos/%s/AdditionalParts?%s", mbBase(srv), url.PathEscape(root.ID), q.Encode())
+		var err error
+		extra, _, err = msList(srv, gw, s, endpoint)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	parts := []MSItem{root}
+	seen := map[string]bool{root.ID: true}
+	for _, part := range extra {
+		if seen[part.ID] || part.ID == "" || part.Media == nil || part.Missing {
+			continue
+		}
+		seen[part.ID] = true
+		parts = append(parts, part)
+	}
+	if len(parts) < max(2, root.PartCount) || !seen[item.ID] {
+		return nil, fmt.Errorf("emby: incomplete movie parts")
+	}
+	return parts, nil
 }
 
 // MediaServerSeasons lists a series' seasons.
