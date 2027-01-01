@@ -28,7 +28,9 @@ type Manager struct {
 	wg        sync.WaitGroup
 	curDir    string
 	nextRun   uint64
+	nextGen   uint64
 	indexes   map[string]*Index
+	indexGens map[string]uint64
 	statuses  map[string]ScanStatus
 	active    map[string]activeScan
 	latestRun map[string]uint64
@@ -41,6 +43,7 @@ func NewManager(accountDir func() string, onProgress func(ScanStatus), onDone fu
 		onProgress: onProgress,
 		onDone:     onDone,
 		indexes:    map[string]*Index{},
+		indexGens:  map[string]uint64{},
 		statuses:   map[string]ScanStatus{},
 		active:     map[string]activeScan{},
 		latestRun:  map[string]uint64{},
@@ -56,6 +59,7 @@ func (m *Manager) ensureDirLocked() string {
 		}
 		m.curDir = dir
 		m.indexes = map[string]*Index{}
+		m.indexGens = map[string]uint64{}
 		m.statuses = map[string]ScanStatus{}
 		m.latestRun = map[string]uint64{}
 	}
@@ -74,26 +78,47 @@ func (m *Manager) indexPathLocked(id string) string {
 
 // GetIndex returns the cached or persisted index for libID (nil if never scanned).
 func (m *Manager) GetIndex(libID string) *Index {
+	idx, _, _ := m.IndexWithGen(libID)
+	return idx
+}
+
+// IndexWithGen atomically returns the cached or persisted index for libID
+// together with the active libraries directory and monotonic generation.
+func (m *Manager) IndexWithGen(libID string) (*Index, string, uint64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.ensureDirLocked()
+	dir := m.ensureDirLocked()
 	if idx, ok := m.indexes[libID]; ok {
-		return idx
+		return idx, dir, m.indexGens[libID]
 	}
 	p := m.indexPathLocked(libID)
 	raw, err := os.ReadFile(p)
 	if err != nil {
-		return nil
+		return nil, dir, m.indexGens[libID]
 	}
 	var idx Index
 	if json.Unmarshal(raw, &idx) != nil || idx.Version != IndexVersion {
-		return nil
+		return nil, dir, m.indexGens[libID]
 	}
 	if idx.Roots == nil {
 		idx.Roots = map[string]RootSnapshot{}
 	}
 	m.indexes[libID] = &idx
-	return &idx
+	m.nextGen++
+	m.indexGens[libID] = m.nextGen
+	return &idx, dir, m.indexGens[libID]
+}
+
+// IndexGeneration returns the active libraries directory and monotonic index
+// generation for libID (0 if no index is loaded).
+func (m *Manager) IndexGeneration(libID string) (string, uint64) {
+	_, dir, gen := m.IndexWithGen(libID)
+	return dir, gen
+}
+
+// HasIndex reports whether an index for libID is cached or persisted on disk.
+func (m *Manager) HasIndex(libID string) bool {
+	return m.GetIndex(libID) != nil
 }
 
 // Status returns the latest scan status for lib.
@@ -161,6 +186,8 @@ func (m *Manager) Delete(libID string) {
 	m.mu.Lock()
 	p := m.indexPathLocked(libID)
 	delete(m.indexes, libID)
+	m.nextGen++
+	m.indexGens[libID] = m.nextGen
 	delete(m.statuses, libID)
 	delete(m.latestRun, libID)
 	m.mu.Unlock()
@@ -253,7 +280,7 @@ func (m *Manager) scanReserved(ctx context.Context, cancel context.CancelFunc, r
 	}
 
 	terminalEmitted := false
-	idx, res, err := ScanLibrary(ctx, lib, prev, func(st ScanStatus) {
+	idx, res, err := ScanLibraryWithOptions(ctx, lib, prev, ScanOptions{Full: full}, func(st ScanStatus) {
 		if !st.Running && (st.Phase == "cancelled" || st.Phase == "error") {
 			preservePrev(&st)
 			terminalEmitted = true
@@ -269,6 +296,8 @@ func (m *Manager) scanReserved(ctx context.Context, cancel context.CancelFunc, r
 		}
 	})
 	res.Full = full
+	res.RunID = runID
+	res.AccountDir = dirAtStart
 	if err != nil {
 		if !terminalEmitted {
 			st := res.Status
@@ -292,6 +321,8 @@ func (m *Manager) scanReserved(ctx context.Context, cancel context.CancelFunc, r
 	var savePath string
 	if current {
 		m.indexes[lib.ID] = idx
+		m.nextGen++
+		m.indexGens[lib.ID] = m.nextGen
 		m.statuses[lib.ID] = res.Status
 		savePath = m.indexPathLocked(lib.ID)
 	}
@@ -306,10 +337,15 @@ func (m *Manager) scanReserved(ctx context.Context, cancel context.CancelFunc, r
 	return res, nil
 }
 
-// SetPhase updates a library's live status phase (e.g. "local-meta" -> "done").
-func (m *Manager) SetPhase(libID, phase string, running bool) {
+// SetPhaseForRun updates a library's live status phase only if dirAtStart and
+// runID still match the active account and latest scan generation for libID.
+func (m *Manager) SetPhaseForRun(dirAtStart, libID string, runID uint64, phase string, running bool) {
 	m.mu.Lock()
-	m.ensureDirLocked()
+	curDir := m.ensureDirLocked()
+	if (dirAtStart != "" && curDir != dirAtStart) || (runID != 0 && m.latestRun[libID] != runID) {
+		m.mu.Unlock()
+		return
+	}
 	st, ok := m.statuses[libID]
 	if !ok {
 		st = ScanStatus{LibraryID: libID}
@@ -329,6 +365,11 @@ func (m *Manager) SetPhase(libID, phase string, running bool) {
 	if m.onProgress != nil {
 		m.onProgress(cp)
 	}
+}
+
+// SetPhase updates a library's live status phase (e.g. "local-meta" -> "done").
+func (m *Manager) SetPhase(libID, phase string, running bool) {
+	m.SetPhaseForRun("", libID, 0, phase, running)
 }
 
 func saveIndexAtomic(path string, idx *Index) error {

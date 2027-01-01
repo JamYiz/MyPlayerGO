@@ -8,6 +8,11 @@ import (
 // IndexVersion tracks the serialized format of <AccountDir>/libraries/<id>.json.
 const IndexVersion = 3
 
+// DirSnapshotVersion tracks the directory-level incremental snapshot schema
+// stored inside RootSnapshot. Older v3 indexes (DirSnapVersion == 0) still load
+// immediately for first-screen rendering and upgrade transparently on next scan.
+const DirSnapshotVersion = 1
+
 // SidecarStamp fingerprints a matched NFO or artwork file so incremental
 // rescans detect in-place edits or replacements without a full rescan.
 type SidecarStamp struct {
@@ -46,13 +51,32 @@ type Entry struct {
 	Category   string `json:"category,omitempty"` // "" | "main" | "special" | "bonus"
 }
 
+// DirSnapshot records lightweight directory-level metadata for incremental
+// rescans without duplicating full Entry payloads (EntryIdx references
+// RootSnapshot.Entries by slice index).
+type DirSnapshot struct {
+	ModNano        int64         `json:"m"`
+	SubDirs        []string      `json:"d,omitempty"`
+	EntryIdx       []int         `json:"ei,omitempty"`
+	IsBDMV         bool          `json:"b,omitempty"`
+	InExtraDir     bool          `json:"x,omitempty"`
+	TvshowNfo      *SidecarStamp `json:"tv,omitempty"`
+	FolderPoster   *SidecarStamp `json:"p,omitempty"`
+	FolderBackdrop *SidecarStamp `json:"bg,omitempty"`
+	DirMtimeValid  bool          `json:"v,omitempty"`
+}
+
 // RootSnapshot holds the last indexed state of one root directory in a library.
 type RootSnapshot struct {
-	Root      string           `json:"root"`
-	ScannedAt int64            `json:"scannedAt"`
-	Offline   bool             `json:"offline,omitempty"`
-	DirMods   map[string]int64 `json:"dirMods,omitempty"`
-	Entries   []Entry          `json:"entries"`
+	Root           string                 `json:"root"`
+	ScannedAt      int64                  `json:"scannedAt"`
+	Offline        bool                   `json:"offline,omitempty"`
+	DirSnapVersion int                    `json:"dirSnapVersion,omitempty"`
+	ConfigSig      string                 `json:"configSig,omitempty"`
+	Truncated      bool                   `json:"truncated,omitempty"`
+	DirMods        map[string]int64       `json:"dirMods,omitempty"`
+	Dirs           map[string]DirSnapshot `json:"dirs,omitempty"`
+	Entries        []Entry                `json:"entries"`
 }
 
 // Index is the persisted per-library file index.
@@ -79,14 +103,33 @@ type ScanStatus struct {
 	Error        string   `json:"error,omitempty"`
 }
 
+// ScanStats records directory-level incremental scan telemetry.
+type ScanStats struct {
+	ReadDirs         int `json:"readDirs"`
+	ReusedDirs       int `json:"reusedDirs"`
+	StatCalls        int `json:"statCalls"`
+	FullFallbackDirs int `json:"fullFallbackDirs"`
+}
+
+// ScanOptions controls incremental vs forced full scanning behavior.
+type ScanOptions struct {
+	Full bool
+	// ForceCoarseMtimeCheck, when set in tests, overrides the clock used for
+	// coarse-mtime safety checks. Zero defaults to time.Now.
+	Now func() int64
+}
+
 // ScanResult summarizes a completed library scan for downstream indexing/scraping.
 type ScanResult struct {
-	Status  ScanStatus
-	Full    bool
-	Added   []Entry
-	Changed []Entry
-	Removed []string // file paths removed from the index
-	All     []Entry
+	Status     ScanStatus
+	Full       bool
+	RunID      uint64
+	AccountDir string
+	Stats      ScanStats
+	Added      []Entry
+	Changed    []Entry
+	Removed    []string // file paths removed from the index
+	All        []Entry
 }
 
 // Query specifies filtering, sorting, and pagination over a local library.

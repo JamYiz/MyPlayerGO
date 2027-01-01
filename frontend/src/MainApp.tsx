@@ -1,4 +1,4 @@
-import React, { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { Activity, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DropGuide } from './components/DropGuide';
 import { MediaDetail } from './components/MediaDetail';
 import { closeLocalDetail, openLocalDetail, setDetailPage, useLocalDetail } from './lib/detail';
@@ -23,9 +23,10 @@ import { CalendarView } from './views/CalendarView';
 import { IptvView } from './views/IptvView';
 import { SettingsView } from './views/SettingsView';
 import { MediaServerView } from './views/MediaServerView';
-import { LocalLibraryView } from './views/LocalLibraryView';
-import { LocalLibraryEditor } from './components/LocalLibraryEditor';
 import { ServerEditor } from './components/ServerEditor';
+
+const LocalLibraryView = React.lazy(() => import('./views/LocalLibraryView'));
+const LocalLibraryEditor = React.lazy(() => import('./components/LocalLibraryEditor'));
 import { SyncServerDeleteSheet } from './components/SyncServerDeleteSheet';
 import { AddShortcutModal } from './components/MountModals';
 import { PlayerWindow } from './components/player/PlayerWindow';
@@ -351,7 +352,18 @@ const PageStage: React.FC<{ page: Page; from?: string; shown: boolean; onOpenAdd
   else if (nav === 'iptv') view = <IptvView />;
   else if (nav === 'search') view = <SearchView />;
   else if (nav === 'settings') view = <SettingsView />;
-  else if (nav.startsWith('library:')) view = <LocalLibraryView key={nav} libraryId={nav.slice(8)} onEditLibrary={onEditLibrary} />;
+  else if (nav.startsWith('library:'))
+    view = (
+      <Suspense
+        fallback={
+          <div className="flex min-h-[50vh] items-center justify-center" style={{ color: 'var(--ink-3)' }}>
+            <span className="spinner anim-fade" style={{ width: 22, height: 22 }} />
+          </div>
+        }
+      >
+        <LocalLibraryView key={nav} libraryId={nav.slice(8)} onEditLibrary={onEditLibrary} />
+      </Suspense>
+    );
   else if (nav.startsWith('server:') && isMS(nav.slice(7))) view = <MediaServerView key={nav} server={msServer(nav.slice(7))} onEditServer={onEditServer} />;
   else if (nav.startsWith('server:')) view = <BrowserView key={nav} kind="server" targetId={nav.slice(7)} onEditServer={onEditServer} />;
   else if (nav.startsWith('shortcut:')) view = <BrowserView key={nav} kind="shortcut" targetId={nav.slice(9)} onEditServer={onEditServer} />;
@@ -442,6 +454,11 @@ const Shell: React.FC = () => {
     open: false,
     library: null,
   });
+  const [libEditorMounted, setLibEditorMounted] = useState(false);
+  const openLibEditor = (next: { library: LocalLibrary | null; seed?: Partial<LocalLibrary> }) => {
+    setLibEditorMounted(true);
+    setLibEditor({ open: true, ...next });
+  };
   const [addShortcutOpen, setAddShortcutOpen] = useState(false);
   const isFloating = !isDesktop && settings.windowFrameMode === 'floating';
 
@@ -468,20 +485,20 @@ const Shell: React.FC = () => {
       >
         <Sidebar
           onEditServer={(s) => setEditor({ open: true, server: s })}
-          onAddLibrary={(seed) => setLibEditor({ open: true, library: null, seed })}
-          onEditLibrary={(library) => setLibEditor({ open: true, library })}
+          onAddLibrary={(seed) => openLibEditor({ library: null, seed })}
+          onEditLibrary={(library) => openLibEditor({ library })}
         />
         <div className="flex min-w-0 flex-1 py-2 pr-2">
           <main className="surface-canvas relative flex min-w-0 flex-1 flex-col overflow-hidden">
-            <Header onAddLibrary={() => setLibEditor({ open: true, library: null })} />
+            <Header onAddLibrary={() => openLibEditor({ library: null })} />
             {/* A page's own bar under the top bar (a media server's tabs): it
                 floats with it, above the blur. */}
             <div id="chrome-sub" className="pointer-events-none absolute inset-x-0 top-[58px] z-30 [&>*]:pointer-events-auto" />
             <ViewStage
               onOpenAddServer={() => setEditor({ open: true, server: null })}
-              onAddLibrary={() => setLibEditor({ open: true, library: null })}
+              onAddLibrary={() => openLibEditor({ library: null })}
               onEditServer={(s) => setEditor({ open: true, server: s })}
-              onEditLibrary={(library) => setLibEditor({ open: true, library })}
+              onEditLibrary={(library) => openLibEditor({ library })}
             />
           </main>
         </div>
@@ -496,15 +513,19 @@ const Shell: React.FC = () => {
       )}
 
       <ServerEditor open={editor.open} server={editor.server} onClose={() => setEditor((e) => ({ ...e, open: false }))} />
-      <LocalLibraryEditor
-        open={libEditor.open}
-        library={libEditor.library}
-        seed={libEditor.seed}
-        onClose={() => setLibEditor({ open: false, library: null })}
-        onSaved={(saved) => {
-          if (!libEditor.library) setNav(`library:${saved.id}`);
-        }}
-      />
+      {libEditorMounted && (
+        <Suspense fallback={null}>
+          <LocalLibraryEditor
+            open={libEditor.open}
+            library={libEditor.library}
+            seed={libEditor.seed}
+            onClose={() => setLibEditor((e) => ({ ...e, open: false }))}
+            onSaved={(saved) => {
+              if (!libEditor.library) setNav(`library:${saved.id}`);
+            }}
+          />
+        </Suspense>
+      )}
       <SyncServerDeleteSheet />
       <MediaInfoSheet />
       <MatchSheet />

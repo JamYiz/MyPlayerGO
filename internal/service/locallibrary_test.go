@@ -28,10 +28,7 @@ func newLibraryTestAPI(t *testing.T) *AppAPI {
 	metaSvc = nil
 	api := &AppAPI{store: st, gateway: gw, mpv: mpv.NewController(dir, st, nil)}
 	t.Cleanup(func() {
-		api.stopLocalArtWarm()
-		if api.libs != nil {
-			api.libs.CancelAll()
-		}
+		api.StopLocalLibraries()
 		if metaSvc != nil && metaSvc.sc != nil {
 			metaSvc.sc.Stop()
 		}

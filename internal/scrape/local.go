@@ -25,6 +25,10 @@ func (sc *Scraper) Partial(key string) (Meta, bool) {
 	return m, ok
 }
 
+// PartialRevision returns a monotonic counter bumped whenever in-memory
+// partial artwork metadata changes or is cleared.
+func (sc *Scraper) PartialRevision() uint64 { return sc.partialRev.Load() }
+
 func (sc *Scraper) setPartial(key string, li *localInfo, g Guess) {
 	m := Meta{Source: "local", Kind: g.Kind, Title: g.Title, Year: g.Year}
 	if m.Kind == "" {
@@ -37,17 +41,24 @@ func (sc *Scraper) setPartial(key string, li *localInfo, g Guess) {
 	sc.mu.Lock()
 	defer sc.mu.Unlock()
 	if li.poster == "" && li.backdrop == "" {
-		delete(sc.partial, key)
+		if _, had := sc.partial[key]; had {
+			delete(sc.partial, key)
+			sc.partialRev.Add(1)
+		}
 		return
 	}
 	sc.partial[key] = m
+	sc.partialRev.Add(1)
 }
 
 // ClearPartial forgets them (the picture cache was cleared).
 func (sc *Scraper) ClearPartial() {
 	sc.mu.Lock()
 	defer sc.mu.Unlock()
-	clear(sc.partial)
+	if len(sc.partial) > 0 {
+		clear(sc.partial)
+		sc.partialRev.Add(1)
+	}
 }
 
 // ReadLocal reads the NFOs and artwork next to a file in the background,

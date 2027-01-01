@@ -120,6 +120,7 @@ type assembledShow struct {
 	roots          []string
 	eps            []ShowEpisode
 	extras         []ShowEpisode
+	conflictCount  int
 }
 
 // discStackKeys keeps mixed file formats together unless a disc number
@@ -507,6 +508,7 @@ func buildCards(lib store.LocalLibrary, idx *Index, ctx QueryContext) ([]Card, m
 		}
 		sortEpisodes(sh.eps)
 		sortExtras(sh.extras)
+		sh.conflictCount = markEpisodeConflicts(sh.eps)
 
 		var firstItem vfs.MediaItem
 		if len(sh.eps) > 0 {
@@ -878,11 +880,30 @@ func markEpisodeConflicts(eps []ShowEpisode) int {
 	return conflicts
 }
 
-// QueryIndex filters, sorts, and paginates a local library's indexed units.
-func QueryIndex(lib store.LocalLibrary, idx *Index, q Query, ctx QueryContext) Page {
-	cards, _, totalFiles := buildCards(lib, idx, ctx)
+// LibrarySnapshot is a read-only pre-assembled snapshot of a library's cards,
+// shows, facets, total indexed file count, and offline roots. Once returned by
+// BuildSnapshot, it is never mutated and may be safely shared across queries.
+type LibrarySnapshot struct {
+	cards        []Card
+	shows        map[string]*assembledShow
+	facets       Facets
+	totalFiles   int
+	offlineRoots []string
+}
 
-	// Build facets across the entire library before applying narrow filters.
+// BuildSnapshot constructs an immutable LibrarySnapshot from lib, idx, and ctx.
+func BuildSnapshot(lib store.LocalLibrary, idx *Index, ctx QueryContext) *LibrarySnapshot {
+	cards, shows, totalFiles := buildCards(lib, idx, ctx)
+	return &LibrarySnapshot{
+		cards:        cards,
+		shows:        shows,
+		facets:       buildFacets(lib, cards),
+		totalFiles:   totalFiles,
+		offlineRoots: idx.OfflineRoots(),
+	}
+}
+
+func buildFacets(lib store.LocalLibrary, cards []Card) Facets {
 	genreSet := map[string]bool{}
 	yearSet := map[int]bool{}
 	actorCount := map[string]int{}
@@ -933,22 +954,71 @@ func QueryIndex(lib store.LocalLibrary, idx *Index, q Query, ctx QueryContext) P
 		years = append(years, y)
 	}
 	sort.Sort(sort.Reverse(sort.IntSlice(years)))
-
 	folders := append([]string{}, lib.Folders...)
-	facets := Facets{Genres: genres, Actors: actors, Years: years, Folders: folders}
+	return Facets{Genres: genres, Actors: actors, Years: years, Folders: folders}
+}
 
-	// Filter cards.
-	search := strings.ToLower(strings.TrimSpace(q.Search))
+func normalizeFilterSort(lib store.LocalLibrary, q Query) FilterSortKey {
+	kind := q.Kind
+	if kind == "all" {
+		kind = ""
+	}
+	filter := q.Filter
+	if filter == "all" {
+		filter = ""
+	}
 	wantFolder := ""
 	if strings.TrimSpace(q.Folder) != "" {
 		wantFolder = pathKey(q.Folder)
 	}
-	filtered := make([]Card, 0, len(cards))
-	for _, c := range cards {
-		if q.Kind != "" && q.Kind != "all" && c.Kind != q.Kind {
+	sortBy := q.SortBy
+	if sortBy == "" {
+		sortBy = cmp.Or(lib.SortBy, "added")
+	}
+	sortOrder := q.SortOrder
+	if sortOrder == "" {
+		if lib.SortOrder != "" {
+			sortOrder = lib.SortOrder
+		} else if sortBy == "name" {
+			sortOrder = "asc"
+		} else {
+			sortOrder = "desc"
+		}
+	}
+	var seed int64
+	if sortBy == "random" {
+		seed = q.Seed
+		if seed == 0 {
+			seed = 1
+		}
+		sortOrder = ""
+	}
+	return FilterSortKey{
+		Kind:      kind,
+		Filter:    filter,
+		Genre:     strings.ToLower(strings.TrimSpace(q.Genre)),
+		Actor:     strings.ToLower(strings.TrimSpace(q.Actor)),
+		Year:      q.Year,
+		Folder:    wantFolder,
+		Search:    strings.ToLower(strings.TrimSpace(q.Search)),
+		SortBy:    sortBy,
+		SortOrder: sortOrder,
+		Seed:      seed,
+	}
+}
+
+func filterAndSortIndices(snap *LibrarySnapshot, fk FilterSortKey) []int {
+	if snap == nil || len(snap.cards) == 0 {
+		return nil
+	}
+	cards := snap.cards
+	order := make([]int, 0, len(cards))
+	for i := range cards {
+		c := &cards[i]
+		if fk.Kind != "" && c.Kind != fk.Kind {
 			continue
 		}
-		switch q.Filter {
+		switch fk.Filter {
 		case "unplayed":
 			if c.Watched {
 				continue
@@ -970,57 +1040,51 @@ func QueryIndex(lib store.LocalLibrary, idx *Index, q Query, ctx QueryContext) P
 				continue
 			}
 		}
-		if q.Genre != "" && !slices.ContainsFunc(c.Genres, func(g string) bool { return strings.EqualFold(g, q.Genre) }) {
+		if fk.Genre != "" && !slices.ContainsFunc(c.Genres, func(g string) bool { return strings.EqualFold(g, fk.Genre) }) {
 			continue
 		}
-		if q.Actor != "" && !slices.ContainsFunc(c.Actors, func(a string) bool { return strings.EqualFold(a, q.Actor) }) {
+		if fk.Actor != "" && !slices.ContainsFunc(c.Actors, func(a string) bool { return strings.EqualFold(a, fk.Actor) }) {
 			continue
 		}
-		if q.Year > 0 && c.Year != q.Year {
+		if fk.Year > 0 && c.Year != fk.Year {
 			continue
 		}
-		if wantFolder != "" && !slices.ContainsFunc(c.RootFolders, func(r string) bool { return pathKey(r) == wantFolder }) {
+		if fk.Folder != "" && !slices.ContainsFunc(c.RootFolders, func(r string) bool { return pathKey(r) == fk.Folder }) {
 			continue
 		}
-		if search != "" && !cardMatchesSearch(c, search) {
+		if fk.Search != "" && !cardMatchesSearch(*c, fk.Search) {
 			continue
 		}
-		filtered = append(filtered, c)
+		order = append(order, i)
 	}
 
-	// Sort cards.
-	sortBy := q.SortBy
-	if sortBy == "" {
-		sortBy = cmp.Or(lib.SortBy, "added")
-	}
-	sortOrder := q.SortOrder
-	if sortOrder == "" {
-		if lib.SortOrder != "" {
-			sortOrder = lib.SortOrder
-		} else if sortBy == "name" {
-			sortOrder = "asc"
-		} else {
-			sortOrder = "desc"
+	if fk.SortBy == "random" {
+		type ranked struct {
+			idx  int
+			rank uint64
 		}
-	}
-	desc := sortOrder == "desc"
-	seed := q.Seed
-	if seed == 0 {
-		seed = 1
-	}
-
-	sort.SliceStable(filtered, func(i, j int) bool {
-		a, b := filtered[i], filtered[j]
-		if sortBy == "random" {
-			ha, hb := randomRank(seed, a.Key), randomRank(seed, b.Key)
-			if ha != hb {
-				return ha < hb
+		items := make([]ranked, len(order))
+		for i, idx := range order {
+			items[i] = ranked{idx: idx, rank: randomRank(fk.Seed, cards[idx].Key)}
+		}
+		sort.SliceStable(items, func(i, j int) bool {
+			if items[i].rank != items[j].rank {
+				return items[i].rank < items[j].rank
 			}
-			return a.Key < b.Key
+			return cards[items[i].idx].Key < cards[items[j].idx].Key
+		})
+		for i, it := range items {
+			order[i] = it.idx
 		}
+		return order
+	}
+
+	desc := fk.SortOrder == "desc"
+	sort.SliceStable(order, func(i, j int) bool {
+		a, b := &cards[order[i]], &cards[order[j]]
 		var less bool
 		var eq bool
-		switch sortBy {
+		switch fk.SortBy {
 		case "name":
 			eq = strings.EqualFold(a.Title, b.Title)
 			if !eq {
@@ -1030,7 +1094,7 @@ func QueryIndex(lib store.LocalLibrary, idx *Index, q Query, ctx QueryContext) P
 			eq = a.Year == b.Year
 			less = a.Year < b.Year
 		case "release":
-			da, db := cardReleaseKey(a), cardReleaseKey(b)
+			da, db := cardReleaseKey(*a), cardReleaseKey(*b)
 			eq = da == db
 			less = da < db
 		case "rating":
@@ -1048,47 +1112,147 @@ func QueryIndex(lib store.LocalLibrary, idx *Index, q Query, ctx QueryContext) P
 		}
 		return less
 	})
+	return order
+}
 
-	total := len(filtered)
-	start := max(0, q.Start)
-	limit := q.Limit
+func slicePage(snap *LibrarySnapshot, order []int, start, limit int) Page {
+	if snap == nil {
+		return Page{Items: []Card{}}
+	}
+	total := len(order)
+	if start < 0 {
+		start = 0
+	}
 	if limit <= 0 {
 		limit = defaultPageLimit
 	}
+	facets := cloneFacets(snap.facets)
+	offline := slices.Clone(snap.offlineRoots)
 	if start >= total {
-		return Page{Items: []Card{}, Total: total, TotalFiles: totalFiles, Facets: facets, OfflineRoots: idx.OfflineRoots()}
+		return Page{Items: []Card{}, Total: total, TotalFiles: snap.totalFiles, Facets: facets, OfflineRoots: offline}
 	}
 	end := min(total, start+limit)
+	items := make([]Card, end-start)
+	for i := start; i < end; i++ {
+		items[i-start] = cloneCard(snap.cards[order[i]])
+	}
 	return Page{
-		Items:        filtered[start:end],
+		Items:        items,
 		Total:        total,
-		TotalFiles:   totalFiles,
+		TotalFiles:   snap.totalFiles,
 		Facets:       facets,
-		OfflineRoots: idx.OfflineRoots(),
+		OfflineRoots: offline,
 	}
 }
 
-// BuildShowDetail returns the merged multi-season episode list (main + specials)
-// and separate bonus extras list for one show in lib.
-func BuildShowDetail(lib store.LocalLibrary, idx *Index, showKey string, ctx QueryContext) (ShowDetail, bool) {
-	_, shows, _ := buildCards(lib, idx, ctx)
-	sh, ok := shows[showKey]
+func showDetailFromSnapshot(snap *LibrarySnapshot, showKey string) (ShowDetail, bool) {
+	if snap == nil {
+		return ShowDetail{}, false
+	}
+	sh, ok := snap.shows[showKey]
 	if !ok || (len(sh.eps) == 0 && len(sh.extras) == 0) {
 		return ShowDetail{}, false
 	}
-	sortEpisodes(sh.eps)
-	sortExtras(sh.extras)
-	conflicts := markEpisodeConflicts(sh.eps)
+	eps := cloneShowEpisodes(sh.eps)
+	if eps == nil {
+		eps = []ShowEpisode{}
+	}
 	return ShowDetail{
 		Key:           sh.key,
 		Title:         sh.title,
 		PosterURL:     sh.poster,
 		BackdropURL:   sh.backdrop,
-		Episodes:      sh.eps,
-		Extras:        sh.extras,
-		ConflictCount: conflicts,
-		RootFolders:   sh.roots,
+		Episodes:      eps,
+		Extras:        cloneShowEpisodes(sh.extras),
+		ConflictCount: sh.conflictCount,
+		RootFolders:   slices.Clone(sh.roots),
 	}, true
+}
+
+func buildHomeLibraryEntry(lib store.LocalLibrary, page Page) (HomeLibrary, []vfs.MediaItem) {
+	var cover, coverPoster string
+	var libHero []vfs.MediaItem
+	for _, c := range page.Items {
+		if cover == "" && c.BackdropURL != "" {
+			cover = c.BackdropURL
+		}
+		if coverPoster == "" && c.PosterURL != "" {
+			coverPoster = c.PosterURL
+		}
+		if c.BackdropURL != "" && len(libHero) < 6 {
+			var base *vfs.MediaItem
+			if c.Item != nil {
+				base = c.Item
+			} else if c.Sample != nil {
+				base = c.Sample
+			}
+			if base != nil {
+				it := cloneMediaItem(*base)
+				it.Title = c.Title
+				if c.OriginalTitle != "" {
+					it.OriginalTitle = c.OriginalTitle
+				}
+				if c.Year > 0 {
+					it.Year = c.Year
+				}
+				it.Library = lib.Name
+				it.LibraryPath = "library:" + lib.ID
+				it.BackdropURL = c.BackdropURL
+				if c.PosterURL != "" {
+					it.PosterURL = c.PosterURL
+				}
+				libHero = append(libHero, it)
+			}
+		}
+	}
+	return HomeLibrary{
+		Library:        lib,
+		Total:          page.Total,
+		TotalFiles:     page.TotalFiles,
+		CoverURL:       cover,
+		CoverPosterURL: coverPoster,
+		OfflineRoots:   page.OfflineRoots,
+		Items:          page.Items,
+	}, libHero
+}
+
+func interleaveHero(heroByLib [][]vfs.MediaItem, maxHero int) []vfs.MediaItem {
+	out := []vfs.MediaItem{}
+	seenHero := map[string]bool{}
+	for round := 0; len(out) < maxHero; round++ {
+		progressed := false
+		for _, list := range heroByLib {
+			if round >= len(list) || len(out) >= maxHero {
+				continue
+			}
+			progressed = true
+			it := list[round]
+			if seenHero[it.ID] {
+				continue
+			}
+			seenHero[it.ID] = true
+			out = append(out, it)
+		}
+		if !progressed {
+			break
+		}
+	}
+	return out
+}
+
+// QueryIndex filters, sorts, and paginates a local library's indexed units.
+func QueryIndex(lib store.LocalLibrary, idx *Index, q Query, ctx QueryContext) Page {
+	snap := BuildSnapshot(lib, idx, ctx)
+	fk := normalizeFilterSort(lib, q)
+	order := filterAndSortIndices(snap, fk)
+	return slicePage(snap, order, q.Start, q.Limit)
+}
+
+// BuildShowDetail returns the merged multi-season episode list (main + specials)
+// and separate bonus extras list for one show in lib.
+func BuildShowDetail(lib store.LocalLibrary, idx *Index, showKey string, ctx QueryContext) (ShowDetail, bool) {
+	snap := BuildSnapshot(lib, idx, ctx)
+	return showDetailFromSnapshot(snap, showKey)
 }
 
 // BuildHome builds the lightweight home-page payload for all ShowOnHome local
@@ -1112,74 +1276,13 @@ func BuildHome(libs []store.LocalLibrary, indexOf func(string) *Index, limit int
 			idx = indexOf(lib.ID)
 		}
 		page := QueryIndex(lib, idx, Query{SortBy: "added", SortOrder: "desc", Start: 0, Limit: limit}, ctx)
-		var cover, coverPoster string
-		var libHero []vfs.MediaItem
-		for _, c := range page.Items {
-			if cover == "" && c.BackdropURL != "" {
-				cover = c.BackdropURL
-			}
-			if coverPoster == "" && c.PosterURL != "" {
-				coverPoster = c.PosterURL
-			}
-			if c.BackdropURL != "" && len(libHero) < 6 {
-				var base *vfs.MediaItem
-				if c.Item != nil {
-					base = c.Item
-				} else if c.Sample != nil {
-					base = c.Sample
-				}
-				if base != nil {
-					it := *base
-					it.Title = c.Title
-					if c.OriginalTitle != "" {
-						it.OriginalTitle = c.OriginalTitle
-					}
-					if c.Year > 0 {
-						it.Year = c.Year
-					}
-					it.Library = lib.Name
-					it.LibraryPath = "library:" + lib.ID
-					it.BackdropURL = c.BackdropURL
-					if c.PosterURL != "" {
-						it.PosterURL = c.PosterURL
-					}
-					libHero = append(libHero, it)
-				}
-			}
-		}
+		homeLib, libHero := buildHomeLibraryEntry(lib, page)
 		if len(libHero) > 0 {
 			heroByLib = append(heroByLib, libHero)
 		}
-		out.Libraries = append(out.Libraries, HomeLibrary{
-			Library:        lib,
-			Total:          page.Total,
-			TotalFiles:     page.TotalFiles,
-			CoverURL:       cover,
-			CoverPosterURL: coverPoster,
-			OfflineRoots:   page.OfflineRoots,
-			Items:          page.Items,
-		})
+		out.Libraries = append(out.Libraries, homeLib)
 	}
-	// Interleave up to 8 distinct backdrop works across libraries.
-	seenHero := map[string]bool{}
-	for round := 0; len(out.Hero) < 8; round++ {
-		progressed := false
-		for _, list := range heroByLib {
-			if round >= len(list) || len(out.Hero) >= 8 {
-				continue
-			}
-			progressed = true
-			it := list[round]
-			if seenHero[it.ID] {
-				continue
-			}
-			seenHero[it.ID] = true
-			out.Hero = append(out.Hero, it)
-		}
-		if !progressed {
-			break
-		}
-	}
+	out.Hero = interleaveHero(heroByLib, 8)
 	return out
 }
 

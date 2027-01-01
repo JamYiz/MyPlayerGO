@@ -5,12 +5,13 @@ import { useT, type MessageKey } from '../i18n';
 import { desktopBridge, errorMessage } from '../lib/bridge';
 import { useBack } from '../lib/back';
 import { consumePendingActorFilter, openLocalDetail, subscribeActorFilter, useLocalDetail } from '../lib/detail';
-import { metaKey, useMetaList } from '../lib/meta';
 import { mainScroll, takePlace, toPlace, type Place } from '../lib/pages';
 import { registerFolderItems } from '../lib/queue';
 import { formatBytes } from '../lib/servers';
-import { libraryTypeIcon } from '../components/LocalLibraryEditor';
-import { LocalSeriesPage, type LocalSeriesGroup } from '../components/LocalSeries';
+import { libraryTypeIcon } from '../lib/libraryIcons';
+import { nextShowEpisode } from '../lib/localShowHelpers';
+import { LibraryShowCard } from '../components/LocalLibraryShowCard';
+import { LocalLibraryShowPage } from '../components/LocalLibraryShowPage';
 import { PlayOrb, PosterCard, qualityChips } from '../components/MediaCard';
 import { useItemMenus } from '../components/menus';
 import { BackdropPosterFallback, PosterArt } from '../components/PosterArt';
@@ -27,11 +28,8 @@ import type {
   LocalLibraryCard,
   LocalLibraryFilter,
   LocalLibraryPage,
-  LocalLibraryShowDetail,
-  LocalLibraryShowEpisode,
   LocalLibrarySortBy,
   MediaItem,
-  MetaView,
 } from '../types/app';
 
 type LibraryView = 'poster' | 'backdrop' | 'folder' | 'list';
@@ -64,25 +62,6 @@ function defaultViewFor(lib: LocalLibrary): LibraryView {
     return lib.viewMode;
   }
   return lib.type === 'vr' ? 'backdrop' : 'poster';
-}
-
-function primaryShowEpisodes(eps: LocalLibraryShowEpisode[]): LocalLibraryShowEpisode[] {
-  const numbered = eps.filter((e) => e.season > 0);
-  return numbered.length > 0 ? numbered : eps;
-}
-
-function nextShowEpisode(eps: LocalLibraryShowEpisode[], isWatched: (m: MediaItem) => boolean, history: HistoryEntry[]): MediaItem {
-  const pool = primaryShowEpisodes(eps);
-  const byPath = new Map(pool.map((e) => [e.item.path, e.item]));
-  const partial = history
-    .filter((h) => byPath.has(h.path) && h.durationSec > 0 && h.positionSec > h.durationSec * 0.02 && h.positionSec < h.durationSec * 0.95)
-    .sort((a, b) => b.playedAt - a.playedAt)[0];
-  if (partial) return byPath.get(partial.path)!;
-  let last = -1;
-  pool.forEach((e, i) => {
-    if (isWatched(e.item)) last = i;
-  });
-  return pool[last + 1 < pool.length ? last + 1 : 0].item;
 }
 
 function resumeMoviePartIndex(
@@ -378,123 +357,7 @@ const LibraryMovieRow = React.memo<{
   );
 });
 
-/* ---------- Show Card & Row ---------- */
-
-export const LibraryShowCard: React.FC<{
-  libraryId: string;
-  card: LocalLibraryCard;
-  index: number;
-  wide: boolean;
-  onOpen: () => void;
-}> = React.memo(({ libraryId, card, index, wide, onOpen }) => {
-  const tr = useT();
-  const { playItem, history, showToast, isDesktop } = useApp();
-  const { isWatched, setWatched } = useWatchedMarks();
-  const menu = useContextMenu();
-  const total = card.episodeCount ?? 0;
-  const done = card.watchedCount ?? 0;
-  const all = total > 0 && done >= total;
-  const poster = card.posterUrl || card.sample?.posterUrl;
-  const backdrop = card.backdropUrl || card.sample?.backdropUrl;
-
-  const playNext = () => {
-    if (!isDesktop) {
-      if (card.sample) playItem(card.sample);
-      return;
-    }
-    void desktopBridge
-      .localLibraryShow(libraryId, card.key)
-      .then((d) => {
-        if (!d.episodes.length) return;
-        const mainEps = primaryShowEpisodes(d.episodes);
-        registerFolderItems(mainEps.map((e) => e.item));
-        playItem(nextShowEpisode(d.episodes, isWatched, history));
-      })
-      .catch((e) => showToast(errorMessage(e)));
-  };
-
-  const toggleAllWatched = () => {
-    if (!isDesktop) return;
-    void desktopBridge
-      .localLibraryShow(libraryId, card.key)
-      .then((d) => {
-        const targets = primaryShowEpisodes(d.episodes);
-        if (targets.length) setWatched(targets.map((e) => e.item), !all);
-      })
-      .catch((e) => showToast(errorMessage(e)));
-  };
-
-  const onContextMenu = (e: React.MouseEvent) =>
-    menu.open(e, () => [
-      { label: tr('detail.series.viewAllEpisodes'), icon: 'tv', onSelect: onOpen },
-      { label: tr('common.play'), icon: 'play', onSelect: playNext },
-      { type: 'sep' },
-      { label: all ? tr('detail.series.markAllUnwatched') : tr('detail.series.markAllWatched'), icon: all ? 'eye-off' : 'circle-check', onSelect: toggleAllWatched },
-    ]);
-
-  const hint = all ? tr('detail.series.allWatched') : done > 0 ? tr('detail.series.watchedCount', { count: done }) : '';
-  const sub = [
-    (card.seasonCount ?? 0) > 1 ? tr('detail.series.seasonsAndEpisodes', { seasons: card.seasonCount!, episodes: total }) : tr('detail.series.episodesCount', { count: total }),
-    hint,
-  ]
-    .filter(Boolean)
-    .join('\u3000');
-  const animate = index < 18;
-
-  return (
-    <div
-      className={`media-card ${animate ? 'anim-item ' : ''}group`}
-      style={
-        animate
-          ? ({ '--i': Math.min(index, 12), ...(wide ? { containIntrinsicSize: 'auto 220px' } : undefined) } as React.CSSProperties)
-          : wide
-            ? ({ containIntrinsicSize: 'auto 220px' } as React.CSSProperties)
-            : undefined
-      }
-      onContextMenu={onContextMenu}
-    >
-      <div
-        role="button"
-        tabIndex={0}
-        aria-label={tr('detail.series.ariaLabel', { title: card.title, count: total })}
-        onClick={onOpen}
-        onKeyDown={(e) => e.key === 'Enter' && onOpen()}
-        className={`media-frame relative ${wide ? 'aspect-video' : 'aspect-[2/3]'} w-full overflow-hidden`}
-      >
-        {wide ? (
-          backdrop ? (
-            <img src={backdrop} alt="" draggable={false} loading="lazy" decoding="async" className="media-art h-full w-full object-cover" />
-          ) : poster ? (
-            <BackdropPosterFallback src={poster} />
-          ) : (
-            <PosterArt media={{ ...(card.sample ?? ({} as MediaItem)), title: card.title, episodeLabel: undefined }} aspect="wide" className="media-art" />
-          )
-        ) : poster || backdrop ? (
-          <img src={poster || backdrop} alt="" draggable={false} loading="lazy" decoding="async" className="media-art h-full w-full object-cover" />
-        ) : (
-          <PosterArt media={{ ...(card.sample ?? ({} as MediaItem)), title: card.title, episodeLabel: undefined }} aspect="poster" className="media-art" />
-        )}
-        <div className="media-scrim pointer-events-none absolute inset-0" />
-        {total > 0 && (
-          <span className={`ms-corner ${all ? 'ms-corner-done' : ''}`} style={all ? undefined : { background: 'rgba(12,13,16,0.6)', color: '#fff' }}>
-            {all ? <Glyph name="check" size={11} strokeWidth={3} /> : total - done}
-          </span>
-        )}
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <PlayOrb size={wide ? 48 : undefined} onPlay={playNext} />
-        </div>
-      </div>
-      <div className="mt-2.5 h-[42px] overflow-hidden px-0.5">
-        <div className="t-base truncate font-medium" title={card.title}>
-          {card.title}
-        </div>
-        <div className="t-xs t-num mt-0.5 truncate" style={{ color: 'var(--ink-3)' }}>
-          {sub}
-        </div>
-      </div>
-    </div>
-  );
-});
+/* ---------- Show Row ---------- */
 
 const LibraryShowRow = React.memo<{
   libraryId: string;
@@ -555,116 +418,6 @@ const LibraryShowRow = React.memo<{
     </div>
   );
 });
-
-/* ---------- Merged Multi-Directory Show Page ---------- */
-
-export const LocalLibraryShowPage: React.FC<{ libraryId: string; card: LocalLibraryCard; onBack: () => void }> = ({ libraryId, card, onBack }) => {
-  const tr = useT();
-  const { isDesktop } = useApp();
-  const [detail, setDetail] = useState<LocalLibraryShowDetail | null>(null);
-  const [error, setError] = useState('');
-  const [retry, setRetry] = useState(0);
-
-  useEffect(() => {
-    if (!isDesktop) {
-      if (card.sample) {
-        setDetail({
-          key: card.key,
-          title: card.title,
-          posterUrl: card.posterUrl,
-          backdropUrl: card.backdropUrl,
-          episodes: [{ item: card.sample, season: 1, episode: 1 }],
-        });
-      }
-      return;
-    }
-    let alive = true;
-    setError('');
-    desktopBridge
-      .localLibraryShow(libraryId, card.key)
-      .then((res) => alive && setDetail(res))
-      .catch((e) => alive && setError(errorMessage(e)));
-    return () => {
-      alive = false;
-    };
-  }, [isDesktop, libraryId, card, retry]);
-
-  const items = useMemo(() => (detail?.episodes ?? []).map((e) => e.item), [detail]);
-  useEffect(() => {
-    if (items.length) registerFolderItems(items);
-  }, [items]);
-
-  const metas = useMetaList(items);
-  const sig = metas.map((m) => (m ? `${m.source}${m.id}${m.season ?? ''}x${m.episode ?? ''}${m.title}` : '')).join(',');
-
-  const group = useMemo<LocalSeriesGroup | null>(() => {
-    if (!detail || (!detail.episodes?.length && !detail.extras?.length)) return null;
-    const found = metas.find((m) => m?.kind === 'tv' && m.posterUrl) ?? metas.find((m) => m?.kind === 'tv');
-    const bare: MetaView = {
-      key: '',
-      source: '',
-      id: 0,
-      kind: 'tv',
-      title: detail.title || card.title,
-      originalTitle: card.originalTitle ?? '',
-      year: card.year ?? 0,
-      overview: '',
-      tagline: '',
-      genres: card.genres ?? [],
-      rating: card.rating ?? 0,
-      runtimeMin: 0,
-      cast: [],
-      locked: false,
-    };
-    const show: MetaView = {
-      ...(found ?? bare),
-      posterUrl: detail.posterUrl || card.posterUrl || found?.posterUrl,
-      backdropUrl: detail.backdropUrl || card.backdropUrl || found?.backdropUrl,
-    };
-    const conflicts = new Set<string>();
-    const episodes = (detail.episodes ?? []).map((e, i) => {
-      if (e.conflict) conflicts.add(e.item.path);
-      const m = metas[i];
-      const base = m?.kind === 'tv' ? m : { ...bare, title: show.title, backdropUrl: show.backdropUrl, key: metaKey(e.item) };
-      // Preserve authoritative Season (including 0 for Specials) from backend BuildShowDetail.
-      return {
-        item: e.item,
-        meta: { ...base, season: e.season, episode: e.episode > 0 ? e.episode : m?.episode ?? 0 },
-      };
-    });
-    const extras = (detail.extras ?? []).map((e) => ({
-      item: e.item,
-      meta: { ...bare, title: show.title, backdropUrl: show.backdropUrl, key: metaKey(e.item), season: 0, episode: 0 },
-    }));
-    return {
-      key: `locallib|${libraryId}|${detail.key}`,
-      meta: show,
-      episodes,
-      extras,
-      conflicts: conflicts.size > 0 ? conflicts : undefined,
-      conflictCount: detail.conflictCount,
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [detail, sig, card, libraryId]);
-
-  if (group) return <LocalSeriesPage group={group} onBack={onBack} />;
-  return (
-    <div className="px-6 pt-2">
-      <IconButton glyph="arrow-left" label={tr('common.back')} size="sm" onClick={onBack} />
-      {error ? (
-        <EmptyState icon="circle-alert" title={tr('browser.openError')} description={error}>
-          <Button variant="primary" icon="rotate-cw" onClick={() => setRetry((n) => n + 1)}>
-            {tr('common.retry')}
-          </Button>
-        </EmptyState>
-      ) : (
-        <div className="flex min-h-[320px] items-center justify-center" style={{ color: 'var(--ink-3)' }}>
-          <span className="spinner anim-fade" style={{ width: 22, height: 22 }} />
-        </div>
-      )}
-    </div>
-  );
-};
 
 /* ---------- Folder-tree view within a Local Library ---------- */
 
@@ -1743,3 +1496,5 @@ export const LocalLibraryView: React.FC<{ libraryId: string; onEditLibrary: (lib
     </>
   );
 };
+
+export default LocalLibraryView;

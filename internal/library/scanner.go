@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -33,13 +34,24 @@ var builtinSkipDirs = map[string]bool{
 
 var sidecarImageExts = []string{".jpg", ".jpeg", ".png", ".webp"}
 
-// ScanLibrary walks all configured root directories of lib, preserving cached
+// ScanLibrary walks all configured root directories of lib using incremental
+// directory-level reuse when reliable snapshots exist, preserving cached
 // snapshots for temporarily offline roots and unreadable directories, detecting
 // added/changed/removed entries (including in-place NFO & artwork edits), and
 // computing folder-based show/special/bonus classification.
 func ScanLibrary(ctx context.Context, lib store.LocalLibrary, prev *Index, onProgress func(ScanStatus)) (*Index, ScanResult, error) {
+	return ScanLibraryWithOptions(ctx, lib, prev, ScanOptions{Full: false}, onProgress)
+}
+
+// ScanLibraryWithOptions scans lib with explicit full vs incremental control
+// and returns directory-level scan telemetry in ScanResult.Stats.
+func ScanLibraryWithOptions(ctx context.Context, lib store.LocalLibrary, prev *Index, opts ScanOptions, onProgress func(ScanStatus)) (*Index, ScanResult, error) {
 	lib = store.NormalizeLocalLibrary(lib)
-	nowMs := time.Now().UnixMilli()
+	nowTime := time.Now()
+	if opts.Now != nil {
+		nowTime = time.UnixMilli(opts.Now())
+	}
+	nowMs := nowTime.UnixMilli()
 	maxDepth := lib.EffectiveMaxDepth()
 	maxItems := lib.EffectiveMaxItems()
 
@@ -54,6 +66,7 @@ func ScanLibrary(ctx context.Context, lib store.LocalLibrary, prev *Index, onPro
 		Running:   true,
 		Phase:     "walking",
 	}
+	var stats ScanStats
 	lastEmit := time.Time{}
 	emit := func(force bool) {
 		if onProgress == nil {
@@ -87,7 +100,7 @@ func ScanLibrary(ctx context.Context, lib store.LocalLibrary, prev *Index, onPro
 			st.Running = false
 			st.Phase = "cancelled"
 			emit(true)
-			return nil, ScanResult{Status: st}, ctx.Err()
+			return nil, ScanResult{Status: st, Full: opts.Full, Stats: stats}, ctx.Err()
 		}
 		rk := pathKey(root)
 		var prevSnap *RootSnapshot
@@ -98,6 +111,7 @@ func ScanLibrary(ctx context.Context, lib store.LocalLibrary, prev *Index, onPro
 			}
 		}
 
+		stats.StatCalls++
 		fi, err := os.Stat(root)
 		if err != nil || !fi.IsDir() {
 			// Preserve existing index entries if this drive/mount is offline.
@@ -120,13 +134,17 @@ func ScanLibrary(ctx context.Context, lib store.LocalLibrary, prev *Index, onPro
 			continue
 		}
 
+		cfgSig := rootConfigSig(lib, root)
 		snap := RootSnapshot{
-			Root:      root,
-			ScannedAt: nowMs,
-			DirMods:   map[string]int64{},
-			Entries:   []Entry{},
+			Root:           root,
+			ScannedAt:      nowMs,
+			DirSnapVersion: DirSnapshotVersion,
+			ConfigSig:      cfgSig,
+			DirMods:        map[string]int64{},
+			Dirs:           map[string]DirSnapshot{},
+			Entries:        []Entry{},
 		}
-		walkErr := walkRoot(ctx, root, lib, prevSnap, maxDepth, maxItems, &totalCount, seenFiles, &snap, &st, func() { emit(false) })
+		structureChanged, walkErr := walkRoot(ctx, root, lib, prevSnap, cfgSig, opts.Full, nowTime, maxDepth, maxItems, &totalCount, seenFiles, &snap, &st, &stats, func() { emit(false) })
 		if walkErr != nil {
 			st.Running = false
 			if ctx.Err() != nil {
@@ -136,9 +154,14 @@ func ScanLibrary(ctx context.Context, lib store.LocalLibrary, prev *Index, onPro
 				st.Error = walkErr.Error()
 			}
 			emit(true)
-			return nil, ScanResult{Status: st}, walkErr
+			return nil, ScanResult{Status: st, Full: opts.Full, Stats: stats}, walkErr
 		}
-		tagRootShows(snap.Entries, lib.Type)
+		if totalCount >= maxItems {
+			snap.Truncated = true
+		}
+		if structureChanged || opts.Full || prevSnap == nil || len(snap.Entries) != len(prevSnap.Entries) {
+			tagRootShows(snap.Entries, lib.Type)
+		}
 		next.Roots[rk] = snap
 		allEntries = append(allEntries, snap.Entries...)
 	}
@@ -174,11 +197,79 @@ func ScanLibrary(ctx context.Context, lib store.LocalLibrary, prev *Index, onPro
 
 	return next, ScanResult{
 		Status:  st,
+		Full:    opts.Full,
+		Stats:   stats,
 		Added:   added,
 		Changed: changed,
 		Removed: removed,
 		All:     allEntries,
 	}, nil
+}
+
+func rootConfigSig(lib store.LocalLibrary, root string) string {
+	excludes := make([]string, 0, len(lib.Scan.ExcludeDirs))
+	for _, x := range lib.Scan.ExcludeDirs {
+		if lx := strings.ToLower(strings.TrimSpace(x)); lx != "" {
+			excludes = append(excludes, lx)
+		}
+	}
+	sort.Strings(excludes)
+	folders := make([]string, 0, len(lib.Folders))
+	for _, f := range lib.Folders {
+		folders = append(folders, pathKey(f))
+	}
+	return fmt.Sprintf("v=%d|t=%s|ex=%v|d=%d|m=%d|r=%s|f=%s|sk=%s",
+		DirSnapshotVersion,
+		lib.Type,
+		lib.Scan.IncludeExtra,
+		lib.EffectiveMaxDepth(),
+		lib.EffectiveMaxItems(),
+		pathKey(root),
+		strings.Join(folders, ","),
+		strings.Join(excludes, ","),
+	)
+}
+
+func isUNCPath(p string) bool {
+	return strings.HasPrefix(p, `\\`) || strings.HasPrefix(p, "//")
+}
+
+func dirMtimeReliable(modTime time.Time, now time.Time, prevScannedMs int64) bool {
+	if modTime.IsZero() {
+		return false
+	}
+	nano := modTime.UnixNano()
+	if nano <= 0 {
+		return false
+	}
+	// Future clock skew makes directory mtime unsafe to trust.
+	if modTime.After(now.Add(2 * time.Second)) {
+		return false
+	}
+	// Coarse 1-second-granularity timestamps within a 2s window of the scan
+	// could hide same-second file additions/removals; conservatively fall back.
+	if nano%int64(time.Second) == 0 {
+		if diff := now.Sub(modTime); diff >= -2*time.Second && diff < 2*time.Second {
+			return false
+		}
+		if prevScannedMs > 0 {
+			msDiff := prevScannedMs - modTime.UnixMilli()
+			if msDiff < 0 {
+				msDiff = -msDiff
+			}
+			if msDiff < 2000 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func sidecarRelPath(s *SidecarStamp) string {
+	if s == nil {
+		return ""
+	}
+	return s.RelPath
 }
 
 func entryChanged(old, cur Entry) bool {
@@ -227,29 +318,76 @@ func walkRoot(
 	root string,
 	lib store.LocalLibrary,
 	prevSnap *RootSnapshot,
+	configSig string,
+	full bool,
+	now time.Time,
 	maxDepth, maxItems int,
 	totalCount *int,
 	seenFiles map[string]bool,
 	snap *RootSnapshot,
 	st *ScanStatus,
+	stats *ScanStats,
 	tick func(),
-) error {
+) (bool, error) {
 	type dirNode struct {
 		absPath    string
 		relDir     string
 		depth      int
 		inExtraDir bool
 	}
+	type cachedStat struct {
+		stamp  SidecarStamp
+		exists bool
+		err    error
+	}
+
 	queue := []dirNode{{absPath: root, relDir: "/", depth: 0}}
 	visitedDirs := map[string]bool{}
 	dirsTvshow := map[string]SidecarStamp{}
 	dirsPoster := map[string]SidecarStamp{}
 	dirsBackdrop := map[string]SidecarStamp{}
+	parentSidecarStructChanged := map[string]bool{}
+	statCache := map[string]cachedStat{}
 	excludes := make([]string, 0, len(lib.Scan.ExcludeDirs))
 	for _, x := range lib.Scan.ExcludeDirs {
 		if lx := strings.ToLower(strings.TrimSpace(x)); lx != "" {
 			excludes = append(excludes, lx)
 		}
+	}
+
+	allowReuseRoot := !full &&
+		!isUNCPath(root) &&
+		prevSnap != nil &&
+		prevSnap.DirSnapVersion == DirSnapshotVersion &&
+		prevSnap.ConfigSig == configSig &&
+		!prevSnap.Offline &&
+		!prevSnap.Truncated &&
+		len(prevSnap.Dirs) > 0
+
+	structureChanged := !allowReuseRoot
+
+	statFile := func(p string) (os.FileInfo, error) {
+		stats.StatCalls++
+		return os.Stat(p)
+	}
+
+	statRelSidecar := func(relPath string) (SidecarStamp, bool, error) {
+		if c, ok := statCache[relPath]; ok {
+			return c.stamp, c.exists, c.err
+		}
+		abs := filepath.Join(root, filepath.FromSlash(strings.TrimPrefix(relPath, "/")))
+		fi, err := statFile(abs)
+		if err != nil {
+			if os.IsNotExist(err) {
+				statCache[relPath] = cachedStat{exists: false}
+				return SidecarStamp{}, false, nil
+			}
+			statCache[relPath] = cachedStat{err: err}
+			return SidecarStamp{}, false, err
+		}
+		s := SidecarStamp{RelPath: relPath, Size: fi.Size(), ModNano: fi.ModTime().UnixNano()}
+		statCache[relPath] = cachedStat{stamp: s, exists: true}
+		return s, true, nil
 	}
 
 	preserveUnreadable := func(relDir string) {
@@ -260,7 +398,8 @@ func walkRoot(
 		if prefix != "/" {
 			prefix += "/"
 		}
-		for _, old := range prevSnap.Entries {
+		idxMap := map[int]int{}
+		for oldIdx, old := range prevSnap.Entries {
 			if old.RelDir != relDir && !strings.HasPrefix(old.RelDir, prefix) {
 				continue
 			}
@@ -269,15 +408,248 @@ func walkRoot(
 				continue
 			}
 			seenFiles[pk] = true
+			newIdx := len(snap.Entries)
 			snap.Entries = append(snap.Entries, old)
+			idxMap[oldIdx] = newIdx
 			*totalCount++
 			st.ScannedFiles++
 		}
+		for dRel, dSnap := range prevSnap.Dirs {
+			if dRel != relDir && !strings.HasPrefix(dRel, prefix) {
+				continue
+			}
+			cp := dSnap
+			if len(dSnap.EntryIdx) > 0 {
+				cp.EntryIdx = make([]int, 0, len(dSnap.EntryIdx))
+				for _, oldIdx := range dSnap.EntryIdx {
+					if ni, ok := idxMap[oldIdx]; ok {
+						cp.EntryIdx = append(cp.EntryIdx, ni)
+					}
+				}
+			}
+			snap.Dirs[dRel] = cp
+			if mod, ok := prevSnap.DirMods[dRel]; ok {
+				snap.DirMods[dRel] = mod
+			}
+		}
+	}
+
+	tryReuseDir := func(cur dirNode, dirInfo os.FileInfo, prevDir DirSnapshot) bool {
+		if prevDir.IsBDMV {
+			if _, err := statFile(filepath.Join(cur.absPath, "BDMV", "index.bdmv")); err != nil {
+				return false
+			}
+			if len(prevDir.EntryIdx) != 1 || prevDir.EntryIdx[0] < 0 || prevDir.EntryIdx[0] >= len(prevSnap.Entries) {
+				return false
+			}
+			e := prevSnap.Entries[prevDir.EntryIdx[0]]
+			if !e.IsBDMV {
+				return false
+			}
+			pk := pathKey(e.Path)
+			if seenFiles[pk] {
+				snap.DirMods[cur.relDir] = dirInfo.ModTime().UnixMilli()
+				snap.Dirs[cur.relDir] = prevDir
+				return true
+			}
+			e.ModTime = dirInfo.ModTime().UnixMilli()
+			if len(e.NfoFiles) > 0 {
+				nfos := make([]SidecarStamp, len(e.NfoFiles))
+				for i, nf := range e.NfoFiles {
+					s, exists, err := statRelSidecar(nf.RelPath)
+					if err != nil {
+						nfos[i] = nf
+					} else if !exists {
+						return false
+					} else {
+						nfos[i] = s
+					}
+				}
+				e.NfoFiles = nfos
+			}
+			if e.PosterFile != nil {
+				if s, exists, err := statRelSidecar(e.PosterFile.RelPath); err == nil {
+					if !exists {
+						return false
+					}
+					cp := s
+					e.PosterFile = &cp
+				}
+			}
+			if e.BackdropFile != nil {
+				if s, exists, err := statRelSidecar(e.BackdropFile.RelPath); err == nil {
+					if !exists {
+						return false
+					}
+					cp := s
+					e.BackdropFile = &cp
+				}
+			}
+			seenFiles[pk] = true
+			newIdx := len(snap.Entries)
+			snap.Entries = append(snap.Entries, e)
+			*totalCount++
+			st.ScannedFiles++
+			newDir := prevDir
+			newDir.EntryIdx = []int{newIdx}
+			snap.DirMods[cur.relDir] = dirInfo.ModTime().UnixMilli()
+			snap.Dirs[cur.relDir] = newDir
+			return true
+		}
+
+		// Verify folder-level shared sidecars (tvshow.nfo, poster.jpg, fanart.jpg).
+		var tvPtr, postPtr, backPtr *SidecarStamp
+		if prevDir.TvshowNfo != nil {
+			s, exists, err := statRelSidecar(prevDir.TvshowNfo.RelPath)
+			if err == nil && !exists {
+				return false
+			}
+			if err != nil {
+				s = *prevDir.TvshowNfo
+			}
+			cp := s
+			tvPtr = &cp
+		}
+		if prevDir.FolderPoster != nil {
+			s, exists, err := statRelSidecar(prevDir.FolderPoster.RelPath)
+			if err == nil && !exists {
+				return false
+			}
+			if err != nil {
+				s = *prevDir.FolderPoster
+			}
+			cp := s
+			postPtr = &cp
+		}
+		if prevDir.FolderBackdrop != nil {
+			s, exists, err := statRelSidecar(prevDir.FolderBackdrop.RelPath)
+			if err == nil && !exists {
+				return false
+			}
+			if err != nil {
+				s = *prevDir.FolderBackdrop
+			}
+			cp := s
+			backPtr = &cp
+		}
+
+		reusedEntries := make([]Entry, 0, len(prevDir.EntryIdx))
+		for _, oldIdx := range prevDir.EntryIdx {
+			if oldIdx < 0 || oldIdx >= len(prevSnap.Entries) {
+				return false
+			}
+			e := prevSnap.Entries[oldIdx]
+			if seenFiles[pathKey(e.Path)] {
+				continue
+			}
+			fi, err := statFile(e.Path)
+			if err != nil {
+				if os.IsNotExist(err) {
+					return false
+				}
+			} else {
+				if e.IsStrm {
+					e.Size = 0
+				} else {
+					e.Size = fi.Size()
+				}
+				e.ModTime = fi.ModTime().UnixMilli()
+			}
+			if len(e.NfoFiles) > 0 {
+				nfos := make([]SidecarStamp, len(e.NfoFiles))
+				for i, nf := range e.NfoFiles {
+					s, exists, err := statRelSidecar(nf.RelPath)
+					if err == nil && !exists {
+						return false
+					}
+					if err != nil {
+						nfos[i] = nf
+					} else {
+						nfos[i] = s
+					}
+				}
+				e.NfoFiles = nfos
+			}
+			if e.PosterFile != nil {
+				s, exists, err := statRelSidecar(e.PosterFile.RelPath)
+				if err == nil && !exists {
+					return false
+				}
+				if err == nil {
+					cp := s
+					e.PosterFile = &cp
+				}
+			}
+			if e.BackdropFile != nil {
+				s, exists, err := statRelSidecar(e.BackdropFile.RelPath)
+				if err == nil && !exists {
+					return false
+				}
+				if err == nil {
+					cp := s
+					e.BackdropFile = &cp
+				}
+			}
+			reusedEntries = append(reusedEntries, e)
+		}
+
+		// Commit atomically after every entry and sidecar verified cleanly.
+		entryIdxs := make([]int, 0, len(reusedEntries))
+		for _, e := range reusedEntries {
+			if *totalCount >= maxItems {
+				break
+			}
+			pk := pathKey(e.Path)
+			if seenFiles[pk] {
+				continue
+			}
+			seenFiles[pk] = true
+			entryIdxs = append(entryIdxs, len(snap.Entries))
+			snap.Entries = append(snap.Entries, e)
+			*totalCount++
+			st.ScannedFiles++
+			tick()
+		}
+		if tvPtr != nil {
+			dirsTvshow[cur.relDir] = *tvPtr
+		}
+		if postPtr != nil {
+			dirsPoster[cur.relDir] = *postPtr
+		}
+		if backPtr != nil {
+			dirsBackdrop[cur.relDir] = *backPtr
+		}
+		snap.DirMods[cur.relDir] = dirInfo.ModTime().UnixMilli()
+		snap.Dirs[cur.relDir] = DirSnapshot{
+			ModNano:        dirInfo.ModTime().UnixNano(),
+			SubDirs:        slices.Clone(prevDir.SubDirs),
+			EntryIdx:       entryIdxs,
+			InExtraDir:     cur.inExtraDir,
+			TvshowNfo:      tvPtr,
+			FolderPoster:   postPtr,
+			FolderBackdrop: backPtr,
+			DirMtimeValid:  true,
+		}
+		if cur.depth < maxDepth {
+			for _, childName := range prevDir.SubDirs {
+				childExtra := cur.inExtraDir || scrape.SidelineFolder(childName)
+				if childExtra && !lib.Scan.IncludeExtra {
+					continue
+				}
+				childAbs := filepath.Join(cur.absPath, childName)
+				childRel := path.Join(cur.relDir, childName)
+				if !strings.HasPrefix(childRel, "/") {
+					childRel = "/" + childRel
+				}
+				queue = append(queue, dirNode{absPath: childAbs, relDir: childRel, depth: cur.depth + 1, inExtraDir: childExtra})
+			}
+		}
+		return true
 	}
 
 	for len(queue) > 0 && *totalCount < maxItems {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return true, ctx.Err()
 		}
 		cur := queue[0]
 		queue = queue[1:]
@@ -290,38 +662,77 @@ func walkRoot(
 		st.ScannedDirs++
 		tick()
 
-		if info, err := os.Stat(cur.absPath); err == nil {
-			snap.DirMods[cur.relDir] = info.ModTime().UnixMilli()
+		dirInfo, statErr := statFile(cur.absPath)
+		if statErr != nil {
+			if !os.IsNotExist(statErr) {
+				preserveUnreadable(cur.relDir)
+			} else {
+				structureChanged = true
+			}
+			continue
+		}
+		curModTime := dirInfo.ModTime()
+		curModNano := curModTime.UnixNano()
+		snap.DirMods[cur.relDir] = curModTime.UnixMilli()
+
+		parentRel := path.Dir(cur.relDir)
+		parentStructChanged := cur.relDir != "/" && parentSidecarStructChanged[parentRel]
+		if allowReuseRoot && !parentStructChanged {
+			if prevDir, ok := prevSnap.Dirs[cur.relDir]; ok &&
+				prevDir.InExtraDir == cur.inExtraDir &&
+				prevDir.DirMtimeValid &&
+				prevDir.ModNano > 0 &&
+				curModNano == prevDir.ModNano &&
+				dirMtimeReliable(curModTime, now, prevSnap.ScannedAt) {
+				if tryReuseDir(cur, dirInfo, prevDir) {
+					stats.ReusedDirs++
+					continue
+				}
+				stats.FullFallbackDirs++
+			} else if ok {
+				stats.FullFallbackDirs++
+			}
 		}
 
+		// Full enumeration of cur.absPath (new dir, changed dir mtime, full scan,
+		// UNC root, unreliable mtime, or parent sidecar structure change).
+		structureChanged = true
+
 		// Collapse Blu-ray disc folders into a single item.
-		if _, err := os.Stat(filepath.Join(cur.absPath, "BDMV", "index.bdmv")); err == nil {
+		if _, err := statFile(filepath.Join(cur.absPath, "BDMV", "index.bdmv")); err == nil {
 			pk := pathKey(cur.absPath)
+			var entryIdxs []int
 			if !seenFiles[pk] {
 				seenFiles[pk] = true
-				var mod int64
-				if fi, err := os.Stat(cur.absPath); err == nil {
-					mod = fi.ModTime().UnixMilli()
-				}
 				e := Entry{
 					ID:      store.MediaID(cur.absPath),
 					Root:    root,
 					RelDir:  cur.relDir,
 					Path:    cur.absPath,
 					Name:    filepath.Base(cur.absPath),
-					ModTime: mod,
+					ModTime: curModTime.UnixMilli(),
 					IsBDMV:  true,
 				}
+				stats.ReadDirs++
 				if entries, err := os.ReadDir(cur.absPath); err == nil {
 					applyDirSidecars(&e, cur.relDir, entries, "")
 				}
+				entryIdxs = []int{len(snap.Entries)}
 				snap.Entries = append(snap.Entries, e)
 				*totalCount++
 				st.ScannedFiles++
 			}
+			snap.Dirs[cur.relDir] = DirSnapshot{
+				ModNano:       curModNano,
+				EntryIdx:      entryIdxs,
+				IsBDMV:        true,
+				InExtraDir:    cur.inExtraDir,
+				DirMtimeValid: !isUNCPath(root) && dirMtimeReliable(curModTime, now, 0),
+			}
 			continue
 		}
 
+		stats.ReadDirs++
 		dirEntries, err := os.ReadDir(cur.absPath)
 		if err != nil {
 			// Transient read error: preserve previous entries under this folder
@@ -361,16 +772,32 @@ func walkRoot(
 		}
 
 		dirBaseLower := strings.ToLower(filepath.Base(cur.absPath))
+		var folderTvPtr, folderPosterPtr, folderBackdropPtr *SidecarStamp
 		if s, ok := fileStamps["tvshow.nfo"]; ok {
 			dirsTvshow[cur.relDir] = s
+			cp := s
+			folderTvPtr = &cp
 		}
 		if s, ok := firstImageStamp(fileStamps, "poster", "folder", "cover", "movie"); ok {
 			dirsPoster[cur.relDir] = s
+			cp := s
+			folderPosterPtr = &cp
 		}
 		if s, ok := firstImageStamp(fileStamps, "fanart", "backdrop", "background", "landscape"); ok {
 			dirsBackdrop[cur.relDir] = s
+			cp := s
+			folderBackdropPtr = &cp
 		}
-		parentRel := path.Dir(cur.relDir)
+		if prevSnap != nil && len(prevSnap.Dirs) > 0 {
+			prevDir, hadPrev := prevSnap.Dirs[cur.relDir]
+			if !hadPrev ||
+				sidecarRelPath(prevDir.TvshowNfo) != sidecarRelPath(folderTvPtr) ||
+				sidecarRelPath(prevDir.FolderPoster) != sidecarRelPath(folderPosterPtr) ||
+				sidecarRelPath(prevDir.FolderBackdrop) != sidecarRelPath(folderBackdropPtr) {
+				parentSidecarStructChanged[cur.relDir] = true
+			}
+		}
+
 		parentTvshow, hasParentTvshow := SidecarStamp{}, false
 		parentPoster, hasParentPoster := SidecarStamp{}, false
 		parentBackdrop, hasParentBackdrop := SidecarStamp{}, false
@@ -410,6 +837,7 @@ func walkRoot(
 		folderHasMovieNfo := hasMovieNfo || hasDirNfo
 		sameFilmFolder := nonExtraCount <= 1 || (allSameStem && sameStem != "") || folderHasMovieNfo || hasDirCD1Nfo || hasDirPart1Nfo
 
+		entryIdxs := make([]int, 0, len(videos))
 		for _, d := range videos {
 			if *totalCount >= maxItems {
 				break
@@ -515,6 +943,7 @@ func walkRoot(
 				partOrder = discOrder
 			}
 
+			entryIdxs = append(entryIdxs, len(snap.Entries))
 			snap.Entries = append(snap.Entries, Entry{
 				ID:           store.MediaID(full),
 				Root:         root,
@@ -539,12 +968,14 @@ func walkRoot(
 			tick()
 		}
 
-		if cur.depth < maxDepth {
-			for _, d := range subDirs {
-				childExtra := cur.inExtraDir || scrape.SidelineFolder(d.Name())
-				if childExtra && !lib.Scan.IncludeExtra {
-					continue
-				}
+		keptSubDirs := make([]string, 0, len(subDirs))
+		for _, d := range subDirs {
+			childExtra := cur.inExtraDir || scrape.SidelineFolder(d.Name())
+			if childExtra && !lib.Scan.IncludeExtra {
+				continue
+			}
+			keptSubDirs = append(keptSubDirs, d.Name())
+			if cur.depth < maxDepth {
 				childAbs := filepath.Join(cur.absPath, d.Name())
 				childRel := path.Join(cur.relDir, d.Name())
 				if !strings.HasPrefix(childRel, "/") {
@@ -553,8 +984,19 @@ func walkRoot(
 				queue = append(queue, dirNode{absPath: childAbs, relDir: childRel, depth: cur.depth + 1, inExtraDir: childExtra})
 			}
 		}
+
+		snap.Dirs[cur.relDir] = DirSnapshot{
+			ModNano:        curModNano,
+			SubDirs:        keptSubDirs,
+			EntryIdx:       entryIdxs,
+			InExtraDir:     cur.inExtraDir,
+			TvshowNfo:      folderTvPtr,
+			FolderPoster:   folderPosterPtr,
+			FolderBackdrop: folderBackdropPtr,
+			DirMtimeValid:  !isUNCPath(root) && dirMtimeReliable(curModTime, now, 0),
+		}
 	}
-	return nil
+	return structureChanged, nil
 }
 
 func shouldSkipName(name, relDir string, excludes []string, isDir bool) bool {

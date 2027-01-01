@@ -28,7 +28,35 @@ var (
 	LibraryUpdatedEvent = mygo.NewEvent[string]("myplayergo:library-updated")
 )
 
-const localMetaIngestWorkers = 6
+const (
+	localMetaIngestWorkers = 6
+	localArtWarmWorkers    = 2
+)
+
+func (a *AppAPI) libraryClock() time.Time {
+	if a.libNow != nil {
+		return a.libNow()
+	}
+	return time.Now()
+}
+
+func (a *AppAPI) libraryCache() *library.QueryCache {
+	a.libCacheMu.Lock()
+	defer a.libCacheMu.Unlock()
+	if a.libCache == nil {
+		a.libCache = library.NewQueryCache()
+	}
+	return a.libCache
+}
+
+func (a *AppAPI) invalidateLibraryCache(libID string) {
+	a.libCacheMu.Lock()
+	c := a.libCache
+	a.libCacheMu.Unlock()
+	if c != nil {
+		c.Invalidate(filepath.Join(a.store.AccountDir(), "libraries"), libID)
+	}
+}
 
 func (a *AppAPI) libraries() *library.Manager {
 	a.libsOnce.Do(func() {
@@ -38,6 +66,9 @@ func (a *AppAPI) libraries() *library.Manager {
 				LibraryScanEvent.Broadcast(st)
 			},
 			func(ctx context.Context, lib store.LocalLibrary, res library.ScanResult) {
+				if res.AccountDir != "" && filepath.Join(a.store.AccountDir(), "libraries") != res.AccountDir {
+					return
+				}
 				LibraryUpdatedEvent.Broadcast(lib.ID)
 				a.onLibraryScanDone(ctx, lib, res)
 			},
@@ -85,11 +116,6 @@ func (a *AppAPI) libraryForMetaKey(key string) (store.LocalLibrary, bool) {
 	return a.libraryForLocalPath(p)
 }
 
-var (
-	libMetaNotifyMu     sync.Mutex
-	libMetaNotifyTimers = map[string]*time.Timer{}
-)
-
 // notifyLibraryMetaChanged schedules a debounced LibraryUpdatedEvent for the
 // local library owning key (used after manual match edits or online scrapes).
 func (a *AppAPI) notifyLibraryMetaChanged(key string) {
@@ -98,18 +124,41 @@ func (a *AppAPI) notifyLibraryMetaChanged(key string) {
 		return
 	}
 	libID := lib.ID
-	libMetaNotifyMu.Lock()
-	defer libMetaNotifyMu.Unlock()
-	if t, exists := libMetaNotifyTimers[libID]; exists {
+	acctDir := a.store.AccountDir()
+	a.libMetaNotifyMu.Lock()
+	defer a.libMetaNotifyMu.Unlock()
+	if a.libMetaTimers == nil {
+		a.libMetaTimers = map[string]*time.Timer{}
+	}
+	if t, exists := a.libMetaTimers[libID]; exists {
 		t.Reset(300 * time.Millisecond)
 		return
 	}
-	libMetaNotifyTimers[libID] = time.AfterFunc(300*time.Millisecond, func() {
-		libMetaNotifyMu.Lock()
-		delete(libMetaNotifyTimers, libID)
-		libMetaNotifyMu.Unlock()
+	a.libMetaTimers[libID] = time.AfterFunc(300*time.Millisecond, func() {
+		a.libMetaNotifyMu.Lock()
+		delete(a.libMetaTimers, libID)
+		a.libMetaNotifyMu.Unlock()
+		if a.store.AccountDir() != acctDir {
+			return
+		}
 		LibraryUpdatedEvent.Broadcast(libID)
 	})
+}
+
+func (a *AppAPI) stopMetaNotifyTimers(libID string) {
+	a.libMetaNotifyMu.Lock()
+	defer a.libMetaNotifyMu.Unlock()
+	if libID != "" {
+		if t, ok := a.libMetaTimers[libID]; ok {
+			t.Stop()
+			delete(a.libMetaTimers, libID)
+		}
+		return
+	}
+	for id, t := range a.libMetaTimers {
+		t.Stop()
+		delete(a.libMetaTimers, id)
+	}
 }
 
 func (a *AppAPI) librarySaveNfo(localPath string) string {
@@ -193,7 +242,9 @@ func (a *AppAPI) LocalLibrarySave(lib store.LocalLibrary) (store.LocalLibrary, e
 			_, _ = ms.store.ClearFailures()
 		}
 	}
+	a.invalidateLibraryCache(lib.ID)
 	if len(lib.Folders) > 0 {
+		a.suppressAutoScan(lib.ID)
 		a.libraries().StartScan(lib, false)
 	}
 	return lib, nil
@@ -201,6 +252,8 @@ func (a *AppAPI) LocalLibrarySave(lib store.LocalLibrary) (store.LocalLibrary, e
 
 // LocalLibraryDelete removes a local media library and its cached index.
 func (a *AppAPI) LocalLibraryDelete(id string) error {
+	a.suppressAutoScan(id)
+	a.stopMetaNotifyTimers(id)
 	err := a.store.Update(func(st *store.State) {
 		st.Libraries = slices.DeleteFunc(slices.Clone(st.Libraries), func(l store.LocalLibrary) bool {
 			return l.ID == id
@@ -210,39 +263,159 @@ func (a *AppAPI) LocalLibraryDelete(id string) error {
 		})
 	})
 	if err == nil {
-		a.libraries().Delete(id)
+		if a.libs != nil {
+			a.libraries().Delete(id)
+		}
 		a.libWarmMu.Lock()
 		delete(a.libWarmed, id)
+		delete(a.libWarmActive, id)
 		a.libWarmMu.Unlock()
+		a.invalidateLibraryCache(id)
 	}
 	return err
 }
 
-// LocalLibraryScan starts an asynchronous scan for one local library.
+// LocalLibraryScan starts an asynchronous manual scan for one local library.
+// Manual scans take priority over queued auto-scans and suppress duplicate
+// deferred auto-scans for the same library in the current session.
 func (a *AppAPI) LocalLibraryScan(id string, full bool) error {
 	lib, ok := a.libraryByID(id)
 	if !ok {
 		return errors.New(i18n.T("svc.err.libraryNotFound"))
 	}
+	a.suppressAutoScan(id)
 	a.libraries().StartScan(lib, full)
 	return nil
 }
 
-// LocalLibraryScanCancel cancels an active scan on a local library.
+// LocalLibraryScanCancel cancels an active scan on a local library and
+// suppresses deferred auto-scan timers from re-launching it.
 func (a *AppAPI) LocalLibraryScanCancel(id string) {
-	a.libraries().Cancel(id)
+	a.suppressAutoScan(id)
+	if a.libs != nil {
+		a.libraries().Cancel(id)
+	}
 }
 
 // LocalLibraryScanStatus returns the current/last scan status for all visible libraries.
 func (a *AppAPI) LocalLibraryScanStatus() []library.ScanStatus {
-	return a.libraries().AllStatuses(visibleLibraries(a.store.Snapshot()))
+	libs := visibleLibraries(a.store.Snapshot())
+	if len(libs) == 0 {
+		return []library.ScanStatus{}
+	}
+	return a.libraries().AllStatuses(libs)
 }
 
-// LocalLibraryScanDue starts background scans for libraries whose rescan policy is due.
+func (a *AppAPI) ensureAutoScopeLocked() string {
+	acctDir := a.store.AccountDir()
+	if a.libAutoAcctDir != acctDir {
+		if a.libAutoActStop != nil {
+			a.libAutoActStop()
+			a.libAutoActStop = nil
+		}
+		if a.libAutoCancel != nil {
+			a.libAutoCancel()
+			a.libAutoCancel = nil
+		}
+		a.libAutoCtx = nil
+		a.libAutoAcctDir = acctDir
+		a.libAutoGen++
+		a.libAutoQueue = nil
+		a.libAutoQueued = map[string]bool{}
+		a.libAutoDone = map[string]bool{}
+		a.libAutoSuppress = map[string]bool{}
+		a.libAutoActiveID = ""
+	}
+	if a.libAutoQueued == nil {
+		a.libAutoQueued = map[string]bool{}
+	}
+	if a.libAutoDone == nil {
+		a.libAutoDone = map[string]bool{}
+	}
+	if a.libAutoSuppress == nil {
+		a.libAutoSuppress = map[string]bool{}
+	}
+	return acctDir
+}
+
+func (a *AppAPI) suppressAutoScan(libID string) {
+	a.libAutoMu.Lock()
+	a.ensureAutoScopeLocked()
+	a.libAutoSuppress[libID] = true
+	if a.libAutoQueued[libID] {
+		delete(a.libAutoQueued, libID)
+		a.libAutoQueue = slices.DeleteFunc(a.libAutoQueue, func(id string) bool { return id == libID })
+	}
+	var actStop context.CancelFunc
+	if a.libAutoActiveID == libID {
+		actStop = a.libAutoActStop
+	}
+	a.libAutoMu.Unlock()
+	if actStop != nil {
+		actStop()
+	}
+}
+
+func (a *AppAPI) isAutoScanSuppressed(libID string) bool {
+	a.libAutoMu.Lock()
+	defer a.libAutoMu.Unlock()
+	a.ensureAutoScopeLocked()
+	return a.libAutoSuppress[libID]
+}
+
+// StopLocalLibraries cancels all deferred auto-scans, background artwork
+// warming, active index scans, and debounced notifications, waits for worker
+// goroutines to finish, and clears the read-only query cache. Called on
+// account switch and application quit.
+func (a *AppAPI) StopLocalLibraries() {
+	a.stopMetaNotifyTimers("")
+
+	a.libAutoMu.Lock()
+	a.libAutoGen++
+	actStop := a.libAutoActStop
+	cancel := a.libAutoCancel
+	a.libAutoActStop = nil
+	a.libAutoCancel = nil
+	a.libAutoCtx = nil
+	a.libAutoQueue = nil
+	clear(a.libAutoQueued)
+	clear(a.libAutoDone)
+	clear(a.libAutoSuppress)
+	a.libAutoActiveID = ""
+	a.libAutoMu.Unlock()
+	if actStop != nil {
+		actStop()
+	}
+	if cancel != nil {
+		cancel()
+	}
+	if a.libs != nil {
+		a.libs.CancelAll()
+	}
+	a.libAutoWG.Wait()
+	a.stopLocalArtWarm()
+
+	a.libCacheMu.Lock()
+	c := a.libCache
+	a.libCacheMu.Unlock()
+	if c != nil {
+		c.Clear()
+	}
+}
+
+// LocalLibraryScanDue enqueues background scans for due libraries and runs at
+// most one auto-scan at a time, deduplicated by account, library ID, and session
+// generation.
 func (a *AppAPI) LocalLibraryScanDue() {
-	now := time.Now()
+	libs := visibleLibraries(a.store.Snapshot())
+	if len(libs) == 0 {
+		return
+	}
+	now := a.libraryClock()
 	mgr := a.libraries()
-	for _, lib := range visibleLibraries(a.store.Snapshot()) {
+
+	due := make([]store.LocalLibrary, 0, len(libs))
+	for _, lib := range libs {
 		if len(lib.Folders) == 0 {
 			continue
 		}
@@ -251,8 +424,85 @@ func (a *AppAPI) LocalLibraryScanDue() {
 			continue
 		}
 		if libraryRescanDue(lib, st.LastScanned, now) {
-			mgr.StartScan(lib, false)
+			due = append(due, lib)
 		}
+	}
+	if len(due) == 0 {
+		return
+	}
+
+	a.libAutoMu.Lock()
+	acctDir := a.ensureAutoScopeLocked()
+	for _, lib := range due {
+		if a.libAutoSuppress[lib.ID] || a.libAutoQueued[lib.ID] || a.libAutoActiveID == lib.ID {
+			continue
+		}
+		if (lib.Scan.Rescan == "" || lib.Scan.Rescan == "start") && a.libAutoDone[lib.ID] {
+			continue
+		}
+		a.libAutoQueue = append(a.libAutoQueue, lib.ID)
+		a.libAutoQueued[lib.ID] = true
+	}
+	if len(a.libAutoQueue) > 0 && !a.libAutoRunning {
+		if a.libAutoCtx == nil {
+			ctx, cancel := context.WithCancel(context.Background())
+			a.libAutoCtx = ctx
+			a.libAutoCancel = cancel
+		}
+		a.libAutoRunning = true
+		ctx := a.libAutoCtx
+		gen := a.libAutoGen
+		a.libAutoWG.Add(1)
+		go a.runAutoScanWorker(ctx, acctDir, gen)
+	}
+	a.libAutoMu.Unlock()
+}
+
+func (a *AppAPI) runAutoScanWorker(ctx context.Context, acctDir string, gen uint64) {
+	defer a.libAutoWG.Done()
+	for {
+		a.libAutoMu.Lock()
+		if ctx.Err() != nil || a.libAutoGen != gen || a.libAutoAcctDir != acctDir || len(a.libAutoQueue) == 0 {
+			a.libAutoRunning = false
+			a.libAutoActiveID = ""
+			a.libAutoActStop = nil
+			a.libAutoMu.Unlock()
+			return
+		}
+		libID := a.libAutoQueue[0]
+		a.libAutoQueue = a.libAutoQueue[1:]
+		delete(a.libAutoQueued, libID)
+		if a.libAutoSuppress[libID] {
+			a.libAutoMu.Unlock()
+			continue
+		}
+		scanCtx, scanCancel := context.WithCancel(ctx)
+		a.libAutoActiveID = libID
+		a.libAutoActStop = scanCancel
+		a.libAutoMu.Unlock()
+
+		if a.store.AccountDir() == acctDir {
+			if lib, ok := a.libraryByID(libID); ok && len(lib.Folders) > 0 {
+				mgr := a.libraries()
+				st := mgr.Status(lib)
+				if !st.Running && libraryRescanDue(lib, st.LastScanned, a.libraryClock()) {
+					_, _ = mgr.ScanSync(scanCtx, lib, false)
+					a.libAutoMu.Lock()
+					if a.libAutoGen == gen && a.libAutoAcctDir == acctDir {
+						a.libAutoDone[libID] = true
+					}
+					a.libAutoMu.Unlock()
+				}
+			}
+		}
+		scanCancel()
+
+		a.libAutoMu.Lock()
+		if a.libAutoActiveID == libID {
+			a.libAutoActiveID = ""
+			a.libAutoActStop = nil
+		}
+		a.libAutoMu.Unlock()
 	}
 }
 
@@ -309,7 +559,15 @@ func (a *AppAPI) LocalLibraryScrape(id string, force bool) (ScrapeFolderResult, 
 			targets = append(targets, e)
 		}
 		if len(targets) > 0 {
-			go a.runLocalMetaIngest(context.Background(), lib.ID, targets, force)
+			a.libWarmMu.Lock()
+			ctx := a.libWarmCtxLocked()
+			a.libWarmMu.Unlock()
+			dirAtStart := filepath.Join(a.store.AccountDir(), "libraries")
+			a.libWarmWG.Add(1)
+			go func() {
+				defer a.libWarmWG.Done()
+				a.runLocalMetaIngest(ctx, dirAtStart, lib.ID, 0, targets, force)
+			}()
 		}
 		return ScrapeFolderResult{Videos: len(entries), Queued: len(targets)}, nil
 	}
@@ -398,12 +656,21 @@ func (a *AppAPI) onLibraryScanDone(ctx context.Context, lib store.LocalLibrary, 
 	}
 
 	if len(localTargets) > 0 {
-		a.runLocalMetaIngest(ctx, lib.ID, localTargets, res.Full)
+		a.runLocalMetaIngest(ctx, res.AccountDir, lib.ID, res.RunID, localTargets, res.Full)
+		if ctx.Err() != nil || (res.AccountDir != "" && filepath.Join(a.store.AccountDir(), "libraries") != res.AccountDir) {
+			return
+		}
 		a.calendarChanged()
 	}
 	if len(forceTargets) > 0 {
-		a.runLocalMetaIngest(ctx, lib.ID, forceTargets, true)
+		a.runLocalMetaIngest(ctx, res.AccountDir, lib.ID, res.RunID, forceTargets, true)
+		if ctx.Err() != nil || (res.AccountDir != "" && filepath.Join(a.store.AccountDir(), "libraries") != res.AccountDir) {
+			return
+		}
 		a.calendarChanged()
+	}
+	if ctx.Err() != nil || (res.AccountDir != "" && filepath.Join(a.store.AccountDir(), "libraries") != res.AccountDir) {
+		return
 	}
 	if len(onlineJobs) > 0 {
 		ms.sc.Add(onlineJobs)
@@ -411,12 +678,15 @@ func (a *AppAPI) onLibraryScanDone(ctx context.Context, lib store.LocalLibrary, 
 	a.searchRecordLibrary(lib, res.All)
 }
 
-func (a *AppAPI) runLocalMetaIngest(ctx context.Context, libID string, entries []library.Entry, force bool) {
-	if len(entries) == 0 {
+func (a *AppAPI) runLocalMetaIngest(ctx context.Context, dirAtStart, libID string, runID uint64, entries []library.Entry, force bool) {
+	if len(entries) == 0 || ctx.Err() != nil {
 		return
 	}
+	sameAccount := func() bool {
+		return dirAtStart == "" || filepath.Join(a.store.AccountDir(), "libraries") == dirAtStart
+	}
 	mgr := a.libraries()
-	mgr.SetPhase(libID, "local-meta", true)
+	mgr.SetPhaseForRun(dirAtStart, libID, runID, "local-meta", true)
 	ms := a.meta()
 	defer func() {
 		_ = ms.store.FlushIndex()
@@ -424,8 +694,10 @@ func (a *AppAPI) runLocalMetaIngest(ctx context.Context, libID string, entries [
 		if ctx.Err() != nil {
 			phase = "cancelled"
 		}
-		mgr.SetPhase(libID, phase, false)
-		LibraryUpdatedEvent.Broadcast(libID)
+		mgr.SetPhaseForRun(dirAtStart, libID, runID, phase, false)
+		if sameAccount() {
+			LibraryUpdatedEvent.Broadcast(libID)
+		}
 	}()
 
 	workers := min(localMetaIngestWorkers, len(entries))
@@ -458,18 +730,20 @@ func (a *AppAPI) runLocalMetaIngest(ctx context.Context, libID string, entries [
 					if shouldFlush {
 						_ = ms.store.FlushIndex()
 					}
-					if shouldNotify {
+					if shouldNotify && sameAccount() {
 						LibraryUpdatedEvent.Broadcast(libID)
 					}
 				}
 			}
 		}()
 	}
+ingestLoop:
 	for _, e := range entries {
-		if ctx.Err() != nil {
-			break
+		select {
+		case ch <- e:
+		case <-ctx.Done():
+			break ingestLoop
 		}
-		ch <- e
 	}
 	close(ch)
 	wg.Wait()
@@ -579,11 +853,15 @@ func (a *AppAPI) libraryQueryContext(st store.State) library.QueryContext {
 }
 
 // stopLocalArtWarm cancels any background cold-start partial artwork hydration
-// and waits for workers to exit cleanly.
+// and manual local-meta ingest, resets the warm context lifecycle so future
+// warm passes start with a fresh context, and waits for workers to exit cleanly.
 func (a *AppAPI) stopLocalArtWarm() {
 	a.libWarmMu.Lock()
 	stop := a.libWarmStop
 	a.libWarmStop = nil
+	a.libWarmCtx = nil
+	clear(a.libWarmed)
+	clear(a.libWarmActive)
 	a.libWarmMu.Unlock()
 	if stop != nil {
 		stop()
@@ -591,67 +869,98 @@ func (a *AppAPI) stopLocalArtWarm() {
 	a.libWarmWG.Wait()
 }
 
-// warmLocalArt hydrates in-memory local poster/backdrop metadata (sc.Partial)
-// once per library snapshot after restart, so unmatched items with local
-// poster.jpg/landscape.jpg keep showing artwork without requiring a rescan.
-func (a *AppAPI) warmLocalArt(lib store.LocalLibrary, idx *library.Index) {
+// warmLocalArt triggers a non-blocking, low-concurrency, cancellable background
+// pass to hydrate in-memory local poster/backdrop metadata (sc.Partial) once
+// per library index generation. First-screen queries return immediately without
+// scanning cached entries synchronously.
+func (a *AppAPI) warmLocalArt(lib store.LocalLibrary, idx *library.Index, dirAtStart string, indexGen uint64) {
 	if idx == nil || lib.Scrape.Mode == store.ScrapeModeOff {
 		return
 	}
-	stamp := idx.ScannedAt
-	if stamp == 0 {
-		stamp = 1
+	mgr := a.libraries()
+	if mgr.Status(lib).Running {
+		return
+	}
+	if indexGen == 0 {
+		indexGen = 1
 	}
 	a.libWarmMu.Lock()
 	if a.libWarmed == nil {
-		a.libWarmed = map[string]int64{}
+		a.libWarmed = map[string]uint64{}
 	}
-	if a.libWarmed[lib.ID] == stamp {
+	if a.libWarmActive == nil {
+		a.libWarmActive = map[string]bool{}
+	}
+	if a.libWarmed[lib.ID] == indexGen || a.libWarmActive[lib.ID] {
 		a.libWarmMu.Unlock()
 		return
 	}
-	a.libWarmed[lib.ID] = stamp
+	a.libWarmed[lib.ID] = indexGen
+	a.libWarmActive[lib.ID] = true
 	ctx := a.libWarmCtxLocked()
 	a.libWarmMu.Unlock()
 
-	ms := a.meta()
-	var missing []library.Entry
-	for _, rs := range idx.Roots {
-		if rs.Offline {
-			continue
-		}
-		for _, e := range rs.Entries {
-			if e.Extra && !lib.Scan.IncludeExtra {
-				continue
-			}
-			if !e.HasPoster && !e.HasBackdrop {
-				continue
-			}
-			key := "local|" + e.Path
-			if ms.store.Blocked(key) {
-				continue
-			}
-			if _, ok := ms.store.Get(key); ok {
-				continue
-			}
-			if _, ok := ms.sc.Partial(key); ok {
-				continue
-			}
-			missing = append(missing, e)
-		}
-	}
-	if len(missing) == 0 {
-		return
-	}
-
 	a.libWarmWG.Add(1)
 	go func() {
-		defer a.libWarmWG.Done()
-		workers := min(localMetaIngestWorkers, len(missing))
+		defer func() {
+			a.libWarmMu.Lock()
+			delete(a.libWarmActive, lib.ID)
+			a.libWarmMu.Unlock()
+			a.libWarmWG.Done()
+		}()
+		sameAccount := func() bool {
+			return dirAtStart == "" || filepath.Join(a.store.AccountDir(), "libraries") == dirAtStart
+		}
+		if ctx.Err() != nil || !sameAccount() {
+			return
+		}
+		if mgr.Status(lib).Running {
+			a.clearWarmedGen(lib.ID, indexGen)
+			return
+		}
+
+		ms := a.meta()
+		var missing []library.Entry
+		for _, rs := range idx.Roots {
+			if ctx.Err() != nil || !sameAccount() {
+				return
+			}
+			if rs.Offline {
+				continue
+			}
+			for _, e := range rs.Entries {
+				if ctx.Err() != nil {
+					return
+				}
+				if e.Extra && !lib.Scan.IncludeExtra {
+					continue
+				}
+				if !e.HasPoster && !e.HasBackdrop {
+					continue
+				}
+				key := "local|" + e.Path
+				if ms.store.Blocked(key) {
+					continue
+				}
+				if _, ok := ms.store.Get(key); ok {
+					continue
+				}
+				if _, ok := ms.sc.Partial(key); ok {
+					continue
+				}
+				missing = append(missing, e)
+			}
+		}
+		if len(missing) == 0 || ctx.Err() != nil || !sameAccount() {
+			return
+		}
+
+		workers := min(localArtWarmWorkers, len(missing))
 		ch := make(chan library.Entry, workers*2)
 		var mu sync.Mutex
 		foundAny := false
 		needFlush := false
+		abortedByScan := false
 		var wg sync.WaitGroup
 		for range workers {
 			wg.Add(1)
@@ -672,16 +981,25 @@ func (a *AppAPI) warmLocalArt(lib store.LocalLibrary, idx *library.Index) {
 				}
 			}()
 		}
+	warmLoop:
 		for _, e := range missing {
-			if ctx.Err() != nil {
-				break
+			if mgr.Status(lib).Running {
+				abortedByScan = true
+				break warmLoop
 			}
-			ch <- e
+			select {
+			case ch <- e:
+			case <-ctx.Done():
+				break warmLoop
+			}
 		}
 		close(ch)
 		wg.Wait()
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || !sameAccount() {
 			return
+		}
+		if abortedByScan {
+			a.clearWarmedGen(lib.ID, indexGen)
 		}
 		if needFlush {
 			_ = ms.store.FlushIndex()
@@ -690,6 +1008,14 @@ func (a *AppAPI) warmLocalArt(lib store.LocalLibrary, idx *library.Index) {
 			LibraryUpdatedEvent.Broadcast(lib.ID)
 		}
 	}()
+}
+
+func (a *AppAPI) clearWarmedGen(libID string, gen uint64) {
+	a.libWarmMu.Lock()
+	if a.libWarmed[libID] == gen {
+		delete(a.libWarmed, libID)
+	}
+	a.libWarmMu.Unlock()
 }
 
 func (a *AppAPI) libWarmCtxLocked() context.Context {
@@ -701,39 +1027,97 @@ func (a *AppAPI) libWarmCtxLocked() context.Context {
 	return a.libWarmCtx
 }
 
-// LocalLibraryQuery returns a filtered, sorted, paginated slice of a library.
+func (a *AppAPI) snapshotKeyFor(st store.State, stateRev uint64, lib store.LocalLibrary, dir string, indexGen uint64) library.SnapshotKey {
+	ms := a.meta()
+	gwBase := ""
+	if a.gateway != nil {
+		gwBase = a.gateway.BaseURL
+	}
+	return library.SnapshotKey{
+		AccountDir:       dir,
+		LibraryID:        lib.ID,
+		IndexGen:         indexGen,
+		ConfigSig:        library.LibraryConfigSig(lib),
+		StateRev:         stateRev,
+		MetaRev:          ms.store.Revision(),
+		PartialRev:       ms.sc.PartialRevision(),
+		GatewayBase:      gwBase,
+		ShowScrapedTitle: st.Settings.ShowScrapedTitle,
+	}
+}
+
+// LocalLibraryQuery returns a filtered, sorted, paginated slice of a library,
+// reusing cached read-only snapshots and filtered+sorted index sequences.
 func (a *AppAPI) LocalLibraryQuery(id string, q library.Query) (library.Page, error) {
 	lib, ok := a.libraryByID(id)
 	if !ok {
 		return library.Page{}, errors.New(i18n.T("svc.err.libraryNotFound"))
 	}
 	mgr := a.libraries()
-	idx := mgr.GetIndex(id)
-	if idx == nil && len(lib.Folders) > 0 && !mgr.Status(lib).Running {
+	idx, dir, gen := mgr.IndexWithGen(id)
+	if idx == nil && len(lib.Folders) > 0 && !mgr.Status(lib).Running && lib.Scan.Rescan != "manual" && !a.isAutoScanSuppressed(lib.ID) {
 		mgr.StartScan(lib, false)
 	} else if idx != nil {
-		a.warmLocalArt(lib, idx)
+		a.warmLocalArt(lib, idx, dir, gen)
 	}
-	return library.QueryIndex(lib, idx, q, a.libraryQueryContext(a.store.Snapshot())), nil
+	st, stateRev := a.store.SnapshotWithRev()
+	key := a.snapshotKeyFor(st, stateRev, lib, dir, gen)
+	return a.libraryCache().Query(key, lib, idx, q, func() library.QueryContext {
+		return a.libraryQueryContext(st)
+	}), nil
 }
 
 // LocalLibraryHome returns lightweight home-page rows and hero candidates for
 // all ShowOnHome local libraries visible on this OS.
 func (a *AppAPI) LocalLibraryHome(limit int) library.HomePayload {
-	st := a.store.Snapshot()
+	st, stateRev := a.store.SnapshotWithRev()
 	libs := visibleLibraries(st)
-	mgr := a.libraries()
+	hasHomeLib := false
 	for _, lib := range libs {
-		if !lib.ShowOnHome || len(lib.Folders) == 0 {
-			continue
-		}
-		if idx := mgr.GetIndex(lib.ID); idx == nil && !mgr.Status(lib).Running {
-			mgr.StartScan(lib, false)
-		} else if idx != nil {
-			a.warmLocalArt(lib, idx)
+		if lib.ShowOnHome {
+			hasHomeLib = true
+			break
 		}
 	}
-	return library.BuildHome(libs, mgr.GetIndex, limit, a.libraryQueryContext(st))
+	if !hasHomeLib {
+		return library.HomePayload{Libraries: []library.HomeLibrary{}, Hero: []vfs.MediaItem{}}
+	}
+	mgr := a.libraries()
+	type homeIdx struct {
+		idx *library.Index
+		dir string
+		gen uint64
+	}
+	loaded := make(map[string]homeIdx, len(libs))
+	for _, lib := range libs {
+		if !lib.ShowOnHome {
+			continue
+		}
+		idx, dir, gen := mgr.IndexWithGen(lib.ID)
+		loaded[lib.ID] = homeIdx{idx: idx, dir: dir, gen: gen}
+		if len(lib.Folders) == 0 {
+			continue
+		}
+		if idx == nil && !mgr.Status(lib).Running && lib.Scan.Rescan != "manual" && !a.isAutoScanSuppressed(lib.ID) {
+			mgr.StartScan(lib, false)
+		} else if idx != nil {
+			a.warmLocalArt(lib, idx, dir, gen)
+		}
+	}
+	return a.libraryCache().BuildHome(
+		libs,
+		func(lib store.LocalLibrary) library.SnapshotKey {
+			h := loaded[lib.ID]
+			return a.snapshotKeyFor(st, stateRev, lib, h.dir, h.gen)
+		},
+		func(id string) *library.Index {
+			return loaded[id].idx
+		},
+		limit,
+		func() library.QueryContext {
+			return a.libraryQueryContext(st)
+		},
+	)
 }
 
 // localLibraryMediaByPath resolves indexed local library items whose
@@ -743,8 +1127,12 @@ func (a *AppAPI) localLibraryMediaByPath(want map[string]bool) map[string]vfs.Me
 	if len(want) == 0 {
 		return out
 	}
+	libs := visibleLibraries(a.store.Snapshot())
+	if len(libs) == 0 {
+		return out
+	}
 	mgr := a.libraries()
-	for _, lib := range visibleLibraries(a.store.Snapshot()) {
+	for _, lib := range libs {
 		idx := mgr.GetIndex(lib.ID)
 		if idx == nil {
 			continue
@@ -760,14 +1148,18 @@ func (a *AppAPI) localLibraryMediaByPath(want map[string]bool) map[string]vfs.Me
 }
 
 // LocalLibraryShow returns all seasons and episodes of a show merged across the
-// library's folders.
+// library's folders, reusing the cached read-only LibrarySnapshot.
 func (a *AppAPI) LocalLibraryShow(id, showKey string) (library.ShowDetail, error) {
 	lib, ok := a.libraryByID(id)
 	if !ok {
 		return library.ShowDetail{}, errors.New(i18n.T("svc.err.libraryNotFound"))
 	}
-	idx := a.libraries().GetIndex(id)
-	detail, ok := library.BuildShowDetail(lib, idx, showKey, a.libraryQueryContext(a.store.Snapshot()))
+	idx, dir, gen := a.libraries().IndexWithGen(id)
+	st, stateRev := a.store.SnapshotWithRev()
+	key := a.snapshotKeyFor(st, stateRev, lib, dir, gen)
+	detail, ok := a.libraryCache().ShowDetail(key, lib, idx, showKey, func() library.QueryContext {
+		return a.libraryQueryContext(st)
+	})
 	if !ok {
 		return library.ShowDetail{}, errors.New(i18n.T("svc.err.libraryShowNotFound"))
 	}

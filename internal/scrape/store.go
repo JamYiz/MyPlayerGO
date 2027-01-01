@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // Store is the on-disk metadata cache: dir/index.json maps keys to item
@@ -19,6 +20,7 @@ type Store struct {
 	dir string
 
 	mu      sync.Mutex
+	rev     atomic.Uint64
 	loaded  bool
 	idx     storeIndex
 	items   map[string]Meta // memo of item files read
@@ -50,6 +52,10 @@ type indexEntry struct {
 func NewStore(dir string) *Store {
 	return &Store{dir: dir}
 }
+
+// Revision returns a monotonic counter bumped whenever metadata, blocks, or
+// cached artwork files in the store change.
+func (s *Store) Revision() uint64 { return s.rev.Load() }
 
 func (s *Store) itemsDir() string { return filepath.Join(s.dir, "items") }
 func (s *Store) imgDir() string   { return filepath.Join(s.dir, "img") }
@@ -167,6 +173,7 @@ func (s *Store) put(key string, m Meta, saveIdx bool) error {
 	delete(s.idx.Failures, key)
 	delete(s.idx.Blocked, key)
 	s.items[key] = m
+	s.rev.Add(1)
 	if !saveIdx {
 		return nil
 	}
@@ -185,6 +192,7 @@ func (s *Store) Block(key string, nowMs int64) error {
 		s.idx.Blocked = map[string]int64{}
 	}
 	s.idx.Blocked[key] = nowMs
+	s.rev.Add(1)
 	return s.saveIndex()
 }
 
@@ -203,6 +211,7 @@ func (s *Store) Unblock(key string) {
 	s.load()
 	if s.idx.Blocked[key] != 0 {
 		delete(s.idx.Blocked, key)
+		s.rev.Add(1)
 		_ = s.saveIndex()
 	}
 }
@@ -220,6 +229,7 @@ func (s *Store) Forget(key string) error {
 	delete(s.idx.Items, key)
 	delete(s.idx.Failures, key)
 	delete(s.items, key)
+	s.rev.Add(1)
 	if had {
 		if err := os.Remove(filepath.Join(s.itemsDir(), e.File)); err != nil && !os.IsNotExist(err) {
 			return err
@@ -275,6 +285,7 @@ func (s *Store) Clear() error {
 	}
 	s.loaded = false
 	s.load()
+	s.rev.Add(1)
 	return first
 }
 
@@ -330,6 +341,7 @@ func (s *Store) putDetail(m Meta) error {
 		return err
 	}
 	s.details[f] = m
+	s.rev.Add(1)
 	return nil
 }
 
@@ -339,7 +351,11 @@ func (s *Store) hasImage(name string) bool {
 }
 
 func (s *Store) writeImage(name string, data []byte) error {
-	return writeAtomic(filepath.Join(s.imgDir(), name), data)
+	if err := writeAtomic(filepath.Join(s.imgDir(), name), data); err != nil {
+		return err
+	}
+	s.rev.Add(1)
+	return nil
 }
 
 // writeAtomic writes via a temp file in the same directory and a rename.

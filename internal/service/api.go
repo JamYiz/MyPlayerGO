@@ -84,13 +84,32 @@ type AppAPI struct {
 	cal     atomic.Pointer[calendar]
 
 	// libs manages independent local media library indexes (locallibrary.go).
-	libsOnce    sync.Once
-	libs        *library.Manager
-	libWarmMu   sync.Mutex
-	libWarmed   map[string]int64
-	libWarmCtx  context.Context
-	libWarmStop context.CancelFunc
-	libWarmWG   sync.WaitGroup
+	libsOnce        sync.Once
+	libs            *library.Manager
+	libCacheMu      sync.Mutex
+	libCache        *library.QueryCache
+	libWarmMu       sync.Mutex
+	libWarmed       map[string]uint64
+	libWarmActive   map[string]bool
+	libWarmCtx      context.Context
+	libWarmStop     context.CancelFunc
+	libWarmWG       sync.WaitGroup
+	libAutoMu       sync.Mutex
+	libAutoGen      uint64
+	libAutoAcctDir  string
+	libAutoCtx      context.Context
+	libAutoCancel   context.CancelFunc
+	libAutoWG       sync.WaitGroup
+	libAutoRunning  bool
+	libAutoActiveID string
+	libAutoActStop  context.CancelFunc
+	libAutoQueue    []string
+	libAutoQueued   map[string]bool
+	libAutoDone     map[string]bool
+	libAutoSuppress map[string]bool
+	libMetaNotifyMu sync.Mutex
+	libMetaTimers   map[string]*time.Timer
+	libNow          func() time.Time
 }
 
 func NewAppAPI(st *store.Manager, fi *fonts.Indexer, gw *vfs.Gateway, mc *mpv.Controller, standalone bool) *AppAPI {
