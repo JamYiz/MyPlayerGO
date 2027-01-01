@@ -434,6 +434,10 @@ var ErrGone = errors.New("the code isn't on the television any more")
 // ErrSilent: there is no answer, or none of the television's.
 var ErrSilent = errors.New("the television gave no answer")
 
+// wsaRefused is Windows' number for a refused connection, where
+// syscall.ECONNREFUSED is one of Go's own.
+const wsaRefused = syscall.Errno(10061)
+
 // Ask has the television do something; out may be nil.
 // Errors: ErrGone, ErrSilent, else what the television says.
 func (t *Television) Ask(ctx context.Context, op string, in, out any) error {
@@ -453,7 +457,7 @@ func (t *Television) Ask(ctx context.Context, op string, in, out any) error {
 	}
 	// Straight to it, never by a proxy.
 	resp, err := (&http.Client{Transport: &http.Transport{DisableKeepAlives: true}}).Do(r)
-	if errors.Is(err, syscall.ECONNREFUSED) {
+	if errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, wsaRefused) {
 		return ErrGone // it closes its port when nobody may go on
 	} else if err != nil {
 		return fmt.Errorf("%w: %w", ErrSilent, err)
