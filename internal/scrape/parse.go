@@ -806,8 +806,9 @@ func parseIn(file string, dirs []string) Guess {
 		i++
 	}
 	coded := reSxEAny.MatchString(file)
-	if inSeason && season == 0 && g.Episode > 0 && !coded {
-		g.Season, g.special = 0, true // "Season 0/01.mkv"
+	specials := inSeason && season == 0 || strings.EqualFold(strings.TrimSpace(dirs[0]), "specials")
+	if specials && g.Episode > 0 && !coded {
+		g.Season, g.special = 0, true // "Season 0/01.mkv", "Specials/01.mkv"
 	}
 	if inSeason && season > 0 && !g.special && (g.Season == 0 || g.Season == 1 && season != 1 && !coded && !strings.Contains(file, "季")) {
 		g.Season = season

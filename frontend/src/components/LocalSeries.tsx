@@ -112,7 +112,7 @@ function useSeriesState(g: LocalSeriesGroup) {
   return useMemo(() => {
     const p = g.episodes.map((e) => watched(e.item));
     const done = p.filter((x) => x >= DONE).length;
-    const next = nextUp(p, (i) => history.find((h) => h.path === g.episodes[i].item.path)?.playedAt ?? 0);
+    const next = nextUp(p, (i) => history.find((h) => h.path === g.episodes[i].item.path)?.playedAt ?? 0, (i) => !g.episodes[i].meta.season);
     return { progress: p, done, next, resume: p[next] > 0.02 && p[next] < DONE ? p[next] : 0 };
   }, [g, history, watched]);
 }
