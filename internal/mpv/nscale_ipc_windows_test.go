@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/nscale"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/shaders"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/winx"
 )
@@ -126,24 +127,28 @@ func TestNScaleIPC(t *testing.T) {
 	if err := c.ApplyEnhance(Enhance{NScale: "full"}); err != nil {
 		t.Fatal(err)
 	}
-	if d := until("full model", has("nscale-1.0-sdr-1280x720-2560x1440.glsl")); d > 700*time.Millisecond {
+	if d := until("full model", has("nscale-1.0-sdr-1280x720.glsl")); d > 700*time.Millisecond {
 		t.Errorf("the picture stood still for %v", d)
 	}
 
-	// Dragging: the list stays, whatever the size.
+	// Dragging: it is out until the window rests.
 	before := list()
 	for w := 2500; w > 1900; w -= 30 {
 		resize(w, w*9/16)
 		time.Sleep(60 * time.Millisecond)
-		if now := list(); !slices.Equal(now, before) {
-			t.Fatalf("while dragging: %v", now)
-		}
+	}
+	if now := list(); len(now) != 0 {
+		t.Errorf("while dragging: %v", now)
 	}
 	resize(1920, 1080)
-	until("at rest", has("nscale-1.0-sdr-1280x720-1920x1080.glsl"))
-	before = list()
+	time.Sleep(2500 * time.Millisecond)
+	if now := list(); !slices.Equal(now, before) || !runs() {
+		t.Errorf("another size: %v", now)
+	}
+	resize(3072, 1728)
+	until("more than twice the film", has("nscale-1.0-sdr-1280x720-3072x1728.glsl"))
 	resize(2560, 1440)
-	until("back", runs)
+	until("back", has("nscale-1.0-sdr-1280x720.glsl"))
 	if now := list(); !slices.Equal(now, before) {
 		t.Errorf("a size it had before: %v", now)
 	}
@@ -176,21 +181,22 @@ func TestNScaleIPC(t *testing.T) {
 	}
 	until("off", func() bool { return len(list()) == 0 && !runs() })
 
-	// A shader the card refuses: out again, and said so.
-	es, _ := os.ReadDir(c.nscaleCache())
-	for _, e := range es {
-		if name := e.Name(); strings.HasPrefix(name, "nscale-1.0-hdr10-") {
-			raw, _ := os.ReadFile(filepath.Join(c.nscaleCache(), name))
-			text := strings.ReplaceAll(string(raw), "OUTPUT.w 2560 = * OUTPUT.h 1440", "OUTPUT.w 2400 = * OUTPUT.h 1350")
-			text = strings.Replace(text, "void hook(){", "void hook(){nonsense;", 1)
-			if err := os.WriteFile(filepath.Join(c.nscaleCache(), strings.Replace(name, "2560x1440", "2400x1350", 1)), []byte(text), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
+	// A shader the card refuses: out again, and said so. (mpv reads a file once:
+	// it has to be one that wasn't there yet.)
+	p, _ := nscale.PlanFor(nscale.Fast, nscale.SDR, nscale.Size{W: 1280, H: 720}, nscale.Size{W: 2560, H: 1440})
+	text, err := p.Text(from)
+	if err != nil {
+		t.Fatal(err)
 	}
-	resize(2400, 1350)
+	text = []byte(strings.Replace(string(text), "void hook(){", "void hook(){nonsense;", 1))
+	if err := os.WriteFile(filepath.Join(c.nscaleCache(), p.Name()), text, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cc.call(5*time.Second, "loadfile", sdr); err != nil {
+		t.Fatal(err)
+	}
 	time.Sleep(time.Second)
-	if err := c.ApplyEnhance(Enhance{NScale: "full"}); err != nil {
+	if err := c.ApplyEnhance(Enhance{NScale: "fast"}); err != nil {
 		t.Fatal(err)
 	}
 	until("refused", func() bool { return c.Snapshot().NScaleOff == "failed" && len(list()) == 0 })

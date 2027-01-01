@@ -170,7 +170,7 @@ VR 全景播放同理，约定的版本号是 `internal/shaders/vr.go` 里的 `V
 
 ### 影视放大（CB1 NScale）
 
-着色器的许可证是 CC BY-ND 4.0，只能原样分发，所以扩展里放的是官方文件，extpack 逐个校验 SHA-256（`internal/nscale`）。官方文件只适合固定的几种尺寸，应用在用户电脑上按影片和窗口的大小改写其中和尺寸有关的几行，网络的系数和计算不变，结果和作者自己的 `nscale_geometry.py` 逐字节相同：
+着色器的许可证是 CC BY-ND 4.0，只能原样分发，所以扩展里放的是官方文件，extpack 逐个校验 SHA-256（`internal/nscale`）。官方文件只适合固定的几种尺寸，应用在用户电脑上按影片和窗口的大小改写其中和尺寸有关的几行，网络的系数和计算不变，结果和作者自己的 `nscale_geometry.py` 逐字节相同。播放时再去掉「窗口多大才运行」的条件（`Plan.Text`），让各种窗口大小共用一份：mpv 读过的着色器到播放器关闭才释放，每个尺寸一份会占满内存。检查方法：
 
 ```powershell
 $env:MPG_NSCALE_DIR = '<CB1-NScale 的克隆>'; go test ./internal/nscale
