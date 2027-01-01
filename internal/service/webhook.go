@@ -22,6 +22,7 @@ import (
 
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/i18n"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/mpv"
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/scrape"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/store"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/vfs"
 )
@@ -213,6 +214,16 @@ func webhookSource(sources []string, st store.State, id, path string) (store.Mou
 		for _, sc := range st.Shortcuts {
 			if slices.Contains(sources, "folder:"+sc.ID) && filepath.IsAbs(sc.Path) && store.Within(path, sc.Path) {
 				return store.MountServer{}, true
+			}
+		}
+		for _, lib := range st.Libraries {
+			if !slices.Contains(sources, "library:"+lib.ID) {
+				continue
+			}
+			for _, folder := range lib.Folders {
+				if filepath.IsAbs(folder) && store.Within(path, folder) {
+					return store.MountServer{}, true
+				}
 			}
 		}
 	} else if slices.Contains(sources, "server:"+id) {
@@ -496,6 +507,47 @@ func (a *AppAPI) drainWebhook(account string, allowFastRetry bool) {
 	}
 }
 
+// Called under playback.mu. Persist only eligible disc completions, scoped to
+// the account, destination, library and exact membership. A new viewing
+// cycle starts after all distinct discs have finished, in any order.
+func (a *AppAPI) movieWebhookReady(account string, c webhookConfig, p string, progress float64) bool {
+	name := filepath.Base(p)
+	if _, _, _, ok := scrape.ParseDiscPart(strings.TrimSuffix(name, filepath.Ext(name))); !ok {
+		return true
+	}
+	lib, ok := a.libraryForLocalPath(p)
+	if !ok {
+		return true
+	}
+	currentID, ids := a.libraries().GetIndex(lib.ID).MovieDiscIDs(p)
+	if len(ids) < 2 {
+		return true
+	}
+	if progress < 100*store.WatchedShare || a.store.AccountDir() != account {
+		return false
+	}
+	hash := sha256.Sum256([]byte(webhookFingerprint(c) + "\x00" + lib.ID + "\x00" + strings.Join(ids, ",")))
+	file := filepath.Join(account, "webhook", "discs", hex.EncodeToString(hash[:])+".json")
+	var done map[string]bool
+	if !readJSONFile(file, &done) || done == nil {
+		done = map[string]bool{}
+	}
+	done[currentID] = true
+	for _, id := range ids {
+		if !done[id] {
+			if err := writeJSONFile(file, done); err != nil {
+				log.Print("webhook: cannot save disc progress")
+			}
+			return false
+		}
+	}
+	if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
+		log.Print("webhook: cannot reset disc progress")
+		return false
+	}
+	return true
+}
+
 func (a *AppAPI) webhookWatched(account string, req mpv.PlayRequest, progress float64) {
 	c := readWebhook(account)
 	if !c.Enabled || !validWebhookURL(c.URL) {
@@ -507,6 +559,9 @@ func (a *AppAPI) webhookWatched(account string, req mpv.PlayRequest, progress fl
 	}
 	srv, ok := webhookSource(c.Sources, a.store.Snapshot(), req.ServerID, path)
 	if !ok {
+		return
+	}
+	if (req.ServerID == "" || req.ServerID == "local") && !a.movieWebhookReady(account, c, path, progress) {
 		return
 	}
 	e := watchedEvent{Event: "playback.watched", ID: rand.Text(), At: time.Now(), Progress: progress}

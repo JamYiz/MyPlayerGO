@@ -126,6 +126,26 @@ func (s *Store) Get(key string) (Meta, bool) {
 
 // Put caches m under key and clears any remembered failure.
 func (s *Store) Put(key string, m Meta) error {
+	return s.put(key, m, true)
+}
+
+// PutDeferred writes m's item file and updates the in-memory index without
+// immediately rewriting index.json. Call FlushIndex after bulk writes.
+func (s *Store) PutDeferred(key string, m Meta) error {
+	return s.put(key, m, false)
+}
+
+// FlushIndex persists the in-memory index to disk.
+func (s *Store) FlushIndex() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.loaded {
+		return nil
+	}
+	return s.saveIndex()
+}
+
+func (s *Store) put(key string, m Meta, saveIdx bool) error {
 	b, err := json.Marshal(&m)
 	if err != nil {
 		return err
@@ -133,6 +153,12 @@ func (s *Store) Put(key string, m Meta) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.load()
+	// A manual correction can land while a library worker reads the NFO.
+	if !saveIdx {
+		if old := s.idx.Items[key]; old.Locked || old.Custom {
+			return nil
+		}
+	}
 	file := itemFile(key)
 	if err := writeAtomic(filepath.Join(s.itemsDir(), file), b); err != nil {
 		return err
@@ -141,6 +167,9 @@ func (s *Store) Put(key string, m Meta) error {
 	delete(s.idx.Failures, key)
 	delete(s.idx.Blocked, key)
 	s.items[key] = m
+	if !saveIdx {
+		return nil
+	}
 	return s.saveIndex()
 }
 
@@ -454,6 +483,9 @@ func (s *Store) WithBackdrop(keys []string, max int) []string {
 	}
 	return out
 }
+
+// WorkKey returns the stable film/show identity key for a match.
+func WorkKey(key string, m Meta) string { return workOf(key, m) }
 
 // workOf tells the film or show a match is of (frontend: lib/workKey.ts).
 func workOf(key string, m Meta) string {

@@ -695,6 +695,7 @@ var DefaultScrapeProviders = []string{"tmdb", "bangumi", "tvmaze", "itunes"}
 type State struct {
 	Servers              []MountServer          `json:"servers"`
 	Shortcuts            []FolderShortcut       `json:"shortcuts"`
+	Libraries            []LocalLibrary         `json:"libraries,omitempty"`
 	FontFolders          []FontFolder           `json:"fontFolders"`
 	Extensions           []ExtensionItem        `json:"extensions"`
 	Profiles             []LocalProfile         `json:"profiles"`
@@ -818,6 +819,7 @@ func DefaultState() State {
 	return State{
 		Servers:     []MountServer{},
 		Shortcuts:   []FolderShortcut{},
+		Libraries:   []LocalLibrary{},
 		FontFolders: []FontFolder{},
 		Extensions: []ExtensionItem{
 			{
@@ -1479,6 +1481,12 @@ func normalizeState(st *State) {
 	st.Settings.HwdecMode = normalizeHwdecMode(st.Settings.HwdecMode)
 	if st.Shortcuts == nil {
 		st.Shortcuts = []FolderShortcut{}
+	}
+	if st.Libraries == nil {
+		st.Libraries = []LocalLibrary{}
+	}
+	for i := range st.Libraries {
+		st.Libraries[i] = NormalizeLocalLibrary(st.Libraries[i])
 	}
 	if st.FontFolders == nil {
 		st.FontFolders = []FontFolder{}

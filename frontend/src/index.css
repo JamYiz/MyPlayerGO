@@ -124,6 +124,18 @@ html[data-platform="linux"] .player-caption-btn { width: 34px; height: 34px; mar
 .progressive-blur > span:nth-child(4) { backdrop-filter: blur(4px); mask-image: linear-gradient(to bottom, transparent 48%, #000 64%, #000 78%, transparent 90%); }
 .progressive-blur > span:nth-child(5) { backdrop-filter: blur(2px); mask-image: linear-gradient(to bottom, transparent 64%, #000 78%, #000 90%, transparent 100%); }
 .progressive-blur > span:nth-child(6) { backdrop-filter: blur(1px); mask-image: linear-gradient(to bottom, transparent 78%, #000 92%, transparent 100%); }
+/* Windows WebView2: 6 stacked full-width masked backdrop-filter passes (and
+   combining mask-image + backdrop-filter over a scrolling canvas) force full
+   offscreen readback + multi-pass blur every frame on D3D11/ANGLE. Use a clean
+   unmasked frosted top pass with a smooth gradient scrim underneath. */
+html[data-platform="windows"]:not([data-blur="off"]) .progressive-blur > span:nth-child(1) {
+  backdrop-filter: blur(12px);
+  mask-image: none;
+  bottom: 10px;
+}
+html[data-platform="windows"]:not([data-blur="off"]) .progressive-blur > span:nth-child(n + 2) {
+  display: none;
+}
 .progressive-blur::after {
   content: "";
   position: absolute;
@@ -403,22 +415,19 @@ input::-ms-clear { display: none; }
 }
 /* Overlay-style scrollbars, as on macOS: the thumb appears while the area
    scrolls (data-scrolling, set by lib/scrollbars.ts) or when the pointer is
-   over it, then fades out. The colour is a registered custom property, so
-   it can transition; the gutter stays reserved, so nothing shifts. */
-@property --sb-thumb {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: transparent;
-}
-.scroll-area { --sb-thumb: transparent; transition: --sb-thumb 600ms var(--ease-out) 200ms; }
-.scroll-area[data-scrolling] { --sb-thumb: var(--line-strong); transition: --sb-thumb 120ms var(--ease-out); }
+   over it, then hides. Applied directly on ::-webkit-scrollbar-thumb rather
+   than an inherited @property transition on .scroll-area so scrolling never
+   triggers full-subtree CSS style recalculation across every card on the page. */
 .scroll-area::-webkit-scrollbar { width: 10px; height: 10px; }
 .scroll-area::-webkit-scrollbar-track { background: transparent; }
 .scroll-area::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
   border-radius: 9999px;
-  background-color: var(--sb-thumb);
+  background-color: transparent;
   background-clip: padding-box;
+}
+.scroll-area[data-scrolling]::-webkit-scrollbar-thumb {
+  background-color: var(--line-strong);
 }
 .scroll-area::-webkit-scrollbar-thumb:hover,
 .scroll-area::-webkit-scrollbar-thumb:active { background-color: var(--ink-4); }
@@ -681,6 +690,22 @@ input::-ms-clear { display: none; }
 [data-soft-adult] .hero-slide img[src*='adult=1'] { filter: blur(56px); }
 .media-frame > :not(.media-art):not(.fav-btn) { transform: translateZ(0); }
 .media-frame > .fav-btn { will-change: transform; }
+/* Windows WebView2: avoid promoting 5+ idle GPU layers per card in large vertical library grids. */
+.lib-grid > .media-card { contain: layout style paint; }
+:where(html[data-platform="windows"] .lib-grid) .media-frame { transform: none; }
+:where(html[data-platform="windows"] .lib-grid) .media-art { will-change: auto; }
+:where(html[data-platform="windows"] .lib-grid) .media-frame > :not(.media-art):not(.fav-btn) { transform: none; }
+:where(html[data-platform="windows"] .lib-grid) .media-frame > .fav-btn { will-change: auto; backdrop-filter: none; }
+/* Suppress stray card hover animations while gliding past a stationary cursor
+   (clicks still pass through immediately). */
+html[data-wheel-scrolling] .media-card:hover .media-frame {
+  transform: none;
+  box-shadow: 0 0 0 0.5px var(--line), 0 2px 6px -2px rgba(0, 0, 0, 0.08);
+}
+html[data-wheel-scrolling] .media-card:hover .media-art { transform: none; }
+html[data-wheel-scrolling] .media-card:hover .media-scrim { opacity: 0.7; }
+html[data-wheel-scrolling] .media-card:hover .play-orb,
+html[data-wheel-scrolling] .media-card:hover .fav-btn:not(.is-on) { opacity: 0; }
 .media-scrim {
   background: linear-gradient(to top, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0) 45%), linear-gradient(to bottom, rgba(0, 0, 0, 0.28) 0%, rgba(0, 0, 0, 0) 30%);
   opacity: 0.7;

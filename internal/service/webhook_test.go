@@ -318,16 +318,22 @@ func TestWebhookSettings(t *testing.T) {
 
 func TestWebhookSources(t *testing.T) {
 	root := t.TempDir()
-	st := store.State{Shortcuts: []store.FolderShortcut{{ID: "movies", Path: filepath.Join(root, "movies")}}, Servers: []store.MountServer{{ID: "a"}, {ID: "b"}}}
+	st := store.State{
+		Shortcuts: []store.FolderShortcut{{ID: "movies", Path: filepath.Join(root, "movies")}},
+		Libraries: []store.LocalLibrary{{ID: "lib-strm", Name: "STRM", Folders: []string{filepath.Join(root, "strm-a"), filepath.Join(root, "strm-b")}}},
+		Servers:   []store.MountServer{{ID: "a"}, {ID: "b"}},
+	}
 	for _, tc := range []struct {
 		id, path string
 		want     bool
 	}{
 		{"local", "movies/film.mkv", true}, {"local", "movies-private/film.mkv", false},
 		{"local", "movies/../other.mkv", false}, {"local", "other.mkv", false},
+		{"local", "strm-a/Dune.strm", true}, {"local", "strm-b/sub/E01.strm", true},
+		{"local", "strm-a-other/Dune.strm", false},
 		{"a", "movie", true}, {"b", "movie", false},
 	} {
-		if _, ok := webhookSource([]string{"folder:movies", "server:a"}, st, tc.id, filepath.Join(root, tc.path)); ok != tc.want {
+		if _, ok := webhookSource([]string{"folder:movies", "library:lib-strm", "server:a"}, st, tc.id, filepath.Join(root, tc.path)); ok != tc.want {
 			t.Errorf("wrong scope: %+v", tc)
 		}
 	}

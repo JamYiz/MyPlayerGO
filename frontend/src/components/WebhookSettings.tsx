@@ -10,7 +10,7 @@ const empty: Config = { enabled: false, url: '', sources: [] };
 
 export const WebhookSettings: React.FC = () => {
   const t = useT();
-  const { servers, shortcuts, isDesktop, showToast } = useApp();
+  const { servers, shortcuts, libraries, isDesktop, showToast } = useApp();
   const [saved, setSaved] = useState<Config>(empty);
   const [draft, setDraft] = useState<Config>(empty);
   const [open, setOpen] = useState(false);
@@ -38,6 +38,7 @@ export const WebhookSettings: React.FC = () => {
 
   const sources = [
     { id: 'local', name: t('settings.account.webhook.local') },
+    ...libraries.map((l) => ({ id: 'library:' + l.id, name: l.name + ' · ' + t('nav.localLibraries') })),
     ...shortcuts.map((s) => ({ id: 'folder:' + s.id, name: s.name || s.path })),
     ...servers.map((s) => ({ id: 'server:' + s.id, name: s.name + ' · ' + s.protocol })),
   ];
@@ -52,8 +53,8 @@ export const WebhookSettings: React.FC = () => {
   const select = (id: string, on: boolean) => {
     let next = selected.filter((v) => v !== id);
     if (on) {
-      if (id === 'local') next = next.filter((v) => !v.startsWith('folder:'));
-      if (id.startsWith('folder:')) next = next.filter((v) => v !== 'local');
+      if (id === 'local') next = next.filter((v) => !v.startsWith('folder:') && !v.startsWith('library:'));
+      if (id.startsWith('folder:') || id.startsWith('library:')) next = next.filter((v) => v !== 'local');
       next.push(id);
     }
     setDraft({ ...draft, sources: next });

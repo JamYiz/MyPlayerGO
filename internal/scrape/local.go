@@ -73,15 +73,52 @@ func (sc *Scraper) ReadLocal(key, fileName string) {
 	}()
 }
 
-func (sc *Scraper) readLocal(key, fileName string) (Meta, bool) {
-	if m, ok := sc.store.Get(key); ok {
-		return m, true
+// ReadLocalSync synchronously reads NFOs and artwork beside key's file
+// without hitting the network. Used by local_only / fast-ingest library scans.
+func (sc *Scraper) ReadLocalSync(ctx context.Context, key, fileName string, force bool) (Meta, bool) {
+	m, ok := sc.readLocalWith(ctx, key, fileName, force, true)
+	if ok && sc.OnUpdate != nil {
+		sc.OnUpdate(key, m)
 	}
-	g := sc.guessBeside(key, fileName, time.Time{})
-	li := sc.local(key, g, time.Time{}, besideUse{offline: true})
-	if m, ok := sc.fromNFO(context.Background(), &li, g, true); ok {
+	return m, ok
+}
+
+// ReadLocalBulk reads local NFOs/artwork without immediately flushing index.json
+// or firing per-file OnUpdate events (caller flushes store.FlushIndex and emits
+// a coarse library update).
+func (sc *Scraper) ReadLocalBulk(ctx context.Context, key, fileName string, force bool) (Meta, bool) {
+	return sc.readLocalWith(ctx, key, fileName, force, false)
+}
+
+func (sc *Scraper) readLocal(key, fileName string) (Meta, bool) {
+	return sc.readLocalWith(context.Background(), key, fileName, false, true)
+}
+
+func (sc *Scraper) readLocalWith(ctx context.Context, key, fileName string, force, saveIndex bool) (Meta, bool) {
+	pol := sc.policyFor(key)
+	if pol.Mode == "off" && !force {
+		return Meta{}, false
+	}
+	if old, ok := sc.store.Get(key); ok && (old.Custom || old.Locked || !force) {
+		return old, true
+	}
+	var since time.Time
+	if force {
+		since = sc.now()
+	}
+	g := sc.guessBeside(key, fileName, since)
+	applyPolicyGuess(&g, pol)
+	li := sc.local(key, g, since, besideUse{rematch: false, offline: true})
+	c := sc.configFor(pol)
+	if m, ok := sc.fromNFOWith(ctx, c, &li, g, true); ok {
 		li.applyArt(&m)
-		if sc.store.Put(key, m) == nil {
+		var putErr error
+		if saveIndex {
+			putErr = sc.store.Put(key, m)
+		} else {
+			putErr = sc.store.PutDeferred(key, m)
+		}
+		if putErr == nil {
 			sc.mu.Lock()
 			delete(sc.partial, key)
 			sc.mu.Unlock()
