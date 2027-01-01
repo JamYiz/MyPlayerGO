@@ -2115,6 +2115,8 @@ export const enUS = {
       addLang: 'Add Language',
       autoExternalSubLabel: 'Auto-Load External Subtitles in Folder',
       autoExternalSubAria: 'Auto-load external subtitles',
+      audioChoiceLabel: 'Remember Audio Track',
+      audioChoiceHint: 'Used again for the same show or film',
       subChoiceLabel: 'Remember Subtitle Choice',
       subChoiceHint: 'Used again for the same show or film, including off',
       groupSeek: 'Seeking',

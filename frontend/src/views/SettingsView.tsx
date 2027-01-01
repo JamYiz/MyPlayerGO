@@ -2319,9 +2319,9 @@ export const SettingsView: React.FC = () => {
                 icon="audio-lines"
                 label={tr('settings.playback.prefAudioLabel')}
                 description={tr('settings.playback.prefAudioDesc')}
-                last
                 control={<LangOrder label={tr('settings.playback.prefAudioLabel')} allowOrig value={settings.audioLangs} onChange={(audioLangs) => updateSettings({ audioLangs })} />}
               />
+              <SettingRow icon="history" label={tr('settings.playback.audioChoiceLabel')} description={tr('settings.playback.audioChoiceHint')} last control={<Switch checked={!settings.audioChoiceOff} onChange={(on) => updateSettings({ audioChoiceOff: !on })} ariaLabel={tr('settings.playback.audioChoiceLabel')} />} />
             </SettingGroup>
             {isDesktop && <AudioOutSettings />}
             <SettingGroup title={tr('settings.playback.groupSeek')}>

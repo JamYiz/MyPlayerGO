@@ -830,6 +830,7 @@ func (a *AppAPI) onMpvState(s mpv.LiveSnapshot, fast bool) {
 	a.thumbFromState(s)
 	a.ticketObserve(s)
 	a.subChoiceObserve(s) // 记住字幕选择 (subchoice.go)
+	a.audioChoiceObserve(s)
 	a.skipObserve(s)      // 跳过片头/片尾 (skip.go)
 	a.downloadsObserve(s)
 	a.subTransObserve(s)

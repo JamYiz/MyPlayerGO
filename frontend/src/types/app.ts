@@ -1069,6 +1069,7 @@ export interface SoftwareSettings {
   preferredSubLang: string;
   autoLoadExternalSub: boolean;
   subChoiceOff?: boolean;
+  audioChoiceOff?: boolean;
   hwdecMode: 'd3d11va' | 'auto-copy' | 'd3d11va-copy' | 'videotoolbox' | 'auto' | 'software';
   rememberProgress: boolean;
   /** Films start at the speed the player was left at (this PC's). */

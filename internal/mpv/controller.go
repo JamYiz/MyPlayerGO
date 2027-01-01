@@ -307,6 +307,17 @@ func subFileOpts(req PlayRequest) []string {
 	return out
 }
 
+// audioStart lets mpv choose a file's audio track: it would keep the number
+// picked in the file before, which is any track of this one. No sound stays.
+func (c *Controller) audioStart() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.soundOff {
+		return nil
+	}
+	return []string{"aid=auto"}
+}
+
 // headerOpts are the headers a stream is asked with, as per-file options
 // (key=value, each value length-quoted so commas in a user agent survive).
 func headerOpts(req PlayRequest) []string {
@@ -1335,6 +1346,7 @@ func (c *Controller) loadInto(req PlayRequest) error {
 	if target != "bd://" && !req.Live {
 		opts = append(opts, headerOpts(req)...)
 		opts = append(opts, subFileOpts(req)...)
+		opts = append(opts, c.audioStart()...)
 		opts = append(opts, imageOpts(req)...)
 	}
 	if c.store != nil {

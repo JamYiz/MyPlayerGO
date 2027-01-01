@@ -326,7 +326,9 @@ type SoftwareSettings struct {
 	PreferredSubLang    string `json:"preferredSubLang"`
 	AutoLoadExternalSub bool   `json:"autoLoadExternalSub"`
 	// SubChoiceOff: a subtitle picked in the player isn't remembered.
-	SubChoiceOff     bool   `json:"subChoiceOff,omitempty"`
+	SubChoiceOff bool `json:"subChoiceOff,omitempty"`
+	// AudioChoiceOff: nor is an audio track.
+	AudioChoiceOff   bool   `json:"audioChoiceOff,omitempty"`
 	HwdecMode        string `json:"hwdecMode"`
 	RememberProgress bool   `json:"rememberProgress"`
 	FallbackFont     string `json:"fallbackFont"`

@@ -2116,6 +2116,8 @@ export const zhTW = {
       addLang: '新增語言',
       autoExternalSubLabel: '自動載入同資料夾的外掛字幕',
       autoExternalSubAria: '自動載入外掛字幕',
+      audioChoiceLabel: '記住音軌選擇',
+      audioChoiceHint: '同一部劇或影片下次播放時沿用',
       subChoiceLabel: '記住字幕選擇',
       subChoiceHint: '同一部劇或影片下次播放時沿用，包括關閉',
       groupSeek: '快轉與倒轉',
