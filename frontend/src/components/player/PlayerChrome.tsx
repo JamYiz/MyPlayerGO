@@ -31,6 +31,7 @@ import { isEpisode, usePlaylist } from '../../lib/playlist';
 import { useBarFit } from './barFit';
 import { chapterStep } from './chapterStep';
 import { wasDrag, type Point } from './clickDrag';
+import { heldOnly } from './keyRepeat';
 import { LiveBar, handleLiveKey, switchChannel } from './LiveBar';
 import { TicketCue } from '../ticket/TicketCue';
 import { cueHitAt, driveCue, useCue, useCueMaker, useCueRects } from '../ticket/cueState';
@@ -1144,6 +1145,10 @@ export const PlayerChrome: React.FC<{
         return;
       }
       if (!c.snap.image && holdDown(e, act)) {
+        e.preventDefault();
+        return;
+      }
+      if (heldOnly(e.repeat, act, k)) {
         e.preventDefault();
         return;
       }

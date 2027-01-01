@@ -2,6 +2,7 @@ import { isStrmPath } from '../strm';
 import { chapterMarks, followsDrag } from '../../components/player/scrubMath';
 import { VR_ESCAPE_GRACE_MS, splitKeywords, vrActionAllowed, vrEscapeAction, vrFreeLookShouldExitOnFullscreen, vrInteractive, vrSwitched, vrWantsMouseSpec, vrWantsPointerDown, vrWantsWheel } from '../../components/player/vrInput';
 import { wasDrag } from '../../components/player/clickDrag';
+import { heldOnly } from '../../components/player/keyRepeat';
 import type { PluginInfo, VrMode } from '../../types/app';
 import { accentInUse, LOOK_VARS, lookVars, pluginText, themeInUse } from '../pluginLook';
 import type { CalendarEpisode, CalendarItem, CalendarSource, HistoryEntry, MediaItem, MetaView } from '../../types/app';
@@ -173,6 +174,7 @@ export function run(): number {
   eq('nothing for the other appearance', [lookVars(moss.dark, 'dark'), lookVars(undefined, 'light')], [{}, {}]);
   eq('only known variables', Object.keys(vars).every((k) => (LOOK_VARS as readonly string[]).includes(k)), true);
 
+  eq('a key held down', [heldOnly(true, 'playPause', ' '), heldOnly(false, 'playPause', ' '), heldOnly(true, 'volumeUp', 'ArrowUp'), heldOnly(true, undefined, 'x'), heldOnly(true, undefined, 'MediaPlayPause')], [true, false, false, false, true]);
   eq('a click, a drag, a click forwarded by the host', [wasDrag({ x: 100, y: 100 }, 103, 102), wasDrag({ x: 100, y: 100 }, 104, 104), wasDrag(null, 500, 500)], [false, true, false]);
 
   // VR off and on again: as the film was, whichever way it went flat

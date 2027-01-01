@@ -523,7 +523,7 @@ func (sc *Scraper) auto(ctx context.Context, job Job) (Meta, error) {
 	}
 	guesses = slices.DeleteFunc(guesses, func(g Guess) bool { return !g.Matchable() })
 	if len(guesses) == 0 && !sure {
-		return Meta{}, sc.noMatch(key, had && force && !old.Own)
+		return Meta{}, sc.noMatch(key, had && force && !job.Keep && !old.Own)
 	}
 	ps, err := sc.sources(c)
 	if err != nil && len(owns) == 0 {
@@ -589,7 +589,7 @@ func (sc *Scraper) auto(ctx context.Context, job Job) (Meta, error) {
 		}
 	}
 	if firstErr == nil {
-		return Meta{}, sc.noMatch(key, had && force && !old.Own)
+		return Meta{}, sc.noMatch(key, had && force && !job.Keep && !old.Own)
 	}
 	sc.fail(key, firstErr)
 	return Meta{}, firstErr

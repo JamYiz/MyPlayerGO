@@ -128,7 +128,11 @@ func (a *AppAPI) tagScan(items []vfs.MediaItem) {
 	for _, i := range eps {
 		key := items[i].ServerID + "|" + items[i].Path
 		if m, ok := ms.store.Get(key); ok && wasFilm(m) {
-			jobs = append(jobs, scrape.Job{Key: key, Name: path.Base(strings.ReplaceAll(items[i].Path, "\\", "/")), Force: true})
+			// Once is enough: folders are read again every few minutes.
+			if _, done := ms.reasked.LoadOrStore(key, true); done {
+				continue
+			}
+			jobs = append(jobs, scrape.Job{Key: key, Name: path.Base(strings.ReplaceAll(items[i].Path, "\\", "/")), Force: true, Keep: true})
 		}
 	}
 	if len(jobs) > 0 {

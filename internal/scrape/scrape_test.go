@@ -384,6 +384,32 @@ func TestAutoSpecial(t *testing.T) {
 	}
 }
 
+// A match the app itself asks for again stays when nothing better is found;
+// one the user has scraped again goes.
+func TestAutoKeeps(t *testing.T) {
+	f := newFake(t, keyV3)
+	sc := newTestScraper(f, t.TempDir(), keyV3)
+	dropped := 0
+	sc.OnDrop = func(string) { dropped++ }
+	const name = "La.La.Land.2016.mkv"
+	if _, err := sc.Auto(context.Background(), "k", name); err != nil {
+		t.Fatal(err)
+	}
+	clear(f.search)
+	if _, err := sc.auto(context.Background(), Job{Key: "k", Name: name, Force: true, Keep: true}); !errors.Is(err, ErrNoMatch) {
+		t.Fatal(err)
+	}
+	if m, ok := sc.store.Get("k"); !ok || m.ID != 313369 || dropped != 0 {
+		t.Fatalf("lost: %v %+v, dropped %d", ok, m, dropped)
+	}
+	if _, err := sc.auto(context.Background(), Job{Key: "k", Name: name, Force: true}); !errors.Is(err, ErrNoMatch) {
+		t.Fatal(err)
+	}
+	if _, ok := sc.store.Get("k"); ok || dropped != 1 {
+		t.Fatalf("still there, dropped %d", dropped)
+	}
+}
+
 func TestApplyLocked(t *testing.T) {
 	f := newFake(t, keyV3)
 	dir := t.TempDir()
