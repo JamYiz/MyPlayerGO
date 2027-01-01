@@ -6,7 +6,7 @@ import type { PluginInfo, VrMode } from '../../types/app';
 import { accentInUse, LOOK_VARS, lookVars, pluginText, themeInUse } from '../pluginLook';
 import type { CalendarEpisode, CalendarItem, CalendarSource, HistoryEntry, MediaItem, MetaView } from '../../types/app';
 import { dateText, monthDays, moveTime, timeText, withDate, withTime } from '../../components/ticket/timeEdit';
-import { nextUp } from '../nextUp';
+import { bySeason, nextUp } from '../nextUp';
 import { heroFiles, notFirst, pickHero, playedTimes, shuffled, stillThere } from '../heroPicks';
 import { shouldAsk } from '../metaMiss';
 import { shelfUnits } from '../shelf';
@@ -49,6 +49,7 @@ export function run(): number {
   eq('an episode finished: the one after it', paths(heroFiles(show, once, far({ '/s/1.mkv': 1 })))[0], '/s/2.mkv');
   eq('all of them finished: from the start', paths(heroFiles(show, once, far({ '/s/1.mkv': 1, '/s/2.mkv': 1, '/s/3.mkv': 1 })))[0], '/s/1.mkv');
   eq('two left half way: the one played last', nextUp([0.4, 1, 0.3, 0], (i) => [9, 20, 5, 0][i]), 0);
+  eq('the specials come last', [0, 2, 1, 0, 10].sort(bySeason), [1, 2, 10, 0, 0]);
   eq('a glance is not a start', nextUp([1, 0.01, 0], () => 1), 1);
   eq('a show being watched: where one is', paths(heroFiles(show, playedTimes([{ path: '/s/3.mkv', playedAt: 7 }, { path: '/s/1.mkv', playedAt: 3 }] as HistoryEntry[]), far({ '/s/3.mkv': 0.5, '/s/1.mkv': 0.5 })))[0], '/s/3.mkv');
   const works: Record<string, string> = { '/1': 'a', '/2': 'a', '/3': '', '/4': 'b', '/5': 'c' };

@@ -701,7 +701,9 @@ func (sc *Scraper) matchSeason(ctx context.Context, p provider, g Guess) (best *
 		return best, false, err
 	}
 	best, err = sc.match(ctx, p, g)
-	return best, true, err
+	// Its entry for the show counts from the first regular episode: a
+	// special's number doesn't apply.
+	return best, p.id() != "bangumi" || g.Season > 0 || g.Episode == 0, err
 }
 
 // seasonGuess names season N the way Bangumi does: "X Season 2", "X 第二季".

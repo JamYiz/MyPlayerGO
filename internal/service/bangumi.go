@@ -293,7 +293,7 @@ func (b *bgmService) ofMeta(m scrape.Meta) (bgmRef, bool) {
 	switch m.Source {
 	case "bangumi":
 		if m.Kind == "tv" {
-			return bgmRef{Subject: m.ID, Ep: m.Episode, Loose: true}, m.Episode > 0
+			return bgmRef{Subject: m.ID, Ep: m.Episode, Loose: true}, m.Season > 0 && m.Episode > 0 // not a special
 		}
 		return bgmRef{Subject: m.ID}, true
 	case "tmdb", "nfo":

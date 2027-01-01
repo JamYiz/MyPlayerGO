@@ -14,3 +14,6 @@ export function nextUp(progress: number[], playedAt: (i: number) => number): num
   if (half >= 0) return half;
   return done >= 0 && done + 1 < progress.length ? done + 1 : 0;
 }
+
+/** Seasons in order, the specials (season 0) after them. */
+export const bySeason = (a: number, b: number) => (a || Infinity) === (b || Infinity) ? 0 : (a || Infinity) - (b || Infinity);
