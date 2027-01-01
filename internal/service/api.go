@@ -2,6 +2,7 @@ package service
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -19,6 +20,7 @@ import (
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/fonts"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/i18n"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/jxr"
+	"github.com/WhiteBr1ck/MyPlayerGO/internal/library"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/mpv"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/store"
 	"github.com/WhiteBr1ck/MyPlayerGO/internal/vfs"
@@ -28,6 +30,7 @@ import (
 type BackendStatePayload struct {
 	Servers              []store.MountServer          `json:"servers"`
 	Shortcuts            []store.FolderShortcut       `json:"shortcuts"`
+	Libraries            []store.LocalLibrary         `json:"libraries"`
 	FontFolders          []store.FontFolder           `json:"fontFolders"`
 	Extensions           []store.ExtensionItem        `json:"extensions"`
 	Profiles             []store.LocalProfile         `json:"profiles"`
@@ -79,6 +82,15 @@ type AppAPI struct {
 	// cal is 日历 (calendar.go), made when it is first opened.
 	calOnce sync.Once
 	cal     atomic.Pointer[calendar]
+
+	// libs manages independent local media library indexes (locallibrary.go).
+	libsOnce    sync.Once
+	libs        *library.Manager
+	libWarmMu   sync.Mutex
+	libWarmed   map[string]int64
+	libWarmCtx  context.Context
+	libWarmStop context.CancelFunc
+	libWarmWG   sync.WaitGroup
 }
 
 func NewAppAPI(st *store.Manager, fi *fonts.Indexer, gw *vfs.Gateway, mc *mpv.Controller, standalone bool) *AppAPI {
@@ -167,6 +179,7 @@ func (a *AppAPI) GetState() BackendStatePayload {
 	return BackendStatePayload{
 		Servers:              st.Servers,
 		Shortcuts:            visibleShortcuts(st),
+		Libraries:            visibleLibraries(st),
 		FontFolders:          st.FontFolders,
 		Extensions:           st.Extensions,
 		Profiles:             st.Profiles,
@@ -599,6 +612,9 @@ func sidebarKeys(st store.State) map[string]bool {
 	}
 	for _, sc := range st.Shortcuts {
 		ok["shortcut:"+sc.ID] = true
+	}
+	for _, lib := range st.Libraries {
+		ok["library:"+lib.ID] = true
 	}
 	return ok
 }
