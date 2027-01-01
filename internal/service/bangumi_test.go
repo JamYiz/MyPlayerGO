@@ -201,14 +201,22 @@ func TestBangumi(t *testing.T) {
 
 		// Watched to the end: into the collection, the episode, and with the
 		// last one the subject is finished.
+		tick := withPlaybackClock(t)
 		see := func(p string, pos float64) {
-			req := func() mpv.PlayRequest { return mpv.PlayRequest{Path: p, ServerID: "local"} }
-			a.traktObserve(mpv.LiveSnapshot{Running: true, Path: p, TimePos: pos, Duration: 1000, Playing: true}, req)
-			a.traktObserve(mpv.LiveSnapshot{}, req)
+			playSpan(a, tick, mpv.PlayRequest{Path: p, ServerID: "local"}, 1000, 0, pos, 1)
+			a.observePlayback(mpv.LiveSnapshot{}, nil)
 		}
+		// A high position alone must never write an episode or queue a retry.
+		req := mpv.PlayRequest{Path: later, ServerID: "local"}
+		playSpan(a, tick, req, 1000, 0, 4, 1)
+		a.endPlayback(req, 990, 1000)
+		a.observePlayback(mpv.LiveSnapshot{}, nil)
+		told("seek to credits")
+		see(later, 799.9)
+		told("below threshold")
 		see(later, 500)
 		told("half of it")
-		see(later, 950)
+		see(later, 800)
 		told("the 2nd", "515759 is 3", "515759: [51575902] = 2")
 		see(beyond, 950)
 		see(other, 950)

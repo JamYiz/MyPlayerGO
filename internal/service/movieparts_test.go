@@ -97,12 +97,12 @@ func TestMoviePartsSeekDoesNotCompleteFilm(t *testing.T) {
 		first := mpv.PlayRequest{ServerID: "s", Path: "stream-one", MovieID: "one", ReportItemID: "one", MoreParts: true}
 		last := mpv.PlayRequest{ServerID: "s", MovieID: "one", ReportItemID: "two", PendingParts: []string{"one"}}
 		see := func(pos float64) {
-			a.traktObserve(mpv.LiveSnapshot{Running: true, Playing: true, Path: first.Path, Duration: 1000, TimePos: pos}, func() mpv.PlayRequest { return first })
+			a.observePlayback(mpv.LiveSnapshot{Running: true, Playing: true, Path: first.Path, Duration: 1000, TimePos: pos}, func() mpv.PlayRequest { return first })
 		}
 		see(0)
 		see(4)
 		a.recordHistory(first, 990, 1000, false)
-		a.traktEnded(first, 990, 1000)
+		a.endPlayback(first, 990, 1000)
 		if a.canScrobbleMovie(last) {
 			t.Fatal("skipped CD1 counted as watched")
 		}
@@ -115,14 +115,14 @@ func TestMoviePartsSeekDoesNotCompleteFilm(t *testing.T) {
 		if !parts[0].Played || a.canScrobbleMovie(req) {
 			t.Fatal("reopening the playlist lost the distinction between resume and reporting")
 		}
-		a.traktObserve(mpv.LiveSnapshot{}, nil)
+		a.observePlayback(mpv.LiveSnapshot{}, nil)
 		see(0)
 		tr := a.trakt()
 		tr.mu.Lock()
 		tr.cur.part.at = time.Now().Add(-850 * time.Second)
 		tr.mu.Unlock()
 		see(850)
-		a.traktEnded(first, 850, 1000)
+		a.endPlayback(first, 850, 1000)
 		a.recordHistory(first, 850, 1000, false)
 		if !a.canScrobbleMovie(req) {
 			t.Fatal("genuine playback of CD1 was ignored after EOF")

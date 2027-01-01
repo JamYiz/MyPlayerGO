@@ -269,7 +269,7 @@ func (a *AppAPI) BangumiServers(on bool) {
 /* ---------- Watched here ---------- */
 
 // bgmWatched marks what req played, once its end was reached. It is counted
-// as on its way before this returns (traktFlush waits for it).
+// as on its way before this returns (flushPlayback waits for it).
 func (a *AppAPI) bgmWatched(req mpv.PlayRequest) {
 	dir := a.bgmDir()
 	acc, ok := readBgm(dir)

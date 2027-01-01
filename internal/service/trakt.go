@@ -444,9 +444,11 @@ func (a *AppAPI) traktItem(req mpv.PlayRequest) (trakt.Item, bool) {
 
 /* ---------- What plays ---------- */
 
-// traktObserve follows mpv's state: Trakt is told when a film begins,
+var playbackNow = time.Now
+
+// observePlayback follows mpv's state: Trakt is told when a film begins,
 // pauses, goes on and ends.
-func (a *AppAPI) traktObserve(s mpv.LiveSnapshot, request func() mpv.PlayRequest) {
+func (a *AppAPI) observePlayback(s mpv.LiveSnapshot, request func() mpv.PlayRequest) {
 	t := a.trakt()
 	t.mu.Lock()
 	if t.cur != nil && (!s.Running || s.Path != t.cur.path) {
@@ -461,16 +463,14 @@ func (a *AppAPI) traktObserve(s mpv.LiveSnapshot, request func() mpv.PlayRequest
 	}
 	if t.cur == nil {
 		// Over, until it is played again from earlier.
-		if t.over != "" && (t.closed || !s.Playing || s.TimePos < 1 || s.TimePos > s.Duration*trakt.WatchedFrom/100) {
+		if t.over != "" && (t.closed || !s.Playing || s.TimePos < 1 || s.TimePos >= s.Duration*trakt.WatchedFrom/100) {
 			t.mu.Unlock()
 			return
 		}
 		t.over = ""
 		req := request()
 		cur := &traktSitting{path: s.Path, req: req, paused: true, ready: make(chan struct{})}
-		if req.MovieID != "" {
-			cur.part = &partWatch{account: a.store.AccountDir()}
-		}
+		cur.part = &partWatch{account: a.store.AccountDir()}
 		cur.skipReport = !a.canScrobbleMovie(req)
 		t.cur = cur
 		t.mu.Unlock()
@@ -510,7 +510,7 @@ func (a *AppAPI) traktObserve(s mpv.LiveSnapshot, request func() mpv.PlayRequest
 	}
 	cur := t.cur
 	if cur.part != nil {
-		cur.part.observe(s.TimePos, s.Speed, cur.paused || s.Seeking || s.Buffering, time.Now())
+		cur.part.observe(s.TimePos, s.Speed, cur.paused || s.Seeking || s.Buffering, playbackNow())
 	}
 	cur.pos, cur.dur = s.TimePos, s.Duration
 	if cur.paused == s.Playing {
@@ -526,9 +526,9 @@ func (a *AppAPI) traktObserve(s mpv.LiveSnapshot, request func() mpv.PlayRequest
 	t.mu.Unlock()
 }
 
-// traktEnded is the end of req as mpv reports it; pos is where, 0 with a
+// endPlayback is the end of req as mpv reports it; pos is where, 0 with a
 // dur of 0 when the player closes. The next film may have begun by then.
-func (a *AppAPI) traktEnded(req mpv.PlayRequest, pos, dur float64) {
+func (a *AppAPI) endPlayback(req mpv.PlayRequest, pos, dur float64) {
 	t := a.trakt()
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -540,7 +540,7 @@ func (a *AppAPI) traktEnded(req mpv.PlayRequest, pos, dur float64) {
 	}
 	if dur > 0 && pos > 0 {
 		if w := t.cur.part; w != nil {
-			w.observe(pos, w.speed, t.cur.paused, time.Now())
+			w.observe(pos, w.speed, t.cur.paused, playbackNow())
 		}
 		t.cur.pos, t.cur.dur = pos, dur
 	}
@@ -570,6 +570,9 @@ func (a *AppAPI) traktEndLocked(t *traktService) {
 		a.traktPutLocked(t, traktJob{sit: cur, what: trakt.Stop})
 		if 100*cur.pos/cur.dur >= trakt.WatchedFrom && !(cur.req.BlurayMenu && cur.dur < 20*60) {
 			a.bgmWatched(movieRequest(cur.req))
+			if cur.part != nil {
+				a.webhookWatched(cur.part.account, movieRequest(cur.req), min(100, 100*cur.pos/cur.dur))
+			}
 		}
 	}
 }
@@ -666,15 +669,15 @@ func traktLater(err error) bool {
 	return errors.Is(err, errTraktLost) || !errors.Is(err, trakt.ErrUnknown) && trakt.Again(err)
 }
 
-// traktFlush waits a little for what is still to be told, to Bangumi too, before an extra
+// flushPlayback waits a little for what is still to be told, to Bangumi too, before an extra
 // player's process goes.
-func (a *AppAPI) traktFlush(wait time.Duration) {
+func (a *AppAPI) flushPlayback(wait time.Duration) {
 	t := a.trakt()
 	for end := time.Now().Add(wait); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 		t.mu.Lock()
 		done := len(t.jobs) == 0 && !t.telling
 		t.mu.Unlock()
-		if done && a.bgm().idle() {
+		if done && a.bgm().idle() && a.webhook.pending.Load() == 0 {
 			return
 		}
 	}

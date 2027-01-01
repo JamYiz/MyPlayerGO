@@ -200,6 +200,7 @@ func (a *AppAPI) afterAccountChange() {
 	}
 	a.tickets().retarget(filepath.Join(a.store.AccountDir(), "tickets"))
 	a.iptvRetarget()
+	a.webhookAccountSwitched()
 	if ms := metaLoaded(); ms != nil {
 		a.claimCorrections(ms)
 	}

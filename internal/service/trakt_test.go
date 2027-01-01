@@ -250,6 +250,7 @@ func TestTraktSignInAndLay(t *testing.T) {
 }
 
 func TestTraktPlaying(t *testing.T) {
+	tick := withPlaybackClock(t)
 	f := useTrakt(t)
 	pc := newTestPC(t, "Alice", 1)
 	pc.run(func(a *AppAPI) {
@@ -258,7 +259,7 @@ func TestTraktPlaying(t *testing.T) {
 		_ = a.meta().store.Put("local|/film.mkv", scrape.Meta{Source: "tmdb", ID: 100, Kind: "movie"})
 		_ = a.meta().store.Put("local|/none.mkv", scrape.Meta{Source: "tmdb", ID: 300, Kind: "tv", Season: 1, Episode: 99})
 		see := func(p string, pos float64, playing bool) {
-			a.traktObserve(mpv.LiveSnapshot{Running: p != "", Path: p, TimePos: pos, Duration: 1000, Playing: playing}, func() mpv.PlayRequest { return mpv.PlayRequest{Path: p, ServerID: "local"} })
+			a.observePlayback(mpv.LiveSnapshot{Running: p != "", Path: p, TimePos: pos, Duration: 1000, Playing: playing}, func() mpv.PlayRequest { return mpv.PlayRequest{Path: p, ServerID: "local"} })
 		}
 		idle := func() {
 			t.Helper()
@@ -284,16 +285,21 @@ func TestTraktPlaying(t *testing.T) {
 
 		see("/ep.mkv", 0, true)
 		is("begins", "/scrobble/start "+ep+"0}")
+		tick(100 * time.Second)
 		see("/ep.mkv", 100, true)
+		tick(100 * time.Second)
 		see("/ep.mkv", 200, false)
 		see("/ep.mkv", 200, true)
 		is("a short pause", "/scrobble/start "+ep+"20}")
+		tick(100 * time.Second)
 		see("/ep.mkv", 300, false)
 		is("a pause", "/scrobble/pause "+ep+"30}")
+		see("/ep.mkv", 300, true)
+		tick(650 * time.Second)
 		see("/ep.mkv", 950, true)
 		// The next film: the end of the first is told once.
 		see("/film.mkv", 0, true)
-		a.traktEnded(mpv.PlayRequest{Path: "/ep.mkv"}, 1000, 1000)
+		a.endPlayback(mpv.PlayRequest{Path: "/ep.mkv"}, 1000, 1000)
 		is("another film", "/scrobble/stop "+ep+"95}", "/scrobble/start "+film+"0}")
 		if queue() != 0 {
 			t.Fatal("a film told of is still kept")
@@ -301,21 +307,31 @@ func TestTraktPlaying(t *testing.T) {
 		if w := traktSvc.watched(a.traktDir()); w.Items["e300/1/2"] == 0 {
 			t.Fatalf("not noted as watched: %v", w.Items)
 		}
-		a.traktEnded(mpv.PlayRequest{Path: "/film.mkv"}, 500, 1000)
+		a.endPlayback(mpv.PlayRequest{Path: "/film.mkv"}, 500, 1000)
 		see("/film.mkv", 500, false)
 		see("", 0, false)
 		is("stopped half-way", "/scrobble/stop "+film+"50}")
 		// Closing the player: its position falls back to 0 before it is gone.
 		see("/film.mkv", 100, true)
-		a.traktEnded(mpv.PlayRequest{Path: "/film.mkv"}, 0, 0)
+		a.endPlayback(mpv.PlayRequest{Path: "/film.mkv"}, 0, 0)
 		see("/film.mkv", 0, true)
 		see("/film.mkv", 2, true)
 		see("", 0, false)
 		is("closed", "/scrobble/stop "+film+"10}")
 
+		// A stop at 99% would scrobble on Trakt even without a local retry.
+		see("/film.mkv", 0, true)
+		see("/film.mkv", 990, true)
+		see("", 0, false)
+		is("seek to credits", "/scrobble/pause "+film+"99}")
+		if queue() != 0 || traktSvc.watched(a.traktDir()).Items["m100"] != 0 {
+			t.Fatal("seek marked a movie watched")
+		}
+
 		// Trakt can't be reached: a film watched is told later, with its time.
 		f.set(func() { f.down = true })
 		see("/film.mkv", 10, true)
+		tick(980 * time.Second)
 		see("/film.mkv", 990, true)
 		see("", 0, false)
 		idle()
@@ -352,6 +368,7 @@ func TestTraktPlaying(t *testing.T) {
 		}
 		// No new one either: the user is asked to sign in, the film is kept.
 		f.set(func() { f.token, f.denied = "other", true })
+		tick(800 * time.Second)
 		see("/film.mkv", 900, true)
 		see("", 0, false)
 		idle()

@@ -189,7 +189,7 @@ type partResult struct {
 	watched               bool
 }
 
-// History may arrive before traktEnded. Project the final sample on a copy
+// History may arrive before endPlayback. Project the final sample on a copy
 // so saving progress never advances the real session twice.
 func (p *traktService) partSkipped(req mpv.PlayRequest, pos, dur float64, account string) bool {
 	p.mu.Lock()
@@ -197,7 +197,7 @@ func (p *traktService) partSkipped(req mpv.PlayRequest, pos, dur float64, accoun
 	s := p.cur
 	if s != nil && s.part != nil && s.part.account == account && s.req.ServerID == req.ServerID && s.req.ReportItemID == req.ReportItemID && s.req.Path == req.Path {
 		final := *s.part
-		final.observe(pos, final.speed, s.paused, time.Now())
+		final.observe(pos, final.speed, s.paused, playbackNow())
 		return !final.watched(dur)
 	}
 	last := p.lastPart

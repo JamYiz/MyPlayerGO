@@ -151,8 +151,8 @@ export function previewSeriesGroup(): LocalSeriesGroup {
 
 /* ---------- The card ---------- */
 
-/** A series' card: a poster (the poster wall), or 16:9 (the icon view). */
-export const SeriesCard: React.FC<{ group: LocalSeriesGroup; index?: number; wide?: boolean; onOpen: () => void }> = ({ group, index = 0, wide, onOpen }) => {
+/** A series' card: a poster (the poster wall), or 16:9 (backdrop / icon view). */
+export const SeriesCard: React.FC<{ group: LocalSeriesGroup; index?: number; wide?: boolean; caption?: 'inside' | 'below'; onOpen: () => void }> = ({ group, index = 0, wide, caption = 'inside', onOpen }) => {
   const t = useT();
   const { playItem } = useApp();
   const menu = useContextMenu();
@@ -191,21 +191,47 @@ export const SeriesCard: React.FC<{ group: LocalSeriesGroup; index?: number; wid
         >
           {art ? <img src={art} alt="" draggable={false} loading="lazy" className="media-art h-full w-full object-cover" /> : <Art item={{ ...show, backdropUrl: undefined }} aspect="wide" bare />}
           <div className="media-scrim pointer-events-none absolute inset-0" />
+          {caption === 'below' && (
+            <span
+              className="absolute top-2 right-2 inline-flex h-[20px] min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold text-white"
+              style={{ background: st.done >= n ? 'var(--ok)' : 'rgba(12,13,16,0.6)' }}
+            >
+              {st.done >= n ? <Glyph name="check" size={11} strokeWidth={3} /> : n - st.done}
+            </span>
+          )}
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <PlayOrb size={48} onPlay={playNext} />
           </div>
-          <div className="wide-caption absolute inset-x-3 bottom-3">
-            <div className={`text-white ${watchedPct > 0 ? 'mb-2' : ''}`}>
-              <span className="t-base block truncate font-semibold drop-shadow">{show.title}</span>
-              <span className="t-xs t-num block truncate opacity-75">{subtitle}</span>
+          {caption === 'inside' ? (
+            <div className="wide-caption absolute inset-x-3 bottom-3">
+              <div className={`text-white ${watchedPct > 0 ? 'mb-2' : ''}`}>
+                <span className="t-base block truncate font-semibold drop-shadow">{show.title}</span>
+                <span className="t-xs t-num block truncate opacity-75">{subtitle}</span>
+              </div>
+              {watchedPct > 0 && (
+                <div className="h-[3px] overflow-hidden rounded-full bg-white/25">
+                  <div className="h-full rounded-full" style={{ width: `${Math.round(watchedPct * 100)}%`, background: 'var(--accent)' }} />
+                </div>
+              )}
             </div>
-            {watchedPct > 0 && (
-              <div className="h-[3px] overflow-hidden rounded-full bg-white/25">
+          ) : (
+            watchedPct > 0 && (
+              <div className="absolute inset-x-2.5 bottom-2.5 h-[3px] overflow-hidden rounded-full bg-white/25">
                 <div className="h-full rounded-full" style={{ width: `${Math.round(watchedPct * 100)}%`, background: 'var(--accent)' }} />
               </div>
-            )}
-          </div>
+            )
+          )}
         </div>
+        {caption === 'below' && (
+          <div className="mt-2.5 px-0.5">
+            <div className="t-base truncate font-medium" title={show.title}>
+              {show.title}
+            </div>
+            <div className="t-xs t-num mt-0.5 truncate" style={{ color: 'var(--ink-3)' }}>
+              {subtitle}
+            </div>
+          </div>
+        )}
       </div>
     );
   }
