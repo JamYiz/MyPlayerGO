@@ -270,6 +270,15 @@
 
 不想安装可以下载便携版 `MyPlayerGO-<版本>-windows-x64-portable.zip`：解压到任意可写入的文件夹（不要放在 Program Files 里），打开 `MyPlayerGO.exe` 即可使用，设置与记录都保存在同一文件夹的 `data` 里。便携版只提示新版本，不会自动更新；更新时退出软件，把新的压缩包解压覆盖到原来的位置，`data` 不受影响。便携版不能与安装版同时运行。它不会创建桌面或开始菜单快捷方式，需要时可以自己建。
 
+也可以通过 [Scoop](https://scoop.sh/) 的社区仓库 [Lemon](https://github.com/hoilc/scoop-lemon) 安装 Windows x64 便携版。如果已添加 Lemon，请跳过第一行，并将第二行的 `lemon` 换成本机的仓库名。
+
+```powershell
+scoop bucket add lemon https://github.com/hoilc/scoop-lemon
+scoop install lemon/myplayergo
+```
+
+更新前请退出 MyPlayerGO，然后运行 `scoop update myplayergo`。Scoop 会保留设置和播放记录。
+
 ### macOS 安装
 
 从[官网](https://myplayergo.whitebr1ck.com/#download)或 [Releases](https://github.com/WhiteBr1ck/MyPlayerGO/releases) 下载 `MyPlayerGO-<版本>-macos-arm64.dmg`（Apple 芯片）或 `MyPlayerGO-<版本>-macos-x64.dmg`（Intel），拖入「应用程序」文件夹即可，需要 macOS 14 或更高版本。

@@ -270,6 +270,15 @@ Download `MyPlayerGO-<version>-windows-x64-setup.exe` from the [website](https:/
 
 Prefer not to install? Get the portable `MyPlayerGO-<version>-windows-x64-portable.zip`: extract it to any writable folder (not Program Files) and open `MyPlayerGO.exe`. Settings and history stay in the `data` folder beside it. The portable version announces new versions but doesn't update itself: quit it and extract the new archive over the old folder, and `data` is left alone. It can't run at the same time as an installed copy. It makes no desktop or Start menu shortcuts; make your own if you like.
 
+You can also install the Windows x64 portable build from the [Lemon](https://github.com/hoilc/scoop-lemon) community bucket for [Scoop](https://scoop.sh/). If you already added Lemon, skip the first line and use your bucket name in place of `lemon` on the second line.
+
+```powershell
+scoop bucket add lemon https://github.com/hoilc/scoop-lemon
+scoop install lemon/myplayergo
+```
+
+Quit MyPlayerGO before running `scoop update myplayergo`. Scoop keeps your settings and playback history across updates.
+
 ### macOS
 
 Download `MyPlayerGO-<version>-macos-arm64.dmg` (Apple silicon) or `MyPlayerGO-<version>-macos-x64.dmg` (Intel) from the [website](https://myplayergo.whitebr1ck.com/en/#download) or [Releases](https://github.com/WhiteBr1ck/MyPlayerGO/releases) and drag **MyPlayerGO.app** into **Applications**. macOS 14 or later is required.
