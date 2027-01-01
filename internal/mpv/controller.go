@@ -801,6 +801,9 @@ func (c *Controller) Launch(req PlayRequest, wid uintptr) (LiveSnapshot, error) 
 	args = append(args,
 		"--target-colorspace-hint="+colorspaceHint,
 		"--hwdec="+hwdecArg(st.Settings.HwdecMode),
+	)
+	args = append(args, hwdecCodecArgs()...)
+	args = append(args,
 		"--osc=no",
 		"--osd-bar=no",
 		"--osd-level=0",
