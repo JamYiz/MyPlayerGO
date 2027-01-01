@@ -305,16 +305,16 @@ func TestServiceQueryCacheEndToEndInvalidationAndAccountSwitch(t *testing.T) {
 
 	// 7) GatewayBase change -> immediately invalidates cached poster URLs!
 	origGW := a.gateway.BaseURL
-	_ = os.WriteFile(filepath.Join(root, "Movie-05-poster.jpg"), []byte("\xff\xd8\xff\xe0img"), 0o644)
+	_ = os.WriteFile(filepath.Join(root, "Movie-04-poster.jpg"), []byte("\xff\xd8\xff\xe0img"), 0o644)
 	if _, err := a.libraries().ScanSync(context.Background(), lib, true); err != nil {
 		t.Fatal(err)
 	}
-	pGW1, _ := a.LocalLibraryQuery(lib.ID, library.Query{Search: "Film 05", Limit: 6})
+	pGW1, _ := a.LocalLibraryQuery(lib.ID, library.Query{Search: "Film 04", Limit: 6})
 	if pGW1.Total != 1 || pGW1.Items[0].PosterURL == "" {
 		t.Fatalf("expected poster URL under initial gateway, got %+v", pGW1.Items)
 	}
 	a.gateway.BaseURL = "http://127.0.0.1:54321"
-	pGW2, _ := a.LocalLibraryQuery(lib.ID, library.Query{Search: "Film 05", Limit: 6})
+	pGW2, _ := a.LocalLibraryQuery(lib.ID, library.Query{Search: "Film 04", Limit: 6})
 	a.gateway.BaseURL = origGW
 	if pGW2.Items[0].PosterURL == pGW1.Items[0].PosterURL {
 		t.Fatalf("expected GatewayBase change to invalidate cache and refresh artwork URL, got %q", pGW2.Items[0].PosterURL)
