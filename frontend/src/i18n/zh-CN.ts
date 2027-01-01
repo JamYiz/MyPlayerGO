@@ -1015,6 +1015,7 @@ export const zhCN = {
     },
     allGenres: '全部类型',
     genre: '类型',
+    toggleBackdrop: '切换海报 / 背景图',
     libLoadError: '无法读取这个媒体库',
     libEmpty: '这个媒体库是空的',
     libNoMatch: '没有符合条件的影片',

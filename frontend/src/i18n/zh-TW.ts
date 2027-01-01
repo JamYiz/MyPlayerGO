@@ -1017,6 +1017,7 @@ export const zhTW = {
     },
     allGenres: '全部類型',
     genre: '類型',
+    toggleBackdrop: '切換海報 / 背景圖',
     libLoadError: '無法讀取這個媒體庫',
     libEmpty: '這個媒體庫沒有內容',
     libNoMatch: '沒有符合條件的影片',
