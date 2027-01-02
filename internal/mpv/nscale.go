@@ -16,12 +16,13 @@ import (
 
 /*
  * 影视放大: CB1 NScale (package nscale), upscaling for live-action films on
- * any card. A shader fits one film size and one size on screen, so the list
- * follows both: once the size rests, the fitted shader is made (a file in the
- * cache folder), compiled in another mpv where that takes long
- * (nscale_windows.go), and only then put into the player's list. While the
- * window is being dragged nothing changes: the shaders in the list don't
- * match the size and don't run, the renderer scales as it does without them.
+ * any card. A shader fits one film size, and some (the full model for 720p and
+ * 480p) one size on screen too, so the list follows both: once the size rests,
+ * the fitted shader is made (a file in the cache folder), compiled in another
+ * mpv where that takes long (nscale_windows.go), and only then put into the
+ * player's list. While the window is being dragged none of them runs, the
+ * renderer scales as it does without: one for another size on screen doesn't by
+ * itself, one that serves every size is taken out meanwhile.
  *
  * All of it is part of 画质增强's watcher (syncEnhance), which doesn't run
  * unless something is chosen.
@@ -42,8 +43,8 @@ func NScaleInstalled(dataDir string) bool {
 // nscaleCache is where the fitted shaders go.
 func (c *Controller) nscaleCache() string { return filepath.Join(c.dataDir(), "cache", "nscale") }
 
-// nscaleKeep is how many sizes of a film stay in mpv's list: going to full
-// screen and back changes nothing then. nscaleFiles is how many files stay in
+// nscaleKeep is how many sizes on screen stay in mpv's list, where a shader
+// fits one only: going to full screen and back changes nothing then. nscaleFiles is how many files stay in
 // the cache.
 const (
 	nscaleKeep  = 3
@@ -78,6 +79,26 @@ func (n *nscaleRun) paths() []string {
 		out = append(out, s.path)
 	}
 	return out
+}
+
+// has says the plan's shader is in the list.
+func (n *nscaleRun) has(p nscale.Plan) bool {
+	return slices.ContainsFunc(n.in, func(s nscaleShader) bool { return s.plan.Name() == p.Name() })
+}
+
+// put adds a shader. One that serves every size on screen stands alone, or the
+// film would go through two.
+func (n *nscaleRun) put(p nscale.Plan, path string) {
+	var keep []nscaleShader
+	if !p.Shared() {
+		n.dropShared()
+		keep = slices.Clone(n.in[max(0, len(n.in)-nscaleKeep+1):])
+	}
+	n.in = append(keep, nscaleShader{p, path})
+}
+
+func (n *nscaleRun) dropShared() {
+	n.in = slices.DeleteFunc(slices.Clone(n.in), func(s nscaleShader) bool { return s.plan.Shared() })
 }
 
 // clear takes the shaders out (syncEnhance then sends the list).
@@ -230,14 +251,19 @@ func (c *Controller) syncNScale(r *enhRun, cc *cmdConn, force bool) {
 	shown, enlarged := nscaleSizes(pic, osd)
 	plan, ok := nscale.PlanFor(nscaleModels[n.mode], signal, film, shown)
 	if enlarged < nscaleFrom || !ok {
+		n.dropShared() // it would run at any size
 		n.next = nscale.Plan{}
 		n.watch.again()
 		return
 	}
-	if slices.ContainsFunc(n.in, func(s nscaleShader) bool { return s.plan == plan }) {
+	if n.has(plan) {
 		if n.next != plan {
+			// The window changes: out until it rests. Drawn at each size on
+			// the way, it would have the renderer hold twice the memory.
 			n.next = plan
 			n.watch.again()
+			n.dropShared()
+			return
 		}
 		look := func() nscaleLook {
 			l := nscaleLook{drops: number("frame-drop-count"), fps: fps}
@@ -299,7 +325,7 @@ func (c *Controller) syncNScale(r *enhRun, cc *cmdConn, force bool) {
 		return
 	}
 	c.hearShaders()
-	n.in = append(slices.Clone(n.in[max(0, len(n.in)-nscaleKeep+1):]), nscaleShader{plan, path})
+	n.put(plan, path)
 	c.mu.Lock()
 	n.watch = nscaleWatch{errors: c.shaderErrors}
 	c.mu.Unlock()
@@ -323,7 +349,7 @@ func (c *Controller) fitNScale(p nscale.Plan) (string, error) {
 		_ = os.Chtimes(path, now, now)
 		return path, nil
 	}
-	text, err := p.Shader(NScaleDir(c.dataDir()))
+	text, err := p.Text(NScaleDir(c.dataDir()))
 	if err != nil {
 		return "", err
 	}

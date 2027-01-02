@@ -140,3 +140,48 @@ func TestFitWritesTheSizes(t *testing.T) {
 		t.Errorf("without the last step:\n%s", s)
 	}
 }
+
+// One text for every size on screen, but where the shader itself goes to it.
+func TestSharedText(t *testing.T) {
+	film := Size{1280, 720}
+	half, _ := PlanFor(Full, SDR, film, Size{1600, 900})
+	twice, _ := PlanFor(Full, SDR, film, Size{2560, 1440})
+	large, _ := PlanFor(Full, SDR, film, uhd)
+	other, _ := PlanFor(Full, SDR, film, Size{3000, 1688})
+	hd, _ := PlanFor(Full, HDR, Size{1920, 800}, uhd)
+	fast, _ := PlanFor(Fast, SDR, film, uhd)
+	if !half.Shared() || !twice.Shared() || half.Name() != twice.Name() || !hd.Shared() || !fast.Shared() {
+		t.Error("not shared")
+	}
+	if large.Shared() || large.Name() == other.Name() || large.Name() == twice.Name() {
+		t.Error("shared, though it fits one size")
+	}
+	dir := os.Getenv("MPG_NSCALE_DIR")
+	if dir == "" {
+		t.Skip("set MPG_NSCALE_DIR to the published shaders")
+	}
+	for _, m := range []string{Full, Fast} {
+		for _, s := range []string{SDR, HDR} {
+			for _, f := range []Size{{1920, 1080}, {1920, 800}, film} {
+				texts := map[string]string{}
+				for _, shown := range []Size{{2112, 1188}, uhd, {2560, 1440}, {5120, 2880}} {
+					p, _ := PlanFor(m, s, f, shown)
+					text, err := p.Text(dir)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if was, ok := texts[p.Name()]; ok && was != string(text) {
+						t.Errorf("%s: two texts", p.Name())
+					}
+					texts[p.Name()] = string(text)
+					if p.Shared() == bytes.Contains(text, []byte("//!WHEN LUMA.w "+fmt.Sprint(f.W)+" = LUMA.h "+fmt.Sprint(f.H)+" = * OUTPUT")) {
+						t.Errorf("%s: wrong condition", p.Name())
+					}
+				}
+				if f.W == 1920 && len(texts) != 1 {
+					t.Errorf("%s %s %v: %d texts", m, s, f, len(texts))
+				}
+			}
+		}
+	}
+}

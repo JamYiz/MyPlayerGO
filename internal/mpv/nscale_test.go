@@ -162,3 +162,39 @@ func TestNScaleOffAsksNothing(t *testing.T) {
 		t.Error("something is on")
 	}
 }
+
+// A shader for every size is never beside another: both would run.
+func TestNScaleList(t *testing.T) {
+	plan := func(w, h int) nscale.Plan {
+		p, ok := nscale.PlanFor(nscale.Full, nscale.SDR, nscale.Size{W: 1280, H: 720}, nscale.Size{W: w, H: h})
+		if !ok {
+			t.Fatal("no plan")
+		}
+		return p
+	}
+	var n nscaleRun
+	put := func(w, h int) { p := plan(w, h); n.put(p, p.Name()) }
+	want := func(what string, l ...string) {
+		t.Helper()
+		if !slices.Equal(n.paths(), l) {
+			t.Errorf("%s: %v, want %v", what, n.paths(), l)
+		}
+	}
+	const all = "nscale-1.0-sdr-1280x720.glsl"
+	at := func(s string) string { return "nscale-1.0-sdr-1280x720-" + s + ".glsl" }
+	put(1920, 1080)
+	want("twice the film or less", all)
+	if !n.has(plan(2560, 1440)) || n.has(plan(3840, 2160)) {
+		t.Error("has")
+	}
+	put(3840, 2160)
+	put(3000, 1688)
+	want("larger", at("3840x2160"), at("3000x1688"))
+	put(3100, 1744)
+	put(3200, 1800)
+	want("the last three", at("3000x1688"), at("3100x1744"), at("3200x1800"))
+	put(1920, 1080)
+	want("smaller again", all)
+	n.dropShared()
+	want("not enlarged")
+}

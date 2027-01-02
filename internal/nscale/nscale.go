@@ -140,8 +140,17 @@ func (p Plan) resizes() bool {
 // file is the published shader (one of Files).
 func (p Plan) file() string { return path.Join("models", p.Model, p.tier.name, p.Signal+".glsl") }
 
-// Name is a file name that tells the fitted shaders apart.
+// Shared says one text serves every size on screen: only the condition when to
+// run names it. The renderer keeps each shader it has read, with its buffers
+// (67 MB for a 1080p film), until the player closes, so that a text for each
+// size of the window would fill the memory.
+func (p Plan) Shared() bool { return !p.resizes() }
+
+// Name is a file name that tells the fitted shaders apart (Text).
 func (p Plan) Name() string {
+	if p.Shared() {
+		return fmt.Sprintf("%s-%s-%s-%dx%d.glsl", p.Model, Version, p.Signal, p.Film.W, p.Film.H)
+	}
 	return fmt.Sprintf("%s-%s-%s-%dx%d-%dx%d.glsl", p.Model, Version, p.Signal, p.Film.W, p.Film.H, p.Shown.W, p.Shown.H)
 }
 
@@ -170,6 +179,19 @@ func (p Plan) Shader(dir string) ([]byte, error) {
 		return raw, nil
 	}
 	return p.fit(raw)
+}
+
+// Text is Shader as the player uses it: a shared one runs whenever the film has
+// its size. Whoever puts it in decides when it is worth it.
+func (p Plan) Text(dir string) ([]byte, error) {
+	raw, err := p.Shader(dir)
+	if err != nil || !p.Shared() {
+		return raw, err
+	}
+	if !reWhen.Match(raw) {
+		return nil, fmt.Errorf("%w: %s", ErrChanged, reWhen)
+	}
+	return reWhen.ReplaceAll(raw, fmt.Appendf(nil, "//!WHEN LUMA.w %d = LUMA.h %d = *", p.Film.W, p.Film.H)), nil
 }
 
 // Files are what is shipped, as slash paths under one folder: the shaders and

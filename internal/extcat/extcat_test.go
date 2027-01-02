@@ -91,7 +91,7 @@ func TestBuiltin(t *testing.T) {
 	}
 	// Packages that come out with the next version: out of here once they are
 	// published and the snapshot is new (scripts/update-extension-snapshot.ps1).
-	next := map[string]bool{"ext-vr-player": true}
+	next := map[string]bool{}
 	for _, p := range Packages {
 		if there := m.FindFor(p.ID, DefaultWindowsPlatform) != nil; there == next[p.ID] {
 			t.Errorf("%s: in the snapshot %v, yet to come %v", p.ID, there, next[p.ID])

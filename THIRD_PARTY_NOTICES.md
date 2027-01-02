@@ -74,6 +74,7 @@ The iOS app compiles in the Go modules above (of mygo only the names and signatu
 | FriBidi 1.0.18 | LGPL-2.1-or-later | https://github.com/fribidi/fribidi |
 | Kubai Icons | MIT | https://www.npmjs.com/package/kubai-icons-react |
 | 115driver 1.3.5 (the cipher in `internal/clouddrive/m115.go` is a port of its) | MIT | https://github.com/SheltonZhu/115driver |
+| TweetNaCl.js 1.0.3 (`internal/phonelink/page/nacl.js`) | Unlicense | https://github.com/dchest/tweetnacl-js |
 | OpenList 4.2.10 (see below) | AGPL-3.0 | https://github.com/OpenListTeam/OpenList |
 
 The iOS app opens cloud drives itself, with the package `internal/clouddrive`. It was written after reading the drivers of OpenList, whose steps, addresses and constants it follows; the head of each file names the driver. The package is therefore licensed under the GNU Affero General Public License, version 3 (`internal/clouddrive/LICENSE`), except `m115.go`, which is under the MIT license. Section 13 of the GNU GPL, version 3, allows the two to be combined. The programs for Windows, macOS and Linux don't contain this package.
