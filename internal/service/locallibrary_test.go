@@ -585,11 +585,10 @@ func TestVRUnmatchedMultiCDTitleNoFakeYearAndColdStartArtWarm(t *testing.T) {
 
 	checkCards("after-scan")
 
-	// Simulate an app restart: clear in-memory Partial map and warm guard, then query without rescanning.
+	// Simulate an app restart: stop any in-flight art warmer, clear in-memory
+	// Partial map, then query without rescanning.
+	a.stopLocalArtWarm()
 	a.meta().sc.ClearPartial()
-	a.libWarmMu.Lock()
-	clear(a.libWarmed)
-	a.libWarmMu.Unlock()
 
 	if _, err := a.LocalLibraryQuery(lib.ID, library.Query{Filter: "unmatched"}); err != nil {
 		t.Fatal(err)

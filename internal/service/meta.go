@@ -427,6 +427,7 @@ func (a *AppAPI) MetaCacheInfo() map[string]int64 {
 
 // MetaClear deletes every match and cached picture.
 func (a *AppAPI) MetaClear() error {
+	a.stopLocalArtWarm()
 	a.meta().sc.ClearPartial()
 	return a.meta().store.Clear()
 }
